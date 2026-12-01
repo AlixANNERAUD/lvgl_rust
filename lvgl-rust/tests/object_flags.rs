@@ -187,7 +187,7 @@ fn a_flag_leaves_the_other_flags_alone() {
 }
 
 #[test]
-fn hidden_needs_exclusive_access() {
+fn hidden_is_set_through_obj_mut() {
     let mut guard = guard();
     let mut lv = session(&mut guard);
     Obj::create(&mut lv.screen_active_mut().unwrap()).unwrap();

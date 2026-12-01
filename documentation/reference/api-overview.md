@@ -69,7 +69,9 @@ ancestor is being deleted.
 
 LVGL 9.6 deprecates the generic functions `lv_obj_add_flag`,
 `lv_obj_remove_flag`, `lv_obj_set_flag`, `lv_obj_has_flag` and
-`lv_obj_has_flag_any`. They only call the setter and getter of each flag.
+`lv_obj_has_flag_any`. For most flags, they call the dedicated setter or
+read the same field as the dedicated getter. They read and write the layout,
+widget and user flags in `spec_attr->user_flags` directly.
 The safe layer wraps those dedicated functions, so there is no generic flag
 API and no flag-set type: each flag has its own method. Every setter takes
 a `bool`.
@@ -101,11 +103,12 @@ a `bool`.
 | `OVERFLOW_VISIBLE` | `set_overflow_visible` | `is_overflow_visible` | view |
 | `SEND_DRAW_TASK_EVENTS` | `set_send_draw_task_events` | `is_send_draw_task_events` | view |
 | `FLEX_IN_NEW_TRACK` (`LAYOUT_1`) | `set_flex_in_new_track` | `is_flex_in_new_track` | view |
-| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3) |
+| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3: LVGL checks it only when `LV_USE_CHECK_ARG` is 1) |
 
 - **Shared setters work in handlers.** A view method takes `&self`, so an
   event handler can call it on `e.target()`. The access audit found no path
-  from these setters to a deletion, so they cannot invalidate a view.
+  from these setters to a sink (a deletion, a shrinking children array or a
+  freed group node), so they cannot invalidate a view.
 - **`set_hidden` is exclusive.** Hiding the object that has the focus moves
   the focus to the next object of its group (`lv_group_focus_next`). That
   sends focus events, and the handler of a dropdown can move its list to
