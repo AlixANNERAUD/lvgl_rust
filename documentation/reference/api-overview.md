@@ -103,7 +103,7 @@ a `bool`.
 | `OVERFLOW_VISIBLE` | `set_overflow_visible` | `is_overflow_visible` | view |
 | `SEND_DRAW_TASK_EVENTS` | `set_send_draw_task_events` | `is_send_draw_task_events` | view |
 | `FLEX_IN_NEW_TRACK` (`LAYOUT_1`) | `set_flex_in_new_track` | `is_flex_in_new_track` | view |
-| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3: LVGL checks it only when `LV_USE_CHECK_ARG` is 1) |
+| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3, `InvalidArg` otherwise: see [Widget-specific checks](#widget-specific-checks)) |
 
 - **Shared setters work in handlers.** A view method takes `&self`, so an
   event handler can call it on `e.target()`. The access audit found no path

@@ -209,14 +209,14 @@ fn user_flags_are_bits_of_their_own() {
     let object = last(&lv).unwrap();
     let before = snapshot(object);
     // LVGL has four user flags, numbered 0 to 3 (`LV_OBJ_FLAG_USER_1` to `_4`).
-    assert!(!object.get_user_flag(1));
-    object.set_user_flag(1, true);
-    assert!(object.get_user_flag(1));
-    assert!(!object.get_user_flag(0));
-    assert!(!object.get_user_flag(2));
+    assert!(!object.get_user_flag(1).unwrap());
+    object.set_user_flag(1, true).unwrap();
+    assert!(object.get_user_flag(1).unwrap());
+    assert!(!object.get_user_flag(0).unwrap());
+    assert!(!object.get_user_flag(2).unwrap());
     assert_eq!(snapshot(object), before);
-    object.set_user_flag(1, false);
-    assert!(!object.get_user_flag(1));
+    object.set_user_flag(1, false).unwrap();
+    assert!(!object.get_user_flag(1).unwrap());
     lv.edit(last).unwrap().delete().unwrap();
 }
 
