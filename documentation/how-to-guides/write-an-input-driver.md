@@ -166,9 +166,22 @@ They fail with `Error::OutOfMemory` if the block cannot be allocated.
 - **Delete devices outside callbacks.** `Indev::delete` takes `&mut Lvgl`
   at depth 0, because LVGL keeps the device across the events it sends
   while processing input.
-- **Groups need handles.** Groups, `add_obj`, `set_group`, `GroupView` and
-  `IndevView::group` do not exist in views-only mode (`LVGL_RUST_HANDLE_SLOTS=0`). The group takes one
-  registry slot, and each object added to it needs a handle.
+- **Groups need handles.** Groups, `add_obj`, `set_group`, `GroupView`,
+  `Handle<Group>::get`, `Lvgl::default_group`, `Obj::group` and
+  `IndevView::group` do not exist in views-only mode
+  (`LVGL_RUST_HANDLE_SLOTS=0`). `IndevView` and `Lvgl::input_devices` do.
+  The group takes one registry slot, and each object added to it needs a
+  handle.
+- **Do not turn off `LV_USE_ASSERT_MALLOC`.** If LVGL cannot allocate the
+  list entry in `lv_group_add_obj`, the object keeps a group it is not in,
+  and `Obj::group` can return a freed group after that group is deleted.
+  With the assertion on, as in the vendored configurations, LVGL calls
+  `LV_ASSERT_HANDLER` first.
+- **Keep the kind of a device that has a group.** `IndevView::group` gives
+  `None` for a device that is not a keypad or an encoder. Raw code that
+  changes the kind of a device with `lv_indev_set_type` must not change it
+  back to a keypad or an encoder after the group was deleted: the device
+  then keeps a freed group.
 - **Raw access.** `Indev::as_ptr` returns the `lv_indev_t` for calls that have
   no safe wrapper (`lv_indev_set_long_press_time`, `lv_indev_set_cursor`,
   ...), made under the lock.
