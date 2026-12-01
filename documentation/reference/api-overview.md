@@ -280,7 +280,6 @@ made (a compile error in a `static`).
 | `ImageColorkey::new(low, high)` | `lv_image_colorkey_t`. | — |
 | `button_map![c"1", c"2", c"\n", c"0"]` | A `ButtonMap`, terminated automatically; `button_count()`. `MapEntry::new`, `MapEntry::NEWLINE`, `MapEntry::END`. | terminated; no empty text before the end |
 | `ButtonMatrix::set_ctrl_map(&self, &[ButtonmatrixCtrl])` | Control flags, one per button of the current map. | `InvalidArg` if shorter than the button count |
-| `Obj::set_user_flag(&self, bit: u32, value: bool)`, `Obj::get_user_flag(&self, bit: u32) -> Result<bool, Error>` | The four user flags (`LV_OBJ_FLAG_USER_1` to `LV_OBJ_FLAG_USER_4`) as `bit` 0 to 3. | `InvalidArg` if `bit` is 4 or more |
 | `ButtonmatrixCtrl::union(self, other)` | Both flags, usable in constants. | — |
 | `KeyboardMap::new(map: ButtonMap, ctrl: &'static [ButtonmatrixCtrl])` | A keyboard layout: a button map with one control entry per button. | one control entry per button |
 | `Keyboard::set_map(&self, mode, &'static KeyboardMap)` | Uses the layout for `mode` in every keyboard (LVGL keeps one layout per mode). | — |
@@ -553,6 +552,7 @@ Both features cost nothing when off.
 | Table | `set_row_count`, `set_column_count`, `set_column_width`, `set_cell_value`, `set_cell_ctrl`, `clear_cell_ctrl`, `get_cell_value_into`, `get_cell_user_data`, `get_selected_cell`; `ObjMut<Table>::get_cell_value` | Getters check rows and columns against the table (`InvalidArg`); setters and counts check the size against `TABLE_CELL_LIMIT` (`u32::MAX / size_of::<*mut c_void>()` cells) and keep at least one row and one column (`InvalidArg`). Cell text is copied out of views (`TooSmall`) and borrowed under `ObjMut`. |
 | Tile view | `TileView::create`, `create_owned`, `add_tile` (generated), `get_tile_active(&self) -> Option<&Obj>`, `ObjMut<TileView>::set_tile(&mut self, Handle<Obj>, anim)` | Children come only from `add_tile`. `get_tile_active` forgets a deleted tile (unless a newer tile reuses its address). `set_tile` takes only one of its tiles (`InvalidArg`). LVGL's scroll-end handler runs only while the content size it divides by is positive, checked in the same event descriptor (no extra cost). |
 | Calendar | `ObjMut<Calendar>::set_month_shown(&mut self, year, month)`, `set_shown_month(&mut self, month)` | The shown month stays in `1..=12` (`InvalidArg`). Calendar headers keep their parts and their calendar (part tables; a header is pinned to its parent). |
+| Object | `Obj::set_user_flag(&self, bit: u32, value: bool) -> Result<(), Error>`, `get_user_flag(&self, bit: u32) -> Result<bool, Error>` | `bit` is 0 to 3 (`LV_OBJ_FLAG_USER_1` to `LV_OBJ_FLAG_USER_4`); `InvalidArg` otherwise. |
 | Scale | `Scale::set_range`, `set_min_value`, `set_max_value`; `set_text_src` | `min == max` refused (`InvalidArg`). |
 | Keyboard | `ObjMut<Keyboard>::set_textarea(&mut self, Option<Handle<TextArea>>)` (handles) | The keyboard forgets the textarea when it is deleted. Takes a registry slot for the keyboard. |
 | Label | `set_text_static` | Refused on a textarea's label (`Internal`). |

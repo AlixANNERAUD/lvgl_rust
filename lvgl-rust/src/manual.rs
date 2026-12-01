@@ -111,7 +111,8 @@ mod user_flags {
         /// `LV_OBJ_FLAG_USER_4`). Refused ([`Error::InvalidArg`]) for a
         /// larger `bit`: LVGL checks it only with `LV_USE_CHECK_ARG`
         /// (`lv_obj.c:1411`), and computes `1 << (bit + 4)` on an `int`
-        /// (`lv_obj.c:1419-1420`), which is undefined from `bit == 28`.
+        /// (`lv_obj.c:1419-1420`), which is undefined from `bit == 27`
+        /// (`1 << 31` overflows an `int`).
         ///
         /// `lv_obj_set_user_flag`.
         pub fn set_user_flag(&self, bit: u32, value: bool) -> Result<(), Error> {

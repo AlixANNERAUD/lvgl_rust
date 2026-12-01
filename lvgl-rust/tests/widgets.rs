@@ -332,8 +332,9 @@ fn user_flags_refuse_bits_beyond_the_four_of_lvgl() {
         object.set_user_flag(bit, false).unwrap();
         assert_eq!(object.get_user_flag(bit), Ok(false));
     }
-    // A shift of an `int` by `bit + 4` is undefined from `bit == 28`. Bits
-    // 4 to 27 would do nothing, since the field has 8 bits.
+    // A shift of an `int` by `bit + 4` is undefined from `bit == 27`
+    // (`1 << 31` overflows an `int`). Bits 4 to 26 would do nothing, since
+    // the field has 8 bits.
     for bit in [4, 5, 27, 28, 31, 32, u32::MAX] {
         assert_eq!(
             object.set_user_flag(bit, true),
