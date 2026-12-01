@@ -1,0 +1,9 @@
+error[E0502]: cannot borrow `lv` as mutable because it is also borrowed as immutable
+  --> tests/compile-fail/input_devices_after_delete.rs:23:18
+   |
+22 |     let mut devices = lv.input_devices();
+   |                       -- immutable borrow occurs here
+23 |     indev.delete(&mut lv);
+   |                  ^^^^^^^ mutable borrow occurs here
+24 |     let _ = devices.next();
+   |             ------- immutable borrow later used here
