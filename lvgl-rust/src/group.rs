@@ -124,10 +124,10 @@ impl Handle<Group> {
     /// A view of the group, or [`Error::Dead`] if it was deleted.
     pub fn get(self, lv: &Lvgl) -> Result<GroupView<'_>, Error> {
         let _ = lv;
-        let g = NonNull::new(group(self)?).ok_or(Error::Dead)?;
+        let group = reg().resolve(self.raw(), Kind::Group, ptr::null())?;
         // SAFETY: resolved: a live group, which the borrow of the session
         // keeps alive.
-        Ok(unsafe { GroupView::new(g) })
+        Ok(unsafe { GroupView::new(group.cast()) })
     }
 }
 
@@ -146,12 +146,26 @@ impl Lvgl {
 
 impl Obj {
     /// The group the object belongs to, or `None` (`lv_obj_get_group`).
+    ///
+    /// Limit: `lv_group_add_obj` stores the group in the object before it
+    /// links the object into the list of the group (`lv_group.c:141-145`).
+    /// If LVGL cannot allocate that link, the object keeps a group it is
+    /// not in, and deleting the group does not clear the field: this call
+    /// then returns a freed group. LVGL reaches that state only when
+    /// `LV_USE_ASSERT_MALLOC` is off: when it is on (both vendored
+    /// configurations), the failure calls `LV_ASSERT_HANDLER`, which by
+    /// default never returns. Keep `LV_USE_ASSERT_MALLOC` on, or do not use
+    /// this call on a configuration that lets allocations fail.
+    /// [`Handle::add_obj`] cannot repair the field: no LVGL call clears it
+    /// for an object that is not in the list.
     pub fn group(&self) -> Option<GroupView<'_>> {
         // SAFETY: shared access; a live object (view invariant).
         let group = unsafe { sys::lv_obj_get_group(self.as_ptr()) };
-        // SAFETY: `lv_group_delete` clears the field of its objects
-        // (`lv_group.c:82-85`), so a group read from an object is live, and
-        // stays so while the object's view lives.
+        // SAFETY: `lv_group_delete` clears the field of the objects in its
+        // list (`lv_group.c:87-91`), and `lv_group_add_obj` links an object
+        // right after it sets the field (`lv_group.c:141-145`, but see the
+        // limit above), so a group read from an object is live, and stays
+        // so while the object's view lives.
         NonNull::new(group).map(|group| unsafe { GroupView::new(group) })
     }
 }

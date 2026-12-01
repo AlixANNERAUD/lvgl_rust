@@ -67,11 +67,13 @@ impl<W> Handle<W> {
         self.raw.get()
     }
 
-    /// A handle to a slot that does not track a widget (a group).
+    /// A handle from the raw handle of a registry slot, whatever it tracks.
+    /// Unlike [`Handle::from_raw_unchecked`], it has no `Widget` bound, so a
+    /// `Handle<Group>` can use it.
     ///
     /// # Safety
     ///
-    /// `raw` must come from the registry for a slot tracking a `W`.
+    /// `raw` must come from the registry for a live slot tracking a `W`.
     pub(crate) unsafe fn from_slot(raw: u32) -> Self {
         Self {
             // Raw handles hold `index + 1` in their low half: never zero.
@@ -93,11 +95,8 @@ impl<W: Widget> Handle<W> {
     ///
     /// `raw` must come from the registry for a slot tracking a `W`.
     pub(crate) unsafe fn from_raw_unchecked(raw: u32) -> Self {
-        Self {
-            // Raw handles hold `index + 1` in their low half: never zero.
-            raw: NonZeroU32::new(raw).unwrap_or(NonZeroU32::MIN),
-            _w: PhantomData,
-        }
+        // SAFETY: caller contract.
+        unsafe { Self::from_slot(raw) }
     }
 
     /// A handle from [`Handle::into_raw`], `None` for 0. Any value is
