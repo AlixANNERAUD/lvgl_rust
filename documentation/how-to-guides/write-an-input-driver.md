@@ -100,6 +100,26 @@ moving the focus), `focused`, `obj_count` and `remove_all`. Dropping the
 `Owned<Group>` deletes the group at the next drain and detaches its
 objects and devices. `ObjMut::remove_from_group` removes one object.
 
+To see what exists, including devices and groups that raw code created,
+use views. They borrow the session, so no exclusive call that could
+delete the device or group runs while a view lives:
+
+```rust
+for device in lv.input_devices() {
+    let group = device.group(); // Option<GroupView>
+    // `handle()` is `None` for a group that raw code created.
+    let tracked = group.and_then(|group| group.handle());
+}
+let first = lv.default_group().and_then(|group| group.obj_at(0));
+```
+
+`GroupView` also has `obj_count` and `focused`; `Obj::group` gives the
+group of an object. A view gives no way to change anything: to move a
+device to another group, use `Indev::set_group` with a `Handle<Group>`.
+`IndevView::is` tells which view stands for an `Indev` of the crate.
+A view of a group or device that raw code created holds only while no
+raw code deletes it.
+
 ### 4. Map hardware buttons to points of the screen
 
 A button device presses a point of the screen for each button id. LVGL
@@ -146,8 +166,8 @@ They fail with `Error::OutOfMemory` if the block cannot be allocated.
 - **Delete devices outside callbacks.** `Indev::delete` takes `&mut Lvgl`
   at depth 0, because LVGL keeps the device across the events it sends
   while processing input.
-- **Groups need handles.** Groups, `add_obj` and `set_group` do not exist
-  in views-only mode (`LVGL_RUST_HANDLE_SLOTS=0`). The group takes one
+- **Groups need handles.** Groups, `add_obj`, `set_group`, `GroupView` and
+  `IndevView::group` do not exist in views-only mode (`LVGL_RUST_HANDLE_SLOTS=0`). The group takes one
   registry slot, and each object added to it needs a handle.
 - **Raw access.** `Indev::as_ptr` returns the `lv_indev_t` for calls that have
   no safe wrapper (`lv_indev_set_long_press_time`, `lv_indev_set_cursor`,
