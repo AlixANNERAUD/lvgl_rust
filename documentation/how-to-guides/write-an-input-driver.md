@@ -176,7 +176,8 @@ They fail with `Error::OutOfMemory` if the block cannot be allocated.
   list entry in `lv_group_add_obj`, the object keeps a group it is not in,
   and `Obj::group` can return a freed group after that group is deleted.
   With the assertion on, as in the vendored configurations, LVGL calls
-  `LV_ASSERT_HANDLER` first.
+  `LV_ASSERT_HANDLER` first. Keep a handler that does not return, as
+  LVGL's default does.
 - **Keep the kind of a device that has a group.** `IndevView::group` gives
   `None` for a device that is not a keypad or an encoder. Raw code that
   changes the kind of a device with `lv_indev_set_type` must not change it

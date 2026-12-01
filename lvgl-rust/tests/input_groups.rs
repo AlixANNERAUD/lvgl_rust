@@ -372,18 +372,23 @@ mod groups {
 
     /// A group whose slot is in a chunk of the growable registry has a
     /// handle like the others: `GroupView::handle` scans every used slot.
-    /// The registry has 32 static slots unless `LVGL_RUST_HANDLE_SLOTS`
-    /// says otherwise.
+    /// The registry has `LVGL_RUST_HANDLE_SLOTS` static slots (32 by
+    /// default), rounded up to a power of two as the build script does.
     #[test]
     #[cfg(lvgl_rust_growable)]
     fn a_group_in_a_registry_chunk_has_a_handle() {
+        let static_slots = option_env!("LVGL_RUST_HANDLE_SLOTS").map_or(32, |raw| {
+            raw.trim().parse::<usize>().unwrap().next_power_of_two()
+        });
         let mut guard = guard();
         let lv = session(&mut guard);
-        let owners: Vec<_> = (0..80).map(|_| lv.create_group().unwrap()).collect();
+        let owners: Vec<_> = (0..static_slots + 16)
+            .map(|_| lv.create_group().unwrap())
+            .collect();
         let slot = |owned: &lvgl_rust::Owned<lvgl_rust::Group>| {
             (owned.handle().into_raw() & 0xFFFF) as usize - 1
         };
-        assert!(owners.iter().any(|owned| slot(owned) >= 32));
+        assert!(owners.iter().any(|owned| slot(owned) >= static_slots));
         for owned in &owners {
             let handle = owned.handle();
             let view = handle.get(&lv).unwrap();

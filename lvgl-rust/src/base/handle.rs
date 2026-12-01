@@ -73,7 +73,7 @@ impl<W> Handle<W> {
     ///
     /// # Safety
     ///
-    /// `raw` must come from the registry for a live slot tracking a `W`.
+    /// `raw` must come from the registry for a slot tracking a `W`.
     pub(crate) unsafe fn from_slot(raw: u32) -> Self {
         Self {
             // Raw handles hold `index + 1` in their low half: never zero.

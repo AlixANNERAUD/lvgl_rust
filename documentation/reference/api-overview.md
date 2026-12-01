@@ -493,7 +493,7 @@ Dropping an `Indev` keeps the device (a leak, counted as `leaked` with
 | `ObjMut::remove_from_group(&mut self)` | Removes the object from its group. | exclusive |
 | `Handle<Group>::get(self, &Lvgl) -> Result<GroupView, Error>` | A view of the group. `Dead`. | shared |
 | `Lvgl::default_group(&self) -> Option<GroupView>` | The default group (`lv_group_get_default`). | shared |
-| `Obj::group(&self) -> Option<GroupView>` | The group of the object, `None` for an object in no group (`lv_obj_get_group`). If LVGL cannot allocate the list entry in `lv_group_add_obj` (possible only with `LV_USE_ASSERT_MALLOC` off), the object keeps a group it is not in, and this call returns the group after it is deleted. | shared |
+| `Obj::group(&self) -> Option<GroupView>` | The group of the object, `None` for an object in no group (`lv_obj_get_group`). If LVGL cannot allocate the list entry in `lv_group_add_obj` (possible only with `LV_USE_ASSERT_MALLOC` off, or with an `LV_ASSERT_HANDLER` that returns), the object keeps a group it is not in, and this call returns the group after it is deleted. | shared |
 | `GroupView<'a>` | A copyable view of a group, borrowing the session, whoever created the group. `PartialEq` compares the groups. | - |
 | `GroupView::handle(self) -> Option<Handle<Group>>` | The handle of a group the crate tracks. `None` for a group raw code created and for a group whose `Owned` was dropped. Scans the used registry slots. | - |
 | `GroupView::obj_count(self) -> u32`, `obj_at(self, index: u32) -> Option<&Obj>`, `focused(self) -> Option<&Obj>` | The objects of the group. `obj_at` gives `None` past the end. | shared |
