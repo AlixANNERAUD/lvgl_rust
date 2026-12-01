@@ -9,7 +9,7 @@ use crate::{
     },
     sys,
 };
-use core::{cell::UnsafeCell, ptr};
+use core::{cell::UnsafeCell, marker::PhantomData, ptr, ptr::NonNull};
 
 /// An LVGL group, as the type of [`Owned<Group>`](Owned) and
 /// [`Handle<Group>`](Handle). Created by [`Lvgl::create_group`].
@@ -46,6 +46,113 @@ impl Lvgl {
                 Err(error)
             }
         }
+    }
+}
+
+/// A view of a group, whoever created it: the crate ([`Owned<Group>`](Owned))
+/// or raw code. It borrows the session, so no exclusive call (a drain that
+/// deletes the group, for instance) runs while it lives. Made by
+/// [`Handle::get`](Handle::get), [`Lvgl::default_group`], [`Obj::group`] and
+/// [`IndevView::group`](crate::IndevView::group).
+///
+/// A view gives queries only. [`GroupView::handle`] gives the [`Handle`] of
+/// a group the crate tracks, which the changing calls take; a group raw
+/// code created has none.
+#[derive(Clone, Copy, Debug)]
+pub struct GroupView<'a> {
+    group: NonNull<sys::lv_group_t>,
+    _lv: PhantomData<&'a Lvgl>,
+}
+
+impl PartialEq for GroupView<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.group == other.group
+    }
+}
+
+impl Eq for GroupView<'_> {}
+
+impl<'a> GroupView<'a> {
+    /// # Safety
+    ///
+    /// `group` is a live group and stays so for `'a`.
+    pub(crate) unsafe fn new(group: NonNull<sys::lv_group_t>) -> Self {
+        Self {
+            group,
+            _lv: PhantomData,
+        }
+    }
+
+    /// The LVGL group, for raw calls.
+    pub fn as_ptr(self) -> *mut sys::lv_group_t {
+        self.group.as_ptr()
+    }
+
+    /// The handle of this group, if the crate tracks it and it is not
+    /// being deleted: `None` for a group raw code created. Scans the
+    /// registry's used slots, since groups have no id.
+    pub fn handle(self) -> Option<Handle<Group>> {
+        let reg = reg();
+        let index = reg.find_group(self.as_ptr().cast())?;
+        // SAFETY: the raw handle of a live slot tracking this group.
+        Some(unsafe { Handle::from_slot(reg.handle_raw(index)) })
+    }
+
+    /// The number of objects in the group (`lv_group_get_obj_count`).
+    pub fn obj_count(self) -> u32 {
+        // SAFETY: shared access; a live group (`lv_group.c:391-395`).
+        unsafe { sys::lv_group_get_obj_count(self.as_ptr()) }
+    }
+
+    /// The object at `index` in the group, or `None` past the end
+    /// (`lv_group_get_obj_by_index`). LVGL walks the list and compares a
+    /// counter with `index`, so no value reads outside it
+    /// (`lv_group.c:397-410`).
+    pub fn obj_at(self, index: u32) -> Option<&'a Obj> {
+        // SAFETY: as above.
+        getter_view(unsafe { sys::lv_group_get_obj_by_index(self.as_ptr(), index) })
+    }
+
+    /// The focused object, if any (`lv_group_get_focused`).
+    pub fn focused(self) -> Option<&'a Obj> {
+        // SAFETY: shared access; a live group (`lv_group.c:359-365`).
+        getter_view(unsafe { sys::lv_group_get_focused(self.as_ptr()) })
+    }
+}
+
+impl Handle<Group> {
+    /// A view of the group, or [`Error::Dead`] if it was deleted.
+    pub fn get(self, lv: &Lvgl) -> Result<GroupView<'_>, Error> {
+        let _ = lv;
+        let g = NonNull::new(group(self)?).ok_or(Error::Dead)?;
+        // SAFETY: resolved: a live group, which the borrow of the session
+        // keeps alive.
+        Ok(unsafe { GroupView::new(g) })
+    }
+}
+
+impl Lvgl {
+    /// The default group, where new focusable widgets join, or `None`
+    /// (`lv_group_get_default`). LVGL clears it when the group is deleted
+    /// (`lv_group.c:103`).
+    pub fn default_group(&self) -> Option<GroupView<'_>> {
+        // SAFETY: shared access.
+        let group = unsafe { sys::lv_group_get_default() };
+        // SAFETY: a group the default points to is live (`lv_group.c:103`),
+        // and stays so while the session is borrowed.
+        NonNull::new(group).map(|group| unsafe { GroupView::new(group) })
+    }
+}
+
+impl Obj {
+    /// The group the object belongs to, or `None` (`lv_obj_get_group`).
+    pub fn group(&self) -> Option<GroupView<'_>> {
+        // SAFETY: shared access; a live object (view invariant).
+        let group = unsafe { sys::lv_obj_get_group(self.as_ptr()) };
+        // SAFETY: `lv_group_delete` clears the field of its objects
+        // (`lv_group.c:82-85`), so a group read from an object is live, and
+        // stays so while the object's view lives.
+        NonNull::new(group).map(|group| unsafe { GroupView::new(group) })
     }
 }
 
