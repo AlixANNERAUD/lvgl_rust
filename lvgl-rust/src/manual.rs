@@ -99,6 +99,45 @@ mod label {
     }
 }
 
+/// User flags: LVGL keeps four, `LV_OBJ_FLAG_USER_1` to `LV_OBJ_FLAG_USER_4`.
+mod user_flags {
+    use crate::{Error, Obj, sys};
+
+    /// How many user flags an object has.
+    const USER_FLAG_COUNT: u32 = 4;
+
+    impl Obj {
+        /// Sets user flag `bit` (0 to 3, for `LV_OBJ_FLAG_USER_1` to
+        /// `LV_OBJ_FLAG_USER_4`). Refused ([`Error::InvalidArg`]) for a
+        /// larger `bit`: LVGL checks it only with `LV_USE_CHECK_ARG`
+        /// (`lv_obj.c:1411`), and computes `1 << (bit + 4)` on an `int`
+        /// (`lv_obj.c:1419-1420`), which is undefined from `bit == 28`.
+        ///
+        /// `lv_obj_set_user_flag`.
+        pub fn set_user_flag(&self, bit: u32, value: bool) -> Result<(), Error> {
+            if bit >= USER_FLAG_COUNT {
+                return Err(Error::InvalidArg);
+            }
+            // SAFETY: shared access, live object; `bit` is below 4.
+            unsafe { sys::lv_obj_set_user_flag(self.as_ptr(), bit, value) };
+            Ok(())
+        }
+
+        /// Whether user flag `bit` (0 to 3) is set. Refused
+        /// ([`Error::InvalidArg`]) for a larger `bit`, as
+        /// [`set_user_flag`](Self::set_user_flag).
+        ///
+        /// `lv_obj_get_user_flag`.
+        pub fn get_user_flag(&self, bit: u32) -> Result<bool, Error> {
+            if bit >= USER_FLAG_COUNT {
+                return Err(Error::InvalidArg);
+            }
+            // SAFETY: as above.
+            Ok(unsafe { sys::lv_obj_get_user_flag(self.as_ptr(), bit) })
+        }
+    }
+}
+
 #[cfg(lv_use_scale)]
 mod scale {
     use crate::{Error, sys, widgets::Scale};

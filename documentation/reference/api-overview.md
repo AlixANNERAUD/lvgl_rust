@@ -280,6 +280,7 @@ made (a compile error in a `static`).
 | `ImageColorkey::new(low, high)` | `lv_image_colorkey_t`. | — |
 | `button_map![c"1", c"2", c"\n", c"0"]` | A `ButtonMap`, terminated automatically; `button_count()`. `MapEntry::new`, `MapEntry::NEWLINE`, `MapEntry::END`. | terminated; no empty text before the end |
 | `ButtonMatrix::set_ctrl_map(&self, &[ButtonmatrixCtrl])` | Control flags, one per button of the current map. | `InvalidArg` if shorter than the button count |
+| `Obj::set_user_flag(&self, bit: u32, value: bool)`, `Obj::get_user_flag(&self, bit: u32) -> Result<bool, Error>` | The four user flags (`LV_OBJ_FLAG_USER_1` to `LV_OBJ_FLAG_USER_4`) as `bit` 0 to 3. | `InvalidArg` if `bit` is 4 or more |
 | `ButtonmatrixCtrl::union(self, other)` | Both flags, usable in constants. | — |
 | `KeyboardMap::new(map: ButtonMap, ctrl: &'static [ButtonmatrixCtrl])` | A keyboard layout: a button map with one control entry per button. | one control entry per button |
 | `Keyboard::set_map(&self, mode, &'static KeyboardMap)` | Uses the layout for `mode` in every keyboard (LVGL keeps one layout per mode). | — |
