@@ -467,14 +467,30 @@ impl<'a> IndevView<'a> {
     }
 
     /// The group of this device, or `None` (`lv_indev_get_group`). LVGL
-    /// keeps a group only for keypads and encoders (`lv_indev.c:475`).
+    /// keeps a group only for keypads and encoders (`lv_indev.c:473-479`):
+    /// the view gives `None` for every other kind, whatever the field holds.
+    ///
+    /// Limit: raw code that changes the kind of a device
+    /// (`lv_indev_set_type`) with a group, deletes the group, then
+    /// changes the kind back to a keypad or an encoder, leaves the field
+    /// pointing to a freed group, which this call returns. Keep the kind
+    /// of a device that has a group.
     #[cfg(not(lvgl_rust_views_only))]
     pub fn group(self) -> Option<crate::group::GroupView<'a>> {
+        // The field is trusted only for the two kinds that
+        // `lv_group_delete` clears it for: see the SAFETY comment below.
+        if !matches!(self.kind(), Some(IndevKind::Keypad | IndevKind::Encoder)) {
+            return None;
+        }
         // SAFETY: shared access; a live device (`lv_indev.c:338-343`).
         let group = unsafe { sys::lv_indev_get_group(self.as_ptr()) };
-        // SAFETY: `lv_group_delete` clears the field of every device
-        // (`lv_group.c:88-95`), so a group read from a device is live, and
-        // stays so while the session is borrowed.
+        // SAFETY: `lv_group_delete` clears the field of a device through
+        // `lv_indev_set_group(indev, NULL)` (`lv_group.c:93-100`), which
+        // does nothing unless the device is a keypad or an encoder
+        // (`lv_indev.c:477`). A keypad or an encoder never had another
+        // kind since its group was set (see the limit above), so a group
+        // read from it is live, and stays so while the session is
+        // borrowed.
         NonNull::new(group).map(|group| unsafe { crate::group::GroupView::new(group) })
     }
 }
@@ -509,7 +525,9 @@ impl FusedIterator for InputDevices<'_> {}
 impl Lvgl {
     /// The input devices LVGL knows, including those the crate did not
     /// create. The views borrow the session: deleting a device needs
-    /// exclusive access, so none disappears during the iteration.
+    /// exclusive access, so none disappears during the iteration. A
+    /// device that raw code or a driver deletes by itself is outside this
+    /// guarantee, as for [`IndevView`].
     pub fn input_devices(&self) -> InputDevices<'_> {
         // SAFETY: shared access; NULL asks for the first device.
         let first = unsafe { sys::lv_indev_get_next(ptr::null_mut()) };

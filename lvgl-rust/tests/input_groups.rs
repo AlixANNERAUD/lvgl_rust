@@ -274,3 +274,30 @@ fn the_default_group_is_a_view() {
     assert_eq!(lv.default_group(), None);
     assert_eq!(button.get(&lv).unwrap().group(), None);
 }
+
+#[test]
+fn a_device_changed_to_another_kind_gets_no_stale_group() {
+    let mut guard = guard();
+    let lv = session(&mut guard);
+    let owned = lv.create_group().unwrap();
+    let group = owned.handle().get(&lv).unwrap().as_ptr();
+    let encoder = raw_device(Some(sys::lv_indev_type_t_LV_INDEV_TYPE_ENCODER));
+    // SAFETY: session held; live device and group.
+    unsafe { sys::lv_indev_set_group(encoder, group) };
+    assert_eq!(group_of(&lv, encoder).map(|g| g.as_ptr()), Some(group));
+
+    // Raw code makes the encoder a pointer. LVGL keeps its group field,
+    // but clears it for a keypad or an encoder only
+    // (`lv_indev_set_group`), so deleting the group leaves it stale.
+    // SAFETY: as above.
+    unsafe { sys::lv_indev_set_type(encoder, sys::lv_indev_type_t_LV_INDEV_TYPE_POINTER) };
+    drop(owned);
+    drop(lv);
+    let lv = session(&mut guard);
+    // SAFETY: session held; reading a field of a live device.
+    assert_eq!(unsafe { sys::lv_indev_get_group(encoder) }, group);
+    assert_eq!(group_of(&lv, encoder), None);
+
+    // SAFETY: as above; no view of the device is left.
+    unsafe { sys::lv_indev_delete(encoder) };
+}
