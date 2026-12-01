@@ -30,6 +30,11 @@ manual = [
     "lv_dropdown_clear_options",
     # A textarea edits its label's text in place (manual.rs).
     "lv_label_set_text_static",
+    # `1 << (bit + 4)` on an `int` stored in an 8-bit field: LVGL checks
+    # `bit < 4` only under `LV_USE_CHECK_ARG` (lv_obj.c:1409-1436), so a
+    # larger `bit` is undefined behaviour (manual.rs).
+    "lv_obj_set_user_flag",
+    "lv_obj_get_user_flag",
     # The needle divides by max - min (lv_scale.c:329, 384) (manual.rs).
     "lv_scale_set_range",
     "lv_scale_set_min_value",

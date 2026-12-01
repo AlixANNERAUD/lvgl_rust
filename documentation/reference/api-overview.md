@@ -103,7 +103,7 @@ a `bool`.
 | `OVERFLOW_VISIBLE` | `set_overflow_visible` | `is_overflow_visible` | view |
 | `SEND_DRAW_TASK_EVENTS` | `set_send_draw_task_events` | `is_send_draw_task_events` | view |
 | `FLEX_IN_NEW_TRACK` (`LAYOUT_1`) | `set_flex_in_new_track` | `is_flex_in_new_track` | view |
-| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3: LVGL checks it only when `LV_USE_CHECK_ARG` is 1) |
+| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3, `InvalidArg` otherwise: see [Widget-specific checks](#widget-specific-checks)) |
 
 - **Shared setters work in handlers.** A view method takes `&self`, so an
   event handler can call it on `e.target()`. The access audit found no path
@@ -552,6 +552,7 @@ Both features cost nothing when off.
 | Table | `set_row_count`, `set_column_count`, `set_column_width`, `set_cell_value`, `set_cell_ctrl`, `clear_cell_ctrl`, `get_cell_value_into`, `get_cell_user_data`, `get_selected_cell`; `ObjMut<Table>::get_cell_value` | Getters check rows and columns against the table (`InvalidArg`); setters and counts check the size against `TABLE_CELL_LIMIT` (`u32::MAX / size_of::<*mut c_void>()` cells) and keep at least one row and one column (`InvalidArg`). Cell text is copied out of views (`TooSmall`) and borrowed under `ObjMut`. |
 | Tile view | `TileView::create`, `create_owned`, `add_tile` (generated), `get_tile_active(&self) -> Option<&Obj>`, `ObjMut<TileView>::set_tile(&mut self, Handle<Obj>, anim)` | Children come only from `add_tile`. `get_tile_active` forgets a deleted tile (unless a newer tile reuses its address). `set_tile` takes only one of its tiles (`InvalidArg`). LVGL's scroll-end handler runs only while the content size it divides by is positive, checked in the same event descriptor (no extra cost). |
 | Calendar | `ObjMut<Calendar>::set_month_shown(&mut self, year, month)`, `set_shown_month(&mut self, month)` | The shown month stays in `1..=12` (`InvalidArg`). Calendar headers keep their parts and their calendar (part tables; a header is pinned to its parent). |
+| Object | `Obj::set_user_flag(&self, bit: u32, value: bool) -> Result<(), Error>`, `get_user_flag(&self, bit: u32) -> Result<bool, Error>` | `bit` is 0 to 3 (`LV_OBJ_FLAG_USER_1` to `LV_OBJ_FLAG_USER_4`); `InvalidArg` otherwise. |
 | Scale | `Scale::set_range`, `set_min_value`, `set_max_value`; `set_text_src` | `min == max` refused (`InvalidArg`). |
 | Keyboard | `ObjMut<Keyboard>::set_textarea(&mut self, Option<Handle<TextArea>>)` (handles) | The keyboard forgets the textarea when it is deleted. Takes a registry slot for the keyboard. |
 | Label | `set_text_static` | Refused on a textarea's label (`Internal`). |

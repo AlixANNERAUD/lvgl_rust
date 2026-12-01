@@ -314,3 +314,39 @@ fn labels_take_formatted_text() {
         .delete()
         .unwrap();
 }
+
+#[test]
+fn user_flags_refuse_bits_beyond_the_four_of_lvgl() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let mut screen = lv.screen_active_mut().unwrap();
+    let object = Obj::create(&mut screen).unwrap();
+    for bit in 0..4 {
+        assert_eq!(object.get_user_flag(bit), Ok(false));
+        object.set_user_flag(bit, true).unwrap();
+        assert_eq!(object.get_user_flag(bit), Ok(true));
+        // The other three flags keep their value.
+        for other in (0..4).filter(|&other| other != bit) {
+            assert_eq!(object.get_user_flag(other), Ok(false));
+        }
+        object.set_user_flag(bit, false).unwrap();
+        assert_eq!(object.get_user_flag(bit), Ok(false));
+    }
+    // A shift of an `int` by `bit + 4` is undefined from `bit == 27`
+    // (`1 << 31` overflows an `int`). Bits 4 to 26 would do nothing, since
+    // the field has 8 bits.
+    for bit in [4, 5, 27, 28, 31, 32, u32::MAX] {
+        assert_eq!(
+            object.set_user_flag(bit, true),
+            Err(lvgl_rust::Error::InvalidArg)
+        );
+        assert_eq!(object.get_user_flag(bit), Err(lvgl_rust::Error::InvalidArg));
+    }
+    for bit in 0..4 {
+        assert_eq!(object.get_user_flag(bit), Ok(false));
+    }
+    lv.edit(|lv| lv.screen_active()?.child(-1))
+        .unwrap()
+        .delete()
+        .unwrap();
+}

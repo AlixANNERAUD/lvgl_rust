@@ -81,6 +81,7 @@ is `OutOfMemory` (below).
 | `ObjMut::remove_local_style_prop` | A grid template property. |
 | `ObjMut::set_grid_cell`, `set_style_grid_cell_column_span`, `set_style_grid_cell_row_span`, `StyleMut::set_grid_cell_column_span`, `set_grid_cell_row_span` | A span above `GridTemplate::MAX_SPAN` (65,535). |
 | `ButtonMatrix::set_ctrl_map` | Fewer entries than buttons in the current map. |
+| `Obj::set_user_flag`, `get_user_flag` | A bit number of 4 or more. LVGL checks it only with `LV_USE_CHECK_ARG`, and shifts an `int` by `bit + 4`. |
 | `Scale::set_range`, `set_min_value`, `set_max_value` | Minimum equal to maximum. |
 | `ObjMut<Calendar>::set_month_shown`, `set_shown_month` | A month outside `1..=12`. |
 | `Chart` series calls | A series of another chart, or already removed. |
