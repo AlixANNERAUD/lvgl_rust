@@ -240,6 +240,14 @@ the crate); `skip` ones get nothing (deprecated, variadic, defined by the
 crate, or not in the access table). Keep raw calls under the lock
 until a wrapper exists.
 
+Object flags are one case of this. `lv_obj_add_flag`, `lv_obj_remove_flag`,
+`lv_obj_set_flag`, `lv_obj_has_flag` and `lv_obj_has_flag_any` are
+deprecated in LVGL 9.6 and appear as `skip (deprecated)`. Replace each call
+with the method of the flag: `lv_obj_add_flag(obj, LV_OBJ_FLAG_FLOATING)`
+becomes `obj.set_floating(true)`, and `lv_obj_has_flag(obj,
+LV_OBJ_FLAG_HIDDEN)` becomes `obj.is_hidden()`. Only `set_hidden` needs an
+`ObjMut`. See [Object flags](../reference/api-overview.md#object-flags).
+
 ## Pitfalls
 
 - **Raw calls can invalidate views.** A raw call that deletes, cleans or

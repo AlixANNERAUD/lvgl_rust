@@ -65,6 +65,63 @@ Getters that return objects (`child`, `parent`, `screen_active`,
 `Group::focused`, ...) return `None` inside callbacks for an object whose
 ancestor is being deleted.
 
+## Object flags
+
+LVGL 9.6 deprecates the generic functions `lv_obj_add_flag`,
+`lv_obj_remove_flag`, `lv_obj_set_flag`, `lv_obj_has_flag` and
+`lv_obj_has_flag_any`. For most flags, they call the dedicated setter or
+read the same field as the dedicated getter. They read and write the layout,
+widget and user flags in `spec_attr->user_flags` directly.
+The safe layer wraps those dedicated functions, so there is no generic flag
+API and no flag-set type: each flag has its own method. Every setter takes
+a `bool`.
+
+| Flag (`LV_OBJ_FLAG_*`) | Setter | Getter | Access |
+| --- | --- | --- | --- |
+| `HIDDEN` | `set_hidden` | `is_hidden` | `ObjMut` for the setter, view for the getter |
+| `CLICKABLE` | `set_clickable` | `is_clickable` | view |
+| `CLICK_FOCUSABLE` | `set_click_focusable` | `is_click_focusable` | view |
+| `CHECKABLE` | `set_checkable` | `is_checkable` | view |
+| `SCROLLABLE` | `set_scrollable` | `is_scrollable` | view |
+| `SCROLL_ELASTIC` | `set_scroll_elastic` | `is_scroll_elastic` | view |
+| `SCROLL_MOMENTUM` | `set_scroll_momentum` | `is_scroll_momentum` | view |
+| `SCROLL_ONE` | `set_scroll_one` | `is_scroll_one` | view |
+| `SCROLL_CHAIN_HOR` | `set_scroll_chain_hor` | `is_scroll_chain_hor` | view |
+| `SCROLL_CHAIN_VER` | `set_scroll_chain_ver` | `is_scroll_chain_ver` | view |
+| `SCROLL_CHAIN` (both directions) | `set_scroll_chain` | the two getters above | view |
+| `SCROLL_ON_FOCUS` | `set_scroll_on_focus` | `is_scroll_on_focus` | view |
+| `SCROLL_WITH_ARROW` | `set_scroll_with_arrow` | `is_scroll_with_arrow` | view |
+| `SNAPPABLE` | `set_snappable` | `is_snappable` | view |
+| `PRESS_LOCK` | `set_press_lock` | `is_press_lock` | view |
+| `EVENT_BUBBLE` | `set_event_bubble` | `is_event_bubble` | view |
+| `EVENT_TRICKLE` | `set_event_trickle` | `is_event_trickle` | view |
+| `GESTURE_BUBBLE` | `set_gesture_bubble` | `is_gesture_bubble` | view |
+| `STATE_TRICKLE` | `set_state_trickle` | `is_state_trickle` | view |
+| `ADV_HITTEST` | `set_adv_hittest` | `is_adv_hittest` | view |
+| `IGNORE_LAYOUT` | `set_ignore_layout` | `is_ignore_layout` | view |
+| `FLOATING` | `set_floating` | `is_floating` | view |
+| `OVERFLOW_VISIBLE` | `set_overflow_visible` | `is_overflow_visible` | view |
+| `SEND_DRAW_TASK_EVENTS` | `set_send_draw_task_events` | `is_send_draw_task_events` | view |
+| `FLEX_IN_NEW_TRACK` (`LAYOUT_1`) | `set_flex_in_new_track` | `is_flex_in_new_track` | view |
+| `USER_1` to `USER_4` | `set_user_flag(bit, value)` | `get_user_flag(bit)` | view (`bit` is 0 to 3: LVGL checks it only when `LV_USE_CHECK_ARG` is 1) |
+
+- **Shared setters work in handlers.** A view method takes `&self`, so an
+  event handler can call it on `e.target()`. The access audit found no path
+  from these setters to a sink (a deletion, a shrinking children array or a
+  freed group node), so they cannot invalidate a view.
+- **`set_hidden` is exclusive.** Hiding the object that has the focus moves
+  the focus to the next object of its group (`lv_group_focus_next`). That
+  sends focus events, and the handler of a dropdown can move its list to
+  another parent. A handler cannot call `set_hidden`: it has no `ObjMut`.
+  `is_hidden` is shared.
+- **No method for `LAYOUT_2`, `WIDGET_1` and `WIDGET_2`.** LVGL 9.6 has no
+  dedicated function for them, only the deprecated generic ones, which stay
+  out of the safe layer (`coverage.txt` lists them as `skip (deprecated)`).
+  The same holds for `lv_obj_bind_flag_if_*`.
+- **Other getters.** `is_visible`, `is_focused`, `is_pressed` and similar
+  functions read states or computed values, not flags. They are listed in
+  `coverage.txt` like every other function.
+
 ## Exclusive access to an object: `ObjMut`
 
 `ObjMut<'s, W>` borrows `&mut Lvgl`, so no view exists while it does. 4 B

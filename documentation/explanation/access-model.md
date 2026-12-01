@@ -103,7 +103,7 @@ view coexists with it.
   `lv_obj_create` exclusive. So `Obj::create` and every generated
   `create` take the parent's `ObjMut`.
 - **Any generated function the audit finds can reach one of these
-  effects**, which includes surprising ones such as `lv_obj_add_flag`
+  effects**, which includes surprising ones such as `lv_obj_set_hidden`
   (hiding an object moves focus to the next one, which can reach the same
   dropdown handler) and `lv_obj_set_x` (a style refresh sends events, and
   a chain through the image, tab view and observer handlers ends at the
@@ -152,8 +152,8 @@ what every handler LVGL installs can do. The access audit
    removing a child from its parent, removing objects from a group or
    deleting a group) is exclusive. The path is kept as the `why` of its
    entry in `access.toml`, for example
-   `lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> ... ->
-   lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child`.
+   `lv_obj_set_hidden -> lv_group_focus_next -> ... -> lv_dropdown_open ->
+   lv_obj_set_parent -> lv_obj_remove_child`.
 4. A function that schedules a deletion for later stays raw. Everything
    else is shared, unless the held-region analysis below says otherwise.
 

@@ -56,11 +56,6 @@ fn last(lv: &Lvgl) -> Option<&Obj> {
     lv.screen_active()?.child(-1)
 }
 
-fn add_flag(object: &Obj, flag: sys::lv_obj_flag_t) {
-    // SAFETY: session held, live object; these flags free nothing.
-    unsafe { sys::lv_obj_add_flag(object.as_ptr(), flag) };
-}
-
 fn set_size(object: &Obj, width: i32, height: i32) {
     // SAFETY: session held, live object, no handler of it deletes anything.
     unsafe { sys::lv_obj_set_size(object.as_ptr(), width, height) };
@@ -134,7 +129,7 @@ fn hit_tests_are_answered_with_user_data() {
     Obj::create(&mut lv.screen_active_mut().unwrap()).unwrap();
     let object = lv.screen_active().unwrap().child(-1).unwrap();
     set_size(object, 100, 100);
-    add_flag(object, sys::lv_obj_flag_t_LV_OBJ_FLAG_ADV_HITTEST);
+    object.set_adv_hittest(true);
     // Points left of `limit` do not click the object.
     object
         .on_query_with(
@@ -214,7 +209,7 @@ fn draw_and_cover_codes_reach_restricted_handlers() {
     Obj::create(&mut lv.screen_active_mut().unwrap()).unwrap();
     let object = lv.screen_active().unwrap().child(-1).unwrap();
     set_size(object, 60, 40);
-    add_flag(object, sys::lv_obj_flag_t_LV_OBJ_FLAG_SEND_DRAW_TASK_EVENTS);
+    object.set_send_draw_task_events(true);
     object.on_query_fn(QueryCode::DRAW_MAIN, on_draw).unwrap();
     object
         .on_query(QueryCode::COVER_CHECK, |e: &QueryEvent<'_>| {
