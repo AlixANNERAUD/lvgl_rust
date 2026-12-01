@@ -266,8 +266,7 @@ fn a_queue_closed_while_recording_outlives_the_frame() {
 static REFUSED: StaticQueue<u32, 1> = StaticQueue::new(capture);
 
 fn bubbles(object: &Obj) -> bool {
-    // SAFETY: session held, live object.
-    unsafe { sys::lv_obj_has_flag(object.as_ptr(), sys::lv_obj_flag_t_LV_OBJ_FLAG_EVENT_BUBBLE) }
+    object.is_event_bubble()
 }
 
 #[test]
@@ -331,13 +330,7 @@ fn owned_queues_ignore_events_trickled_after_delete() {
     let mut lv = session(&mut guard);
     Obj::create(&mut lv.screen_active_mut().unwrap()).unwrap();
     let mut parent = lv.edit(last).unwrap();
-    // SAFETY: session held, live object.
-    unsafe {
-        sys::lv_obj_add_flag(
-            parent.view().as_ptr(),
-            sys::lv_obj_flag_t_LV_OBJ_FLAG_EVENT_TRICKLE,
-        )
-    };
+    parent.view().set_event_trickle(true);
     let child = Obj::create(&mut parent).unwrap();
     let queue = child
         .subscribe_owned::<u32, 4>(EventCode::ALL, count_ready)

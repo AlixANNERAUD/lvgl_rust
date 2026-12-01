@@ -113,13 +113,7 @@ fn boxed_handlers_ignore_events_trickled_after_delete() {
     let mut lv = session(&mut guard);
     Obj::create(&mut lv.screen_active_mut().unwrap()).unwrap();
     let mut parent = lv.edit(|lv| lv.screen_active()?.child(-1)).unwrap();
-    // SAFETY: session held, live object.
-    unsafe {
-        sys::lv_obj_add_flag(
-            parent.view().as_ptr(),
-            sys::lv_obj_flag_t_LV_OBJ_FLAG_EVENT_TRICKLE,
-        )
-    };
+    parent.view().set_event_trickle(true);
     let child = Obj::create(&mut parent).unwrap();
     let counter = Arc::new(AtomicU32::new(0));
     let mine = counter.clone();
