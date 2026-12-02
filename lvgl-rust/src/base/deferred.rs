@@ -50,6 +50,34 @@ pub(crate) unsafe fn defer_free(block: *mut c_void) {
     HEAD.0.set(block);
 }
 
+/// Queues the block of a display handler for the next drain, or leaves it
+/// allocated during `lv_deinit`.
+///
+/// [`defer_free`] frees a block at once during `lv_deinit`, which is sound
+/// for objects: they die with all their ancestors, so no handler can send
+/// back to them. A display is different. `lv_display_delete` sends `DELETE`
+/// and keeps the handler descriptors in the display's list until
+/// `lv_event_remove_all` runs (`lv_display.c:205-207`). A later handler of
+/// the same `DELETE` can call a shared function that sends another event
+/// to the display (`lv_obj_invalidate` sends `INVALIDATE_AREA`), and the
+/// trampoline of the block would read the freed block. So the block stays
+/// allocated and its header keeps the closure marked as dropped. This leaks
+/// the block only inside `Lvgl::deinit`, which is terminal: LVGL's builtin
+/// heap is discarded at the end of `lv_deinit`; with the C library's
+/// `malloc`, the block stays until the process ends.
+///
+/// # Safety
+///
+/// As [`defer_free`], except that the block may be read until
+/// `lv_event_remove_all` removes the handler of the display.
+pub(crate) unsafe fn defer_free_display_block(block: *mut c_void) {
+    if HEAD.0.get() == deinit_marker() {
+        return;
+    }
+    // SAFETY: caller contract.
+    unsafe { defer_free(block) };
+}
+
 /// Frees every queued block. Token held, depth 0 (the drain).
 pub(crate) fn free_deferred() {
     let mut block = HEAD.0.get();

@@ -355,7 +355,8 @@ unsafe fn retire_boxed<F>(block: *mut c_void) {
 /// As `boxed_trampoline` of the object handlers (`event.rs`): the closure
 /// is dropped once, by the outermost frame that sees `DELETE` (the display
 /// is deleted once), and the block is freed at the next drain, since LVGL
-/// still reads the handler's descriptor until the send ends.
+/// still reads the handler's descriptor until the send ends. Inside
+/// `Lvgl::deinit` the block is not freed: see `defer_free_display_block`.
 #[cfg(feature = "heap")]
 unsafe extern "C" fn boxed_trampoline<F, R>(e: *mut sys::lv_event_t)
 where
@@ -365,8 +366,11 @@ where
     use crate::heap::LvBox;
     // SAFETY: the user data of this descriptor is its box (`on_boxed`); it
     // is reached through raw pointers only, never a reference held while
-    // user code runs. After `DELETE` LVGL removes the handler at the end of
-    // the send (`lv_display.c:206-207`), so nothing reads the freed block.
+    // user code runs. After `DELETE` the descriptor stays in the display's
+    // list until `lv_event_remove_all` (`lv_display.c:205-207`), and other
+    // handlers of that `DELETE` may send more events to the display: the
+    // block is not freed before then (a drain, or never inside `deinit`),
+    // and `doomed` makes the later calls return.
     unsafe {
         let block = sys::lv_event_get_user_data(e);
         let header = LvBox::<BoxedHandler, F>::header(block);
@@ -388,7 +392,7 @@ where
         }
         if (*header).doomed && (*header).busy == 0 {
             ptr::drop_in_place(LvBox::<BoxedHandler, F>::value(block));
-            crate::base::deferred::defer_free(block);
+            crate::base::deferred::defer_free_display_block(block);
         }
     }
 }
@@ -399,7 +403,9 @@ impl Display {
     /// what it captures live on LVGL's heap (header of 8 bytes on 32-bit
     /// targets) until the handler is removed ([`DisplaySub::remove`]) or the
     /// display is deleted: `f` is dropped then, and the block freed at the
-    /// next drain. See [`on`](Display::on) for the events a handler sees.
+    /// next drain (it stays allocated inside
+    /// [`Lvgl::deinit`](crate::Lvgl::deinit), which is terminal). See
+    /// [`on`](Display::on) for the events a handler sees.
     pub fn on_boxed<F, R>(
         &self,
         lv: &mut Lvgl,

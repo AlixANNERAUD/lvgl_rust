@@ -133,8 +133,23 @@ parameter gives `None`.
 (`lv_display.c:206-207`), also inside `Lvgl::deinit` (`lv_deinit` deletes
 the displays). A boxed closure is dropped by that `DELETE`, and its block
 is freed at the next drain, as for an object. `DisplaySub::remove` removes
-a handler of a live display, and drops a boxed closure at once. A
-subscription cannot use a registry slot: the registry has no kind for it.
+a handler of a live display, and drops a boxed closure at once.
+
+Inside `Lvgl::deinit` the block is not freed. After the closure is
+dropped, `lv_display_delete` keeps the descriptors in the list until
+`lv_event_remove_all` (`lv_display.c:205-207`). A later handler of the same
+`DELETE` can call a shared function that sends another event to the
+display (`lv_obj_invalidate` sends `INVALIDATE_AREA`), and the trampoline
+then reads the header of its block (`doomed`, `busy`). During `deinit`,
+the deferred-free list frees blocks at once. This is sound for objects,
+since a view of an object under deletion is refused and so no handler
+sends to it, but not here. The header stays readable and marks the
+closure as dropped, so the trampoline returns. The block leaks only in
+`deinit`, which is terminal: LVGL's builtin heap is discarded at the end
+of `lv_deinit`, and with the C library's `malloc` the block stays until
+the process ends.
+
+A subscription cannot use a registry slot: the registry has no kind for it.
 Instead, each display receives an identifier at its first subscription
 (4 bytes in the crate's state of the display, taken from a counter with a
 load and a store under exclusive access). `remove` compares it with the

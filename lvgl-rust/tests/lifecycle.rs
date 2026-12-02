@@ -88,6 +88,30 @@ fn init_enter_deinit() {
             })
             .unwrap();
     }
+    // A handler added after the boxed one. `lv_display_delete` keeps the
+    // descriptors in the display's list until `lv_event_remove_all`, so the
+    // boxed handler gets the events that this handler causes. The object is
+    // on a screen of the display, so invalidating it sends events to the
+    // display: the block of the boxed handler must still be readable.
+    #[cfg(all(feature = "heap", not(lvgl_rust_views_only)))]
+    {
+        display.set_default(&mut lv);
+        let mut screen = lv.screen_active_mut().unwrap();
+        let target = Obj::create(&mut screen).unwrap();
+        let handle = lvgl_rust::WidgetExt::handle(target).unwrap();
+        // LVGL invalidates only an object that has an area: compute the
+        // layout, which no timer has done yet.
+        // SAFETY: session held, live object.
+        unsafe { sys::lv_obj_update_layout(target.as_ptr()) };
+        let _ = display
+            .on_with(
+                &mut lv,
+                DisplayEventCode::DELETE,
+                handle,
+                invalidate_at_delete,
+            )
+            .unwrap();
+    }
 
     // Objects still tracked when LVGL shuts down reach the free observer.
     #[cfg(lvgl_rust_free_observer)]
@@ -98,6 +122,8 @@ fn init_enter_deinit() {
     assert_eq!(DISPLAY_DELETES.load(Relaxed), expected);
     #[cfg(feature = "heap")]
     assert_eq!(PROBE_DROPS.load(Relaxed), 1);
+    #[cfg(all(feature = "heap", not(lvgl_rust_views_only)))]
+    assert_eq!(INVALIDATIONS.load(Relaxed), 1);
     #[cfg(lvgl_rust_free_observer)]
     {
         let freed = FREED.lock().unwrap();
@@ -139,6 +165,19 @@ fn count_display_delete(event: &DisplayEvent<'_>) {
     assert_eq!(event.code(), DisplayEventCode::DELETE);
     assert!(event.screen().is_none());
     DISPLAY_DELETES.fetch_add(1, Relaxed);
+}
+
+#[cfg(all(feature = "heap", not(lvgl_rust_views_only)))]
+static INVALIDATIONS: AtomicU32 = AtomicU32::new(0);
+
+/// Invalidates an object of the display at `DELETE`: LVGL sends an event to
+/// the display from inside the call (`lv_inv_area`, `lv_refr.c:324-328`).
+#[cfg(all(feature = "heap", not(lvgl_rust_views_only)))]
+fn invalidate_at_delete(event: &DisplayEvent<'_>, handle: lvgl_rust::Handle<Obj>) {
+    if let Ok(object) = handle.get(event.lv()) {
+        object.invalidate();
+        INVALIDATIONS.fetch_add(1, Relaxed);
+    }
 }
 
 /// A captured value whose drop is counted.

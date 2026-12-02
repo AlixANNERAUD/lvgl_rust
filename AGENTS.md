@@ -262,7 +262,10 @@ What the suites cover:
   Raw calls create and load the screens, so it also runs views-only.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process), with display handlers: `DELETE` reaches them inside
-  `deinit`, and a boxed closure is dropped there.
+  `deinit`, a boxed closure is dropped there, and a handler that
+  invalidates an object at `DELETE` sends events to the display after the
+  boxed closure is dropped (its block must stay readable: run under
+  `mise run test-asan`).
 - `lvgl-rust/tests/compile_fail.rs`: trybuild cases
   (`tests/compile-fail/**/*.rs`, with `async/` and `heap/` for those
   features) that must fail to build, each with its expected `.stderr`: views
@@ -700,19 +703,26 @@ review the `access.toml` and `events.toml` diffs.
   which is why `LvglAccess` forbids `'static` guards. Change the tiers
   through `audit.toml` and `mise run audit`, never by hand.
 - **Display handlers.** `Display::on`, `on_with` and `on_boxed`
-  (`display_event.rs`) take `&mut Lvgl`, since LVGL may be sending to the display's list, and a
-  `DisplayEventCode` that has no constructor from an `EventCode`.
-  `DisplayEvent` offers no `stop_processing` and no `stop_bubbling`: at
-  `DELETE`, a stopped traversal would hide the event from the handlers
-  added after it (a boxed closure is dropped by its `DELETE`). `screen()` compares the parameter with `disp->screens`
+  (`display_event.rs`) take `&mut Lvgl`, since LVGL may be sending to the
+  display's list, and a `DisplayEventCode` that has no constructor from an
+  `EventCode`. `DisplayEvent` offers no `stop_processing` and no
+  `stop_bubbling`: at `DELETE`, a stopped traversal would hide the event
+  from the handlers added after it (a boxed closure is dropped by its
+  `DELETE`). `screen()` compares the parameter with `disp->screens`
   (`lvgl_sys_display_has_screen`) before it reads it, since raw code can
-  send a screen load code with any parameter. A handler gives
-  no access to driver data at `DELETE`: drivers free it in handlers that
-  run first. A subscription checks the 4-byte identifier of its display
+  send a screen load code with any parameter. A handler gives no access to
+  driver data at `DELETE`: drivers free it in handlers that run first. A
+  subscription checks the 4-byte identifier of its display
   (`subscription_id` in `DisplayCore`, a load and a store, reset in
   `install` because cells are reused), not a registry slot. LVGL 9.6 sends
   the screen load codes to a display only for loads without animation.
-  Do not add a crate-side forwarder for animated loads.
+  Do not add a crate-side forwarder for animated loads. A boxed display
+  handler keeps its descriptor in the display's list until
+  `lv_event_remove_all` (`lv_display.c:205-207`), so its block is never
+  freed before then: the trampoline uses `defer_free_display_block`, not
+  `defer_free`, which frees at once inside `Lvgl::deinit` and would leave
+  the next event to the display (sent by a shared call of another
+  `DELETE` handler) reading a freed block. In `deinit` the block leaks.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

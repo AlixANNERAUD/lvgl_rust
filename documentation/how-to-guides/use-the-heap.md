@@ -47,7 +47,9 @@ let timer = lv.timer_boxed(500, move |ctx| {
   the next drain, because LVGL may still call it during the deletion.
 - `Display::on_boxed` does the same for a display handler. The closure is
   dropped when the handler is removed (`DisplaySub::remove`) or the
-  display is deleted.
+  display is deleted. Inside `Lvgl::deinit` the block is not freed (see
+  [Event handlers](../explanation/event-handlers.md)): `deinit` is
+  terminal and LVGL's builtin heap is discarded.
 - `timer_boxed` stores it after a 4-byte header. The block is freed by the
   drain that deletes the timer (after the `Owned<Timer>` is dropped or
   deleted).
