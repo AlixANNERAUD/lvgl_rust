@@ -338,7 +338,20 @@ struct DisplayCore {
     buffers: Cell<[Option<Buffer>; 2]>,
     /// Drops the driver, then releases the cell or frees the block.
     release: Cell<Option<unsafe fn(*const DisplayCore)>>,
+    /// Names this display for the subscriptions made on it
+    /// ([`Display::on`]): 0 until the first one, never reused by another
+    /// display. 4 bytes on 32-bit targets (the 64-bit padding absorbs it).
+    subscription_id: Cell<u32>,
 }
+
+/// The last identifier given to a display by [`Display::subscription_id`].
+struct LastId(Cell<u32>);
+
+// SAFETY: read and written only by the token holder, in `subscription_id`
+// (exclusive access); sessions are ordered by the `LvglAccess` contract.
+unsafe impl Sync for LastId {}
+
+static LAST_ID: LastId = LastId(Cell::new(0));
 
 impl DisplayCore {
     const fn new() -> Self {
@@ -347,6 +360,7 @@ impl DisplayCore {
             claimed: Cell::new(false),
             buffers: Cell::new([None, None]),
             release: Cell::new(None),
+            subscription_id: Cell::new(0),
         }
     }
 }
@@ -686,6 +700,9 @@ impl Display {
             c.claimed.set(true);
             c.buffers.set([Some(buffers.first), buffers.second]);
             c.release.set(Some(release));
+            // A cell is reused after its display was deleted: the new
+            // display must not answer to subscriptions of the old one.
+            c.subscription_id.set(0);
             c.flushing.store(false, Ordering::Relaxed);
             let d = disp.as_ptr();
             sys::lv_display_set_driver_data(d, core.as_ptr().cast());
@@ -864,6 +881,32 @@ impl Display {
         #[cfg(feature = "debug-counters")]
         core::mem::forget(self);
         Ok(())
+    }
+
+    /// The identifier that subscriptions on this display carry, given at the
+    /// first call. A load and a store under exclusive access (no
+    /// read-modify-write: some targets have none). Wraps after 2^32 - 1
+    /// displays that were subscribed to, skipping 0.
+    pub(crate) fn subscription_id(&self, lv: &mut Lvgl) -> u32 {
+        let _ = lv;
+        // SAFETY: the core stays allocated until the display is deleted.
+        let core = unsafe { self.core.as_ref() };
+        match core.subscription_id.get() {
+            0 => {
+                let id = LAST_ID.0.get().wrapping_add(1).max(1);
+                LAST_ID.0.set(id);
+                core.subscription_id.set(id);
+                id
+            }
+            id => id,
+        }
+    }
+
+    /// The identifier of [`subscription_id`](Display::subscription_id), or
+    /// 0 if this display has none yet.
+    pub(crate) fn current_subscription_id(&self) -> u32 {
+        // SAFETY: as above.
+        unsafe { self.core.as_ref() }.subscription_id.get()
     }
 
     /// The LVGL display, for raw calls.
