@@ -17,9 +17,11 @@ mod tracker {
         enums::EventCode,
     };
 
-    /// What the application does with each widget. The construction of
-    /// `widget` is finished. Its ancestors can be incomplete while LVGL builds
-    /// a widget that creates parts: do not read them here (see the pitfalls).
+    /// What the application does with each widget. The constructors of
+    /// `widget` have run, but its create function can still add parts: read
+    /// those later. Other objects can be incomplete while LVGL builds a widget
+    /// that creates parts: read no object other than `widget` here (see the
+    /// pitfalls).
     pub trait Report: 'static {
         fn created(lv: &Lvgl, widget: &Obj);
     }

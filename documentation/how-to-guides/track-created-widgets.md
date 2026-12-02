@@ -32,9 +32,11 @@ which runs it against LVGL.
 ## What LVGL does
 
 - `CHILD_CREATED` is sent to the parent of a new widget, after the
-  constructors of the new widget ran (`lv_obj_class.c:118-132`). The event
-  parameter is the new widget: `Event::param_obj` gives it, and its own
-  construction is finished.
+  constructors of the new widget ran (`lv_obj_class.c:115-132`). The event
+  parameter is the new widget: `Event::param_obj` gives it. Its
+  constructors have run, but its `lv_<widget>_create` function can still
+  add parts after the event (the content of a message box,
+  `lv_msgbox.c:117-135`).
 - `CHILD_CREATED` always bubbles to the ancestors of the parent
   (`lv_obj_event.c:403-411`). A handler on a screen therefore sees every
   widget created under that screen, at any depth, not only its direct
@@ -70,9 +72,11 @@ use lvgl_rust::{
     enums::EventCode,
 };
 
-/// What the application does with each widget. The construction of
-/// `widget` is finished. Its ancestors can be incomplete while LVGL builds
-/// a widget that creates parts: do not read them here (see the pitfalls).
+/// What the application does with each widget. The constructors of
+/// `widget` have run, but its create function can still add parts: read
+/// those later. Other objects can be incomplete while LVGL builds a widget
+/// that creates parts: read no object other than `widget` here (see the
+/// pitfalls).
 pub trait Report: 'static {
     fn created(lv: &Lvgl, widget: &Obj);
 }
@@ -258,14 +262,18 @@ layers and their handlers.
 ## Pitfalls
 
 - **Animated loads.** A display handler never sees them: use step 5.
-- **Reported widgets can be parts of other widgets, and their parents
-  can be incomplete.** LVGL creates the internal objects of a widget (the
-  label of a text area) inside the constructor of that widget, and it
-  reports each one while the constructor still runs. The widget that you receive is complete. The widgets between
-  it and the screen may not be: a getter of the widget class that reads a
-  field the constructor has not set yet can read NULL. In the handler, do
-  not call getters on `Event::target`, on `Event::current_target` or on the
-  ancestors of the new widget, and do not pass them to `created`. Read them
+- **Reported widgets can be parts of other widgets, and other objects can
+  be incomplete.** LVGL creates the internal objects of a widget (the label
+  of a text area) inside the constructor of that widget, and it reports
+  each one while the constructor still runs. The constructors of the widget
+  that you receive have run. The widgets between it and the screen may not
+  be complete: a getter of the widget class that reads a field the
+  constructor has not set yet can read NULL. In the handler and in
+  `created`, read no object other than the new widget: not `Event::target`,
+  not `Event::current_target`, not its ancestors, and not an object that
+  you reach through `lv`, a handle or a screen. The `lv_<widget>_create`
+  function of the new widget can also add parts after the event (the
+  content of a message box is `None` in `created`). Read all of these
   later: take the handle of the widget, pass it to `post`, and read in the
   posted function, where LVGL has finished building.
 - **`stop_bubbling`.** A handler on a widget that calls `stop_bubbling` on a
