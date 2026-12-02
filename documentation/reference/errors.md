@@ -35,7 +35,7 @@ inside callbacks, when the object or an ancestor is being deleted.
 | `Handle::get`, `Handle::get_mut`, `Owned::get`, `Owned::get_mut` | Drop the handle; recreate the object if it is still needed. |
 | Calls that take a `Handle`: `ObjMut::set_parent`, `Lvgl::load_screen`, `Lvgl::load_screen_later`, `Handle<Group>::add_obj`, `Indev::set_group`, `ObjMut<TileView>::set_tile`, `ObjMut<Keyboard>::set_textarea`, generated exclusive calls taking another object | as above |
 | `Handle<Timer>::pause`, `resume`, `set_period`, `set_repeat_count`, `ready`, `reset` | The timer was deleted (dropped `Owned<Timer>`, `TimerCtx::delete_later`). |
-| `Handle<Group>` methods | The group was deleted. |
+| `Handle<Group>` methods, `Handle<Group>::get` | The group was deleted. |
 | `ObjMut::set_parent_to` | The selector returned `None`. |
 | `Obj::send_event`, `ObjMut::send_event` | A handler deleted the object during the send. `ObjMut::send_event` consumes the access, so nothing refers to the object any more. |
 | `Component::delete` | The root is already gone. |

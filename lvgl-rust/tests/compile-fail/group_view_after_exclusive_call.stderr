@@ -1,0 +1,9 @@
+error[E0502]: cannot borrow `lv` as mutable because it is also borrowed as immutable
+  --> tests/compile-fail/group_view_after_exclusive_call.rs:16:28
+   |
+15 |     let view = group.handle().get(&lv).unwrap();
+   |                                   --- immutable borrow occurs here
+16 |     group.handle().add_obj(&mut lv, object.handle()).unwrap();
+   |                            ^^^^^^^ mutable borrow occurs here
+17 |     let _ = view.obj_count();
+   |             ---- immutable borrow later used here

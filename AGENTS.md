@@ -236,6 +236,13 @@ What the suites cover:
   class against LVGL, with the registry and in views-only mode (it then
   defines the OBJ_ID hooks); it needs `LV_USE_PRIVATE_API=1` (`mise run
   test-deferred-delete`).
+- `lvgl-rust/tests/input_groups.rs`: `GroupView` and `IndevView` over devices
+  and groups that raw code created (no handle), an empty group, an index
+  past the end, an object in no group, a device whose kind raw code
+  changed, a handler that runs while the parent of the focused object is
+  deleted, and (`growable-registry`) a group in a registry chunk. The
+  device test also runs in views-only mode; the group tests do not. The
+  tests never run LVGL's timers, since the raw devices have no reader.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process).
 - `lvgl-rust/tests/compile_fail.rs`: trybuild cases

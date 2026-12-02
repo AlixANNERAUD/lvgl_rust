@@ -472,6 +472,13 @@ Dropping a `Display` keeps the display (a leak, counted as `leaked` with
 | `Indev::set_group(&mut self, &mut Lvgl, Option<Handle<Group>>)` (handles) | Sends keys or encoder steps to a group. `Dead`. | exclusive | — |
 | `Indev::delete(self, &mut Lvgl)` | Deletes the device, drops the reader, releases the cell or frees the block. | exclusive | — |
 | `Indev::as_ptr(&self)` | The raw device. | — | — |
+| `Indev::view(&self, &Lvgl) -> IndevView` | A view of the device. | shared | - |
+| `Lvgl::input_devices(&self) -> InputDevices` | An iterator over the views of every input device LVGL knows, those raw code created included (`lv_indev_get_next`). The iterator ends and stays ended. A device that raw code or a driver deletes by itself is outside the guarantee. | shared | - |
+| `IndevView<'a>` | A copyable view of a device, borrowing the session: no exclusive call, so no `Indev::delete`, runs while it lives. `PartialEq` compares the devices. | - | a pointer |
+| `IndevView::kind(self) -> Option<IndevKind>` | The type of the device. `None` when no type is set. | shared | - |
+| `IndevView::is(self, &Indev) -> bool` | Whether the crate's `Indev` owns this device. | - | - |
+| `IndevView::group(self) -> Option<GroupView>` (handles) | The group of the device. LVGL keeps a group only for keypads and encoders: `None` for other devices, whatever the field holds. A device that raw code changed to another kind and back after its group was deleted keeps a freed group. | shared | - |
+| `IndevView::as_ptr(self)` | The raw device. | - | - |
 
 Dropping an `Indev` keeps the device (a leak, counted as `leaked` with
 `debug-counters`).
@@ -484,6 +491,13 @@ Dropping an `Indev` keeps the device (a leak, counted as `leaked` with
 | `Handle<Group>::add_obj(self, &mut Lvgl, Handle<Obj>)`, `remove_all`, `focus_next`, `focus_prev`, `set_editing(bool)` | `Dead` once the group or object is deleted. | exclusive |
 | `Handle<Group>::set_wrap(self, &Lvgl, bool)`, `set_default`, `focused() -> Option<&Obj>`, `obj_count() -> u32` | `Dead`. | shared |
 | `ObjMut::remove_from_group(&mut self)` | Removes the object from its group. | exclusive |
+| `Handle<Group>::get(self, &Lvgl) -> Result<GroupView, Error>` | A view of the group. `Dead`. | shared |
+| `Lvgl::default_group(&self) -> Option<GroupView>` | The default group (`lv_group_get_default`). | shared |
+| `Obj::group(&self) -> Option<GroupView>` | The group of the object, `None` for an object in no group (`lv_obj_get_group`). If LVGL cannot allocate the list entry in `lv_group_add_obj` (possible only with `LV_USE_ASSERT_MALLOC` off, or with an `LV_ASSERT_HANDLER` that returns), the object keeps a group it is not in, and this call returns the group after it is deleted. | shared |
+| `GroupView<'a>` | A copyable view of a group, borrowing the session, whoever created the group. `PartialEq` compares the groups. | - |
+| `GroupView::handle(self) -> Option<Handle<Group>>` | The handle of a group the crate tracks. `None` for a group raw code created and for a group whose `Owned` was dropped. Scans the used registry slots. | - |
+| `GroupView::obj_count(self) -> u32`, `obj_at(self, index: u32) -> Option<&Obj>`, `focused(self) -> Option<&Obj>` | The objects of the group. `obj_at` gives `None` past the end. | shared |
+| `GroupView::as_ptr(self)` | The raw group. | - |
 
 ## Async event queues (`async`)
 

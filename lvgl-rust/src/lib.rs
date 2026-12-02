@@ -213,11 +213,11 @@ pub use event::{Event, Handler, HandlerResult, UserData, handler_allowed};
 #[cfg(lv_use_grid)]
 pub use grid::{GridTemplate, Track};
 #[cfg(not(lvgl_rust_views_only))]
-pub use group::Group;
+pub use group::{Group, GroupView};
 #[cfg(all(feature = "heap", lv_use_image))]
 pub use image::{ImageBuffer, OwnedImageSource};
 pub use image::{ImageColorkey, ImageData, ImageDsc, ImageSrc, PixelFormat};
-pub use indev::{Indev, IndevCell, IndevData, IndevKind, Read};
+pub use indev::{Indev, IndevCell, IndevData, IndevKind, IndevView, InputDevices, Read};
 pub use lvgl_rust_sys as sys;
 pub use query::{
     CoverCheck, CoverResult, DrawTask, ExtDrawSize, HitTest, Layer, QueryEvent, SelfSize,

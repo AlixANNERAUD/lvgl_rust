@@ -118,6 +118,10 @@ manual = [
     "lv_obj_set_style_grid_cell_row_span",
     "lv_style_set_grid_cell_column_span",
     "lv_style_set_grid_cell_row_span",
+    # Return groups: lent as a GroupView, which borrows the session
+    # (group.rs).
+    "lv_group_get_default",
+    "lv_obj_get_group",
     # Shims the core uses; they assume the object's class.
     "lvgl_sys_menu_part",
     "lvgl_sys_obj_is_deleting",

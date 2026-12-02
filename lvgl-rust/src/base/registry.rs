@@ -442,6 +442,19 @@ impl Registry {
         (slot.ptr.get() == o.cast_mut().cast() && slot.is_live(Kind::Obj)).then_some(index)
     }
 
+    /// The slot tracking the group `g`, if it is live and has no deletion
+    /// pending: a scan of the used slots, since groups have no id. Under
+    /// the token, like every registry lookup.
+    pub(crate) fn find_group(&self, g: *const c_void) -> Option<usize> {
+        (0..self.high_water_mark()).find(|&index| {
+            let slot = self.slot(index);
+            slot.ptr.get() == g.cast_mut()
+                && slot.is_live(Kind::Group)
+                && slot.req.load(Ordering::Relaxed) == 0
+                && !slot.has(P_DELETE)
+        })
+    }
+
     /// Returns the slot tracking `p`, taking one if needed (`fresh`).
     pub(crate) fn mint(&self, p: *mut c_void, kind: Kind) -> Result<Minted, Error> {
         if kind == Kind::Obj

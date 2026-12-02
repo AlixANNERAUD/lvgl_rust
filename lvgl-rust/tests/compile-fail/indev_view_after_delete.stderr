@@ -1,0 +1,9 @@
+error[E0502]: cannot borrow `lv` as mutable because it is also borrowed as immutable
+  --> tests/compile-fail/indev_view_after_delete.rs:23:18
+   |
+22 |     let view = indev.view(&lv);
+   |                           --- immutable borrow occurs here
+23 |     indev.delete(&mut lv);
+   |                  ^^^^^^^ mutable borrow occurs here
+24 |     let _ = view.kind();
+   |             ---- immutable borrow later used here
