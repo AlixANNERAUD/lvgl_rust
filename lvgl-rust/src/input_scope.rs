@@ -31,11 +31,13 @@ impl Entry {
 }
 
 /// What the drain reads without knowing `N`: the entries follow it
-/// (`layout::trailing`). 16 bytes on 32-bit targets.
+/// (`layout::trailing`). 20 bytes on 32-bit targets.
 #[repr(C)]
 pub(crate) struct Header {
     claimed: Cell<bool>,
     len: Cell<u8>,
+    /// Above that of every scope live at the start: orders ended scopes.
+    sequence: Cell<u32>,
     group: Cell<Option<Handle<Group>>>,
     owned: Cell<Option<Owned<Group>>>,
     /// [`finish`], written by `start`: the drain calls it through this
@@ -48,7 +50,7 @@ type Finish = unsafe fn(&mut Lvgl, usize);
 /// The record of an [`InputScope`]: an application `static`, claimed by
 /// [`InputScope::start`] until the scope gives the input back. `N` is the
 /// largest number of devices the scope moves (at most 255). The size is
-/// 16 + 8·N bytes on 32-bit targets (32 bytes for `N = 2`), 24 + 16·N on
+/// 20 + 8·N bytes on 32-bit targets (36 bytes for `N = 2`), 24 + 16·N on
 /// 64-bit ones.
 ///
 /// The cell is `'static` because the drain reads it after the scope is
@@ -71,6 +73,7 @@ impl<const N: usize> InputScopeCell<N> {
             header: Header {
                 claimed: Cell::new(false),
                 len: Cell::new(0),
+                sequence: Cell::new(0),
                 group: Cell::new(None),
                 owned: Cell::new(None),
                 finish: Cell::new(None),
@@ -107,9 +110,12 @@ impl<const N: usize> Default for InputScopeCell<N> {
 /// A previous group deleted during the scope gives no group.
 ///
 /// Scopes over the same devices (a modal over a modal) give the input back
-/// exactly when they end in the reverse order of their start. Another
-/// order is safe, but the devices then end in the outer scope's group, or
-/// in no group if that group was deleted.
+/// exactly when they end in the reverse order of their start. Scopes
+/// dropped before the same drain end in that order, whatever the order of
+/// the drops; so do the scopes dropped and not yet drained that started
+/// after a scope given to [`InputScope::end`]. Another order is safe, but
+/// the devices then end in the outer scope's group, or in no group if that
+/// group was deleted.
 #[must_use = "dropping the scope gives the input back at the next drain"]
 pub struct InputScope {
     raw: NonZeroU32,
@@ -176,6 +182,11 @@ impl InputScope {
         // gets `AlreadyOwned`.
         header.claimed.set(true);
         let recorded = Self::record(lv, cell, group, &mut select).and_then(|(len, target)| {
+            // Before the mint: this scope is not among the live ones yet.
+            let last = scopes().map(|(_, other)| other.sequence.get()).max();
+            header
+                .sequence
+                .set(last.map_or(0, |last| last.wrapping_add(1)));
             let minted = reg().mint(ptr::from_ref(cell).cast_mut().cast(), Kind::Scope)?;
             Ok((len, target, minted))
         });
@@ -281,13 +292,49 @@ fn existing(handle: Handle<Group>) -> Option<*mut c_void> {
     (reg.handle_raw(index) == handle.into_raw() && slot.is_live(Kind::Group)).then(|| slot.ptr())
 }
 
-/// Gives back the input the scope of slot `index` took, releases its cell,
-/// deletes the group it owns, then frees the slot.
+/// The live scope slots and the headers of their cells.
+fn scopes() -> impl Iterator<Item = (usize, &'static Header)> {
+    let reg = reg();
+    (0..reg.high_water_mark()).filter_map(move |index| {
+        let slot = reg.slot(index);
+        // SAFETY: a live scope slot points to the claimed `'static` cell
+        // of its scope.
+        slot.is_live(Kind::Scope)
+            .then(|| unsafe { &*slot.ptr().cast::<Header>() })
+            .map(|header| (index, header))
+    })
+}
+
+/// Ends the scope of slot `index`, then frees the slot. The ended scopes
+/// that started after it end first, latest first: their devices may sit
+/// in groups that this scope gives back, or deletes with `start_owned`.
+/// Live scopes have distinct sequences, so the loop ends with `index`.
 ///
 /// # Safety
 ///
 /// Exclusive access; `index` is a live scope slot with its `req` set.
 pub(crate) unsafe fn finish(lv: &mut Lvgl, index: usize) {
+    let reg = reg();
+    // SAFETY: caller contract: a live scope slot points to its cell.
+    let own = unsafe { (*reg.slot(index).ptr().cast::<Header>()).sequence.get() };
+    while let Some((next, _)) = scopes()
+        .filter(|(next, head)| {
+            reg.slot(*next).req.load(Ordering::Relaxed) != 0 && head.sequence.get() >= own
+        })
+        .max_by_key(|(_, head)| head.sequence.get())
+    {
+        // SAFETY: exclusive access; an ended scope's live slot.
+        unsafe { restore(lv, next) };
+    }
+}
+
+/// Gives back the input the scope of slot `index` took, releases its cell,
+/// deletes the group it owns, then frees the slot.
+///
+/// # Safety
+///
+/// As [`finish`].
+unsafe fn restore(lv: &mut Lvgl, index: usize) {
     count(Counter::Drained);
     let header = reg().slot(index).ptr().cast::<Header>();
     // SAFETY: caller contract: a claimed cell, a `'static`.

@@ -246,10 +246,11 @@ What the suites cover:
 - `lvgl-rust/tests/input_scopes.rs`: `InputScope` (`src/input_scope.rs`)
   with crate and raw devices, a subset, the refusals (cell in use, too
   many devices, a group raw code created, a dead group), a scope dropped
-  on another thread and restored by the drain with its owned group
-  deleted, nested scopes in both orders, previous and scope groups
-  deleted during the scope, and devices deleted, replaced or changed to
-  another kind during the scope.
+  on another thread (ignored on WASI) and restored by the drain with its
+  owned group deleted, nested scopes ended in both orders or dropped
+  before one drain, previous and scope groups deleted during the scope,
+  and devices deleted, replaced or changed to another kind during the
+  scope.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process).
 - `lvgl-rust/tests/compile_fail.rs`: trybuild cases

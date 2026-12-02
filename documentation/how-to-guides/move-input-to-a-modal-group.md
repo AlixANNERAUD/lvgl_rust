@@ -22,7 +22,7 @@ The scope records the previous group of each device in an application
 ```rust
 use lvgl_rust::InputScopeCell;
 
-// 16 + 8·2 = 32 bytes on 32-bit targets.
+// 20 + 8·2 = 36 bytes on 32-bit targets.
 static DIALOG_INPUT: InputScopeCell<2> = InputScopeCell::new();
 ```
 
@@ -82,9 +82,10 @@ group of `start_owned`. With exclusive access at hand,
   keeps that group. A previous group deleted during the scope gives no
   group.
 - **End nested scopes in reverse order.** A dialog over a dialog gives the
-  input back exactly when the inner scope ends first. The other order is
-  safe, but the devices end in the outer dialog's group, or in no group
-  if that group was deleted.
+  input back exactly when the inner scope ends first, or when both are
+  dropped before the same drain (both dialogs closed in one frame). The
+  other order is safe, but the devices end in the outer dialog's group,
+  or in no group if that group was deleted.
 - **The cell stays claimed until the drain.** After a drop, a new `start`
   on the same cell returns `Error::AlreadyOwned` until the next drain.
 - **Pointer and button devices take no group.** LVGL ignores

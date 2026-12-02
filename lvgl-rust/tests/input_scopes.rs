@@ -75,8 +75,8 @@ fn delete_raw(devices: &[*mut sys::lv_indev_t]) {
 fn a_scope_moves_keypads_and_encoders_and_gives_them_back() {
     static CELL: InputScopeCell<2> = InputScopeCell::new();
     static KEYS: IndevCell<Keys> = IndevCell::new();
-    // 16 + 8·2 bytes on 32-bit targets, 24 + 16·2 on 64-bit ones.
-    assert_eq!(size_of::<InputScopeCell<2>>(), 8 + 6 * size_of::<usize>());
+    // 20 + 8·2 bytes on 32-bit targets, 24 + 16·2 on 64-bit ones.
+    assert_eq!(size_of::<InputScopeCell<2>>(), 16 + 5 * size_of::<usize>());
     let mut guard = guard();
     let mut lv = session(&mut guard);
     let previous = lv.create_group().unwrap();
@@ -247,6 +247,20 @@ fn nested_scopes_give_the_input_back_in_reverse_order() {
     assert_eq!(group_of(&lv, encoder), ptr(&lv, inner_group.handle()));
     inner.end(&mut lv);
     assert!(group_of(&lv, encoder).is_null());
+
+    // Both dropped before one drain: the drain ends the inner scope first,
+    // whatever the order of the slots, so the outer one finds the device in
+    // its group before it deletes that group.
+    // SAFETY: session held; a live device and group.
+    unsafe { sys::lv_indev_set_group(encoder, ptr(&lv, previous.handle())) };
+    let first = lv.create_group().unwrap();
+    let outer_group = first.handle();
+    let outer = InputScope::start_owned(&lv, &OUTER, first, |_| true).unwrap();
+    drop(InputScope::start(&lv, &INNER, inner_group.handle(), |_| true).unwrap());
+    drop((outer, lv));
+    let lv = session(&mut guard);
+    assert_eq!(group_of(&lv, encoder), ptr(&lv, previous.handle()));
+    assert_eq!(outer_group.get(&lv).err(), Some(Error::Dead));
     delete_raw(&[encoder]);
 }
 
