@@ -76,6 +76,13 @@ mod platform {
         // SAFETY: test lock held, live parent.
         unsafe { sys::lv_menu_create(parent) }
     }
+
+    /// A widget whose constructor creates no object (a button).
+    #[cfg(not(lvgl_rust_views_only))]
+    pub(super) fn plain_widget(parent: *mut sys::lv_obj_t) -> *mut sys::lv_obj_t {
+        // SAFETY: test lock held, live parent.
+        unsafe { sys::lv_button_create(parent) }
+    }
 }
 
 #[cfg(any(miri, loom))]
@@ -92,6 +99,13 @@ mod platform {
     /// A widget whose class the part tables do not describe.
     #[cfg(not(lvgl_rust_views_only))]
     pub(super) fn unknown_widget(parent: *mut ffi::lv_obj_t) -> *mut ffi::lv_obj_t {
+        // SAFETY: test lock held, live parent.
+        unsafe { ffi::obj_create_other(parent) }
+    }
+
+    /// A widget whose constructor creates no object.
+    #[cfg(not(lvgl_rust_views_only))]
+    pub(super) fn plain_widget(parent: *mut ffi::lv_obj_t) -> *mut ffi::lv_obj_t {
         // SAFETY: test lock held, live parent.
         unsafe { ffi::obj_create_other(parent) }
     }
@@ -165,6 +179,61 @@ fn callback_depth_is_bounded_and_blocks_sessions() {
     assert_eq!(Lvgl::enter(&mut Other).err(), Some(Error::Reentrant));
     drop(levels);
     drop(Lvgl::enter(&mut Other).unwrap());
+}
+
+/// Views made in callbacks refuse the objects whose construction started
+/// since safe code last ran at depth 0; a full log hides every widget.
+#[cfg(not(lvgl_rust_views_only))]
+#[test]
+fn views_in_callbacks_refuse_objects_under_construction() {
+    use crate::base::{construction, ffi};
+
+    let mut guard = guard();
+    let lv = session(&mut guard);
+    let screen = lv.screen_active().unwrap().as_ptr();
+    // Raw code creates a widget: its construction is logged.
+    let widget = platform::plain_widget(screen);
+    // SAFETY: test lock held, live parent.
+    let plain = unsafe { ffi::obj_create(screen) };
+    let last_two = |lv: &Lvgl| {
+        // SAFETY: test-only level, no LVGL call runs.
+        let _level = unsafe { Lvgl::enter_callback() }.unwrap();
+        let screen = lv.screen_active().unwrap();
+        (
+            screen.child(-2).map(Obj::as_ptr),
+            screen.child(-1).map(Obj::as_ptr),
+        )
+    };
+    // Objects of `lv_obj_class` are complete when the hook runs.
+    assert_eq!(last_two(&lv), (None, Some(plain)));
+    // `CHILD_CREATED` proves that the constructors returned.
+    construction::finished(widget);
+    assert_eq!(last_two(&lv), (Some(widget), Some(plain)));
+
+    // More constructions than the log holds: every widget is hidden.
+    let _ = lv.screen_active();
+    let widgets: std::vec::Vec<_> = (0..=construction::CAPACITY)
+        .map(|_| platform::plain_widget(screen))
+        .collect();
+    // SAFETY: test lock held, live parent.
+    let plain_too = unsafe { ffi::obj_create(screen) };
+    assert_eq!(last_two(&lv), (None, Some(plain_too)));
+    // A finished construction does not empty a full log.
+    construction::finished(widgets[construction::CAPACITY]);
+    assert_eq!(last_two(&lv), (None, Some(plain_too)));
+    // Depth 0: every construction has finished.
+    let _ = lv.screen_active();
+    assert_eq!(
+        last_two(&lv),
+        (Some(widgets[construction::CAPACITY]), Some(plain_too))
+    );
+
+    // SAFETY: the test owns these live raw objects and holds the lock.
+    unsafe {
+        for object in widgets.into_iter().chain([widget, plain, plain_too]) {
+            ffi::obj_delete(object);
+        }
+    }
 }
 
 #[test]
