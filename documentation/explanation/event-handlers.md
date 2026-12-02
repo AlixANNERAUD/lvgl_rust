@@ -100,13 +100,16 @@ there, since safe code cannot send display events.
 
 The audit compiles no display driver (`lvgl-rust/conf` enables none), so
 this check does not cover the handlers that drivers register on their
-displays. Several drivers free their data in their own `DELETE` handler
-(`lv_sdl_window.c:346-360`, `lv_linux_fbdev.c:134`,
-`lv_linux_drm.c:153`, `lv_x11_display.c:372`). A driver registers its
-handler when it creates the display, and LVGL runs the handlers of a list
-in the order of registration. A display handler that safe code adds later
-therefore runs after the driver freed its data. At `DELETE`, a display
-handler must not read driver data or draw buffers.
+displays. Some drivers free their data in their own `DELETE` handler, for
+example SDL (`lv_sdl_window.c:94`, `346-361`), the Linux framebuffer
+(`lv_linux_fbdev.c:134`, `393`), DRM (`lv_linux_drm.c:153`, `1085`) and
+X11 (`lv_x11_display.c:372`, `189`). A driver registers its handler when
+it creates the display. LVGL runs the handlers of a list in the order of
+registration, after a first pass for the handlers with the
+`LV_EVENT_PREPROCESS` flag (`lv_event.c:91-94`). Safe code registers no
+preprocess handler. A display handler that safe code adds later therefore
+runs after the driver freed its data. At `DELETE`, a display handler must
+not read driver data or draw buffers.
 
 For the screen load codes, LVGL runs the display's handlers before the
 handlers of the screen (`lv_display.c:1641-1673`).

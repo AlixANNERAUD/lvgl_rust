@@ -210,8 +210,8 @@ deleted and freed at the next drain. See [Use the heap](use-the-heap.md).
   on_static for state"). Pass a value with `on_with`, a `static` with
   `on_static`, or use `on_boxed`.
 - **Some codes have no handlers.** `CREATE` (sent before a handler can be
-  registered), display and input-device codes are refused with
-  `Error::InvalidArg`. `handler_allowed(code)` and
+  registered) and the codes that LVGL sends only to displays are refused
+  with `Error::InvalidArg`. `handler_allowed(code)` and
   `query_handler_allowed(code)` tell which tier accepts a code.
 - **Registering on an object LVGL is sending to fails.** Inside a handler,
   adding a handler to an object whose event list LVGL is walking returns

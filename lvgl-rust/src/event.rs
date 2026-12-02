@@ -156,8 +156,8 @@ impl<'cb> Event<'cb> {
 /// and draw codes, sent in the middle of layout or rendering (a queued
 /// label draw task keeps `label->text`, `lv_label.c:936`), which go to
 /// restricted handlers instead ([`query_handler_allowed`](crate::query_handler_allowed));
-/// `CREATE`, sent before the object is complete; display and input-device
-/// codes.
+/// `CREATE`, sent before the object is complete; the codes that LVGL sends
+/// only to displays.
 pub fn handler_allowed(code: EventCode) -> bool {
     use EventCode as C;
     let bits = code.bits();
@@ -177,13 +177,13 @@ pub fn handler_allowed(code: EventCode) -> bool {
 /// events, and nothing is known of the frame of a raw sender.
 ///
 /// The audit compiles no display driver, so this does not cover handlers
-/// that drivers register on their displays. Several drivers free their data
-/// in their own `DELETE` handler, which runs before handlers added later: at
-/// `DELETE`, a display handler must not read driver data or draw buffers.
+/// that drivers register on their displays. Some drivers (for example SDL,
+/// framebuffer, DRM and X11) free their data in their own `DELETE` handler,
+/// which runs before handlers added later: at `DELETE`, a display handler
+/// must not read driver data or draw buffers.
 ///
-/// A `const
-/// fn`, so that code can assert at build time that the audit still allows
-/// the codes it relies on.
+/// A `const fn`, so that code can assert at build time that the audit still
+/// allows the codes it relies on.
 pub const fn display_handler_allowed(code: EventCode) -> bool {
     in_mask(&HANDLER_DISPLAY, code.bits())
 }
