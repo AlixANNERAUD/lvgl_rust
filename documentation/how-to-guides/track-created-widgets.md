@@ -36,7 +36,7 @@ which runs it against LVGL.
   parameter is the new widget: `Event::param_obj` gives it. Its
   constructors have run, but its `lv_<widget>_create` function can still
   add parts after the event (the content of a message box,
-  `lv_msgbox.c:117-135`).
+  `lv_msgbox.c:126-132`).
 - `CHILD_CREATED` always bubbles to the ancestors of the parent
   (`lv_obj_event.c:403-411`). A handler on a screen therefore sees every
   widget created under that screen, at any depth, not only its direct
@@ -90,7 +90,7 @@ Handlers have shared access: `created` gets `&Lvgl` and views, and cannot
 delete, move or create widgets. To keep a widget or to change it, take its
 handle (`WidgetExt::handle`, which takes a registry slot), pass it to
 [`Lvgl::post`](handle-events.md) and work in the next drain. When the drain
-runs, LVGL has finished every constructor.
+runs, LVGL has finished building.
 
 ### 2. Observe a screen or a layer
 
