@@ -80,7 +80,8 @@ const _: () = {
 ///
 /// It offers no way to stop the event: at `DELETE`, a handler that stopped
 /// the remaining handlers would hide the event from the handlers added after
-/// it, which release their own state there. At `DELETE` it also gives no
+/// it, which release their own state there (a boxed closure is dropped by
+/// its `DELETE`). At `DELETE` it also gives no
 /// access to what a driver owns: drivers free their data in their own
 /// `DELETE` handler, which runs before the handlers added later (see
 /// [`Display::on`]).
@@ -181,21 +182,25 @@ where
 /// A handler on a display, from [`Display::on`] and its variants. Dropping
 /// it keeps the handler.
 ///
-/// LVGL removes every handler of a display after `DELETE`: a subscription of
-/// a deleted display needs no call.
+/// LVGL removes every handler of a display after `DELETE`, and a boxed
+/// closure is dropped at that moment: a subscription of a deleted display
+/// needs no call.
 #[must_use = "dropping it keeps the handler; call `remove` to remove it"]
 pub struct DisplaySub {
     /// The identifier of the display ([`Display::subscription_id`]).
     id: u32,
     dsc: *const sys::lv_event_dsc_t,
     cb: unsafe extern "C" fn(*mut sys::lv_event_t),
+    /// Drops the closure of a boxed handler and frees its block.
+    #[cfg(feature = "heap")]
+    retire: Option<unsafe fn(*mut c_void)>,
 }
 
 // SAFETY: the descriptor pointer is only compared, never dereferenced.
 unsafe impl Send for DisplaySub {}
 
 impl DisplaySub {
-    /// Removes the handler.
+    /// Removes the handler, and drops its closure if it is a boxed one.
     /// Exclusive access: the display's handler list shrinks.
     ///
     /// `display` must be the display the handler was added to. Fails with
@@ -223,7 +228,15 @@ impl DisplaySub {
                 if !(ptr::eq(dsc, self.dsc) && same_cb) {
                     continue;
                 }
+                #[cfg(feature = "heap")]
+                let block = sys::lv_event_dsc_get_user_data(dsc);
                 sys::lv_display_remove_event(d, i);
+                // Nothing runs the handler any more, and no handler runs
+                // now (exclusive access): the closure goes at once.
+                #[cfg(feature = "heap")]
+                if let Some(retire) = self.retire {
+                    retire(block);
+                }
                 return Ok(());
             }
         }
@@ -254,7 +267,13 @@ impl Display {
         if dsc.is_null() {
             return Err(Error::OutOfMemory);
         }
-        Ok(DisplaySub { id, dsc, cb })
+        Ok(DisplaySub {
+            id,
+            dsc,
+            cb,
+            #[cfg(feature = "heap")]
+            retire: None,
+        })
     }
 
     /// Calls the zero-sized closure `f` (no captures, or zero-sized ones)
@@ -315,5 +334,104 @@ impl Display {
         };
         mem::forget(f);
         self.add_handler(lv, code, data_trampoline::<D, F, R>, encode(data))
+    }
+}
+
+#[cfg(feature = "heap")]
+use crate::event::BoxedHandler;
+
+/// Drops the closure of a block of [`Display::on_boxed`] and frees it.
+///
+/// # Safety
+///
+/// `block` is the block of a handler of closure type `F` that is registered
+/// no more and cannot run: not queued, not freed.
+#[cfg(feature = "heap")]
+unsafe fn retire_boxed<F>(block: *mut c_void) {
+    // SAFETY: caller contract.
+    unsafe { crate::heap::LvBox::<BoxedHandler, F>::free(block) }
+}
+
+/// As `boxed_trampoline` of the object handlers (`event.rs`): the closure
+/// is dropped once, by the outermost frame that sees `DELETE` (the display
+/// is deleted once), and the block is freed at the next drain, since LVGL
+/// still reads the handler's descriptor until the send ends.
+#[cfg(feature = "heap")]
+unsafe extern "C" fn boxed_trampoline<F, R>(e: *mut sys::lv_event_t)
+where
+    F: Fn(&DisplayEvent<'_>) -> R + Send + 'static,
+    R: HandlerResult,
+{
+    use crate::heap::LvBox;
+    // SAFETY: the user data of this descriptor is its box (`on_boxed`); it
+    // is reached through raw pointers only, never a reference held while
+    // user code runs. After `DELETE` LVGL removes the handler at the end of
+    // the send (`lv_display.c:206-207`), so nothing reads the freed block.
+    unsafe {
+        let block = sys::lv_event_get_user_data(e);
+        let header = LvBox::<BoxedHandler, F>::header(block);
+        if (*header).doomed {
+            return;
+        }
+        let code = sys::lv_event_get_code(e) as u32;
+        let wanted = (*header).code as u32;
+        if wanted == EventCode::ALL.bits() || wanted == code {
+            (*header).busy += 1;
+            let f = LvBox::<BoxedHandler, F>::value(block);
+            dispatch(e, &mut |event| {
+                let _ = (*f)(event);
+            });
+            (*header).busy -= 1;
+        }
+        if code == EventCode::DELETE.bits() {
+            (*header).doomed = true;
+        }
+        if (*header).doomed && (*header).busy == 0 {
+            ptr::drop_in_place(LvBox::<BoxedHandler, F>::value(block));
+            crate::base::deferred::defer_free(block);
+        }
+    }
+}
+
+#[cfg(feature = "heap")]
+impl Display {
+    /// Calls the closure `f` for every `code` event of this display. `f` and
+    /// what it captures live on LVGL's heap (header of 8 bytes on 32-bit
+    /// targets) until the handler is removed ([`DisplaySub::remove`]) or the
+    /// display is deleted: `f` is dropped then, and the block freed at the
+    /// next drain. See [`on`](Display::on) for the events a handler sees.
+    pub fn on_boxed<F, R>(
+        &self,
+        lv: &mut Lvgl,
+        code: DisplayEventCode,
+        f: F,
+    ) -> Result<DisplaySub, Error>
+    where
+        F: Fn(&DisplayEvent<'_>) -> R + Send + 'static,
+        R: HandlerResult,
+    {
+        use crate::heap::LvBox;
+        let header = BoxedHandler {
+            link: ptr::null_mut(),
+            code: code.0 as u16,
+            busy: 0,
+            doomed: false,
+        };
+        let block = LvBox::new(header, f)
+            .map_err(|_| Error::OutOfMemory)?
+            .into_raw();
+        // Every code reaches the trampoline, `DELETE` included, which frees
+        // the box.
+        match self.add_handler(lv, DisplayEventCode::ALL, boxed_trampoline::<F, R>, block) {
+            Ok(sub) => Ok(DisplaySub {
+                retire: Some(retire_boxed::<F>),
+                ..sub
+            }),
+            Err(error) => {
+                // SAFETY: not registered: nothing else has the block.
+                unsafe { LvBox::<BoxedHandler, F>::free(block) };
+                Err(error)
+            }
+        }
     }
 }
