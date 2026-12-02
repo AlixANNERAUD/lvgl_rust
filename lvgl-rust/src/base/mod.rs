@@ -6,6 +6,8 @@ pub(crate) mod ffi;
 #[path = "ffi_stub.rs"]
 pub(crate) mod ffi;
 
+#[cfg(lvgl_rust_construction)]
+pub(crate) mod construction;
 #[cfg(feature = "heap")]
 pub(crate) mod deferred;
 #[cfg(feature = "deferred-delete")]
@@ -25,6 +27,8 @@ pub(crate) mod structural;
 pub(crate) mod sync;
 mod view;
 
+#[cfg(all(lvgl_rust_construction, lvgl_rust_views_only))]
+pub use construction::construction_started;
 #[cfg(feature = "deferred-delete")]
 pub use deferred_delete::{DeferredClass, DeferredLink};
 #[cfg(lvgl_rust_free_observer)]
@@ -55,7 +59,7 @@ pub(crate) mod gen_support {
             .resolve(handle.raw(), super::registry::Kind::Obj, core::ptr::null())
             .map(|p| p.as_ptr().cast())
     }
-    pub(crate) use super::view::{created, getter_view, ptr_of};
+    pub(crate) use super::view::{constructed_view, created, getter_view, ptr_of};
     // Shared creations and certified getters; none in some tables.
     #[allow(unused_imports)]
     pub(crate) use super::view::view;

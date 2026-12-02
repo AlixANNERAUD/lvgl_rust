@@ -23,6 +23,7 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(lvgl_rust_docs)");
     println!("cargo::rustc-check-cfg=cfg(lvgl_rust_growable)");
     println!("cargo::rustc-check-cfg=cfg(lvgl_rust_free_observer)");
+    println!("cargo::rustc-check-cfg=cfg(lvgl_rust_construction)");
 
     let mut errors = Vec::new();
     let slots = match handle_slots(env_var(SLOTS_VAR).as_deref()) {
@@ -56,6 +57,8 @@ fn main() {
     if slots == 0 {
         println!("cargo::rustc-cfg=lvgl_rust_views_only");
     } else {
+        // The crate's `lv_obj_assign_id` records constructions.
+        println!("cargo::rustc-cfg=lvgl_rust_construction");
         if env::var_os("CARGO_FEATURE_GROWABLE_REGISTRY").is_some() {
             // Views-only mode has no registry to grow: the feature does
             // nothing there, so a dependency enabling it cannot break such a
@@ -103,9 +106,12 @@ fn main() {
             && constant(&compact, "LV_USE_OBJ_ID_BUILTIN") == Some(0)
         {
             errors.extend(check_host_obj_id(&compact));
+            // The host's `lv_obj_assign_id` calls `construction_started`.
+            println!("cargo::rustc-cfg=lvgl_rust_construction");
             println!(
                 "cargo::warning=views-only mode defines no OBJ_ID hooks: the application must \
-                 define the five lv_obj_*_id functions, or lv_conf.h must set \
+                 define the five lv_obj_*_id functions, with lv_obj_assign_id calling \
+                 lvgl_rust::construction_started, or lv_conf.h must set \
                  LV_USE_OBJ_ID_BUILTIN 1 (or LV_USE_OBJ_ID 0)"
             );
         }

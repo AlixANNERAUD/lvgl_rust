@@ -515,7 +515,12 @@ impl Registry {
             let o = p.cast::<ffi::lv_obj_t>();
             // SAFETY: a LIVE object slot points to an allocated object (R).
             unsafe {
-                if self.hdr.depth.get() != 0 && super::view::in_deletion(o) {
+                // No construction check: a handle comes from a view, and
+                // views refuse objects whose constructors may still run.
+                if self.hdr.depth.get() == 0 {
+                    // No LVGL call runs: every construction has finished.
+                    super::construction::settle();
+                } else if super::view::in_deletion(o) {
                     return Err(Error::Dead);
                 }
                 if !class.is_null()

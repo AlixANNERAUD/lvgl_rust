@@ -11,7 +11,7 @@
 
 use crate::{
     Error, Lvgl, Obj, ObjMut, Widget,
-    base::gen_support::getter_view,
+    base::gen_support::{constructed_view, getter_view},
     enums::{EventCode, HANDLER_DISPLAY, HANDLER_SHARED, SafeEventCode, SendableEventCode},
     sys,
 };
@@ -45,14 +45,16 @@ impl<'cb> Event<'cb> {
     }
 
     /// The object the event was sent to (before bubbling), `None` while it
-    /// is being deleted.
+    /// is being deleted or while its constructors run (a constructor that
+    /// creates parts sends `CHILD_CREATED` to its own object).
     pub fn target(&self) -> Option<&'cb Obj> {
         // SAFETY: as above; object events target objects.
         getter_view(unsafe { sys::lv_event_get_target_obj(self.raw()) })
     }
 
     /// The object whose handler runs (the target, or an ancestor when the
-    /// event bubbles), `None` while it is being deleted.
+    /// event bubbles), `None` while it is being deleted or while its
+    /// constructors run.
     pub fn current_target(&self) -> Option<&'cb Obj> {
         // SAFETY: as above.
         getter_view(unsafe { sys::lv_event_get_current_target_obj(self.raw()) })
@@ -70,15 +72,22 @@ impl<'cb> Event<'cb> {
     /// The object a `CHILD_CHANGED` or `CHILD_CREATED` event is about, if
     /// still alive (`None` for any other code).
     pub fn param_obj(&self) -> Option<&'cb Obj> {
-        if !matches!(
-            self.code(),
-            EventCode::CHILD_CHANGED | EventCode::CHILD_CREATED
-        ) {
+        let code = self.code();
+        if !matches!(code, EventCode::CHILD_CHANGED | EventCode::CHILD_CREATED) {
             return None;
         }
         // SAFETY: for these codes LVGL passes the child or NULL
         // (`lv_obj_class.c:131-132`, `lv_obj_tree.c:77, 112, 179-185`).
-        getter_view(unsafe { sys::lv_event_get_param(self.raw()) }.cast())
+        let child = unsafe { sys::lv_event_get_param(self.raw()) }.cast();
+        if code == EventCode::CHILD_CREATED {
+            // LVGL sends it after the constructors of the child have
+            // returned (`lv_obj_class.c:113-132`). A `CHILD_CHANGED` can come
+            // from a constructor that resizes its object.
+            #[cfg(lvgl_rust_construction)]
+            crate::base::construction::finished(child);
+            return constructed_view(child);
+        }
+        getter_view(child)
     }
 
     /// The key of a `KEY` event (`None` for any other code).

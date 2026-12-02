@@ -7,9 +7,13 @@ use super::{ffi, registry::reg};
 use core::ffi::{c_char, c_int, c_void};
 use lvgl_rust_sys::{lv_obj_class_t, lv_obj_t};
 
-/// Ids are assigned lazily, when safe code first takes a handle.
+/// Ids are assigned lazily, when safe code first takes a handle. LVGL calls
+/// this hook at the end of `lv_obj_constructor`, before the constructors of
+/// the subclasses: it records that a construction started.
 #[unsafe(no_mangle)]
-pub(crate) unsafe extern "C" fn lv_obj_assign_id(_: *const lv_obj_class_t, _: *mut lv_obj_t) {}
+pub(crate) unsafe extern "C" fn lv_obj_assign_id(class: *const lv_obj_class_t, obj: *mut lv_obj_t) {
+    super::construction::started(class, obj);
+}
 
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn lv_obj_free_id(obj: *mut lv_obj_t) {

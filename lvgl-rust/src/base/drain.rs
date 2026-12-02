@@ -6,6 +6,8 @@
 
 #[cfg(lvgl_rust_views_only)]
 pub(crate) fn drain() {
+    #[cfg(lvgl_rust_construction)]
+    super::construction::settle();
     #[cfg(feature = "deferred-delete")]
     super::deferred_delete::drain();
     super::post::run_posted();
@@ -29,6 +31,8 @@ mod slots {
 
     /// Carries out pending requests. Token held, depth 0.
     pub(crate) fn drain() {
+        // Depth 0: every construction has finished.
+        crate::base::construction::settle();
         // Host deletions first: their objects may hold tracked descendants,
         // whose slots the free hook then updates before the scan below.
         #[cfg(feature = "deferred-delete")]
