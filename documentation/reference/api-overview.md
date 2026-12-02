@@ -451,6 +451,7 @@ Drivers get no token: they cannot touch objects.
 | `Display::create(&mut Lvgl, &'static DisplayCell<D>, driver, width, height, buffers, mode)` | The first display becomes the default one. `AlreadyOwned` (cell or buffer in use, or both buffers the same), `InvalidArg` (zero size, above `LV_COORD_MAX`, or a buffer too small for `mode`: one line in partial mode, the screen otherwise), `OutOfMemory`. | exclusive | `Display` 8 B |
 | `Display::create_boxed(&mut Lvgl, driver, width, height, buffers, mode)` (`heap`) | The driver and the crate's state in one LVGL heap block instead of a cell, freed when the display is deleted. | exclusive | LVGL heap block |
 | `set_default(&self, &mut Lvgl)`, `resolution(&self, &Lvgl) -> (u32, u32)` | Default display; resolution after rotation. | exclusive / shared | — |
+| `screen_active(&self, &'a Lvgl) -> Option<&'a Obj>`, `layer_top`, `layer_bottom` | Views of the active screen and of the top and bottom layers of this display. `Lvgl::screen_active` covers the default display only. `screen_active` gives `None` when the display has no active screen. All three give `None` while an ancestor is being deleted (inside callbacks). A layer cannot be deleted, owned or reparented. There is no getter for the system layer: LVGL keeps pointers to its children (the cursor of an input device, the labels of the monitors). | shared | - |
 | `set_resolution(&self, &mut Lvgl, w, h)`, `set_rotation`, `set_color_format(DisplayFormat)`, `set_render_mode(RenderMode)` | Check that the draw buffers hold what LVGL will render (a row in partial mode, the screen in full and direct modes): `TooSmall` otherwise; `InvalidArg` for sizes that would wrap LVGL's 32-bit size arithmetic (and zero sizes). | exclusive | — |
 | `set_tile_count(&self, &mut Lvgl, count)` | `InvalidArg` outside `1..=255` or above the draw buffer size in bytes. | exclusive | — |
 | `try_delete(self, &mut Lvgl) -> Result<(), (Display, Error)>` | Deletes the display, its screens and objects, drops the driver, releases the cell or frees the block and the buffers. `Busy` (giving the display back) while a flush is pending. | exclusive | — |
@@ -480,6 +481,12 @@ observed: a display that raw code created has no `Display`.
 
 LVGL 9.6 sends the screen load codes to a display only for loads without
 animation. See [Event handlers](../explanation/event-handlers.md#display-events).
+
+LVGL has no display event for a created widget: `CHILD_CREATED` goes to the
+parent of the widget and bubbles. To track the widgets of a display, use
+handlers on its screens and layers and a `SCREEN_LOAD_START` display handler
+that adds them to the screens loaded later. See
+[Track the widgets created on a display](../how-to-guides/track-created-widgets.md).
 
 ## Input devices
 

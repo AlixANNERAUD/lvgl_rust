@@ -167,6 +167,21 @@ identifier of the `Display` it gets, so the subscription of a deleted
 display never removes a handler of a display that was created later in the
 same cell, or at the same address. It returns `Error::Dead` then.
 
+**Created widgets.** LVGL sends no event to a display when a widget is
+created. It sends `CHILD_CREATED` to the parent of the widget, and that code
+always bubbles (`lv_obj_event.c:403-411`): a handler on a screen or a layer
+sees every widget created under it, at any depth.
+
+A display handler on `SCREEN_LOAD_START` can add that handler to a screen
+that is loaded later. `Obj::on` takes shared access, which a display handler
+has. Adding a handler changes the handler list of the screen, and LVGL is
+walking the list of the display, not the one of the screen. The exception is
+raw code that loads a screen from inside one of the handlers of that same
+screen: `Obj::on` then returns `Error::Busy`. The how-to guide
+[Track the widgets created on a display](../how-to-guides/track-created-widgets.md)
+builds the observer, retries that case through `post`, and covers the loads
+with an animation, which no display handler sees.
+
 **What a handler cannot see.** The audit compiles no display driver
 (`lvgl-rust/conf` enables none), so this check does not cover the
 handlers that drivers register on their displays. Some drivers free their

@@ -39,6 +39,7 @@ changes are in [`AGENTS.md`](../AGENTS.md).
 | [Host several clients](how-to-guides/host-several-clients.md) | Share LVGL between clients that must reach only their own objects, with a handle table per client |
 | [Delete host objects later](how-to-guides/delete-host-objects-later.md) | Queue objects of your own classes for deletion from an owner's `Drop`, on any thread, without the registry |
 | [Host-owned object identity](how-to-guides/host-owned-object-identity.md) | Name some objects with a host-issued identifier and no registry, for the smallest boards |
+| [Track the widgets created on a display](how-to-guides/track-created-widgets.md) | Report the widgets that other components create on a display, with `CHILD_CREATED` handlers on its screens and layers and a display handler for the screens loaded later |
 
 ## Explanation
 

@@ -5,7 +5,7 @@
 
 #[cfg(feature = "heap")]
 use crate::heap::LvBox;
-use crate::{DrawBuf, Error, Lvgl, layout::trailing, sys};
+use crate::{DrawBuf, Error, Lvgl, Obj, base::gen_support::getter_view, layout::trailing, sys};
 use core::{
     cell::{Cell, UnsafeCell},
     mem::MaybeUninit,
@@ -725,6 +725,43 @@ impl Display {
         let _ = lv;
         // SAFETY: exclusive access, a live display.
         unsafe { sys::lv_display_set_default(self.disp.as_ptr()) }
+    }
+
+    /// The active screen of this display (`lv_display_get_screen_active`),
+    /// as a view borrowing shared access. `None` while the display has no
+    /// active screen, and inside callbacks while the screen or an ancestor
+    /// is being deleted.
+    ///
+    /// [`Lvgl::screen_active`] gives the active screen of the default
+    /// display.
+    pub fn screen_active<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
+        let _ = lv;
+        // SAFETY: under the token, a live display. The view borrows `lv`,
+        // so no exclusive call (a deletion of the screen or of the
+        // display) runs while it lives.
+        getter_view(unsafe { sys::lv_display_get_screen_active(self.disp.as_ptr()) })
+    }
+
+    /// The top layer of this display (`lv_display_get_layer_top`): an
+    /// object above the screens that stays when a screen is loaded. It
+    /// cannot be deleted, owned or reparented. `None` inside callbacks
+    /// while the display is being deleted.
+    ///
+    /// This type has no getter for the system layer: LVGL keeps pointers to
+    /// its children (the cursor of an input device, the labels of the
+    /// performance and memory monitors).
+    pub fn layer_top<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
+        let _ = lv;
+        // SAFETY: as for `screen_active`.
+        getter_view(unsafe { sys::lv_display_get_layer_top(self.disp.as_ptr()) })
+    }
+
+    /// The bottom layer of this display (`lv_display_get_layer_bottom`):
+    /// an object below the screens. See [`layer_top`](Display::layer_top).
+    pub fn layer_bottom<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
+        let _ = lv;
+        // SAFETY: as for `screen_active`.
+        getter_view(unsafe { sys::lv_display_get_layer_bottom(self.disp.as_ptr()) })
     }
 
     /// The resolution after rotation: the size of the screens.
