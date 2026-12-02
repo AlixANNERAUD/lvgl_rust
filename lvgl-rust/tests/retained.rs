@@ -111,7 +111,7 @@ fn images_draw_constant_descriptors_and_checked_sources() {
 static PICTURE_SRC: ImageSrc = ImageSrc::image(&PICTURE);
 
 /// LVGL writes `src_left[state]`, `src_mid[state]` and `src_right[state]`
-/// with no bounds check (`lv_imagebutton.c:85-87, 97, 105, 113`). The state
+/// with no bounds check (`lv_imagebutton.c:85-87, 97, 106, 115`). The state
 /// type has no constant for its length (`LV_IMAGEBUTTON_STATE_NUM`), so
 /// these are all the values a safe caller can pass.
 #[test]
