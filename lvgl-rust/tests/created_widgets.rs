@@ -232,7 +232,11 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
     let mut lv = session(&mut guard);
     take_seen();
     let display = display(&mut lv);
-    let (screen, top, bottom) = (active(&display), layer_top(&display), layer_bottom(&display));
+    let (screen, top, bottom) = (
+        active(&display),
+        layer_top(&display),
+        layer_bottom(&display),
+    );
 
     // Created before the start: reported by the start.
     let on_screen = create_in(screen);
