@@ -139,6 +139,70 @@ mod user_flags {
     }
 }
 
+/// Palette colors. LVGL indexes static tables with the palette and the level
+/// and checks them only under `LV_USE_CHECK_ARG` (`lv_palette.c:46-48`,
+/// `:76-78`, `:109-111`): without it, `Palette::LAST` and `Palette::NONE`
+/// (both outside the tables) and a level outside the range read past the
+/// tables.
+mod palette {
+    use crate::{Error, Lvgl, enums::Palette, sys};
+
+    /// Whether `p` names a palette: LVGL's tables have `LV_PALETTE_LAST`
+    /// rows (`Palette::LAST` and `Palette::NONE` are not rows).
+    fn is_row(p: Palette) -> bool {
+        p.0 < Palette::LAST.0
+    }
+
+    impl Lvgl {
+        /// The main color of palette `p`.
+        ///
+        /// Refused ([`Error::InvalidArg`]) for `Palette::LAST` and
+        /// `Palette::NONE`, which are not palettes.
+        ///
+        /// `lv_palette_main`.
+        pub fn palette_main(&self, p: Palette) -> Result<sys::lv_color_t, Error> {
+            if !is_row(p) {
+                return Err(Error::InvalidArg);
+            }
+            // SAFETY: `p` is a row of the table.
+            #[allow(clippy::unnecessary_cast)] // the bindgen alias may be `u32` or `i32`
+            Ok(unsafe { sys::lv_palette_main(p.0 as sys::lv_palette_t) })
+        }
+
+        /// Lighter shade `lvl` (1 to 5)
+        /// of palette `p`.
+        ///
+        /// Refused ([`Error::InvalidArg`]) for `Palette::LAST`,
+        /// `Palette::NONE` and a `lvl` outside `1..=5`.
+        ///
+        /// `lv_palette_lighten`.
+        pub fn palette_lighten(&self, p: Palette, lvl: u8) -> Result<sys::lv_color_t, Error> {
+            if !is_row(p) || !(1..=5).contains(&lvl) {
+                return Err(Error::InvalidArg);
+            }
+            // SAFETY: `p` is a row of the table, `lvl` is 1 to 5.
+            #[allow(clippy::unnecessary_cast)] // as above
+            Ok(unsafe { sys::lv_palette_lighten(p.0 as sys::lv_palette_t, lvl) })
+        }
+
+        /// Darker shade `lvl` (1 to 4) of palette `p`. The darken tables
+        /// have four levels, one fewer than the lighten tables.
+        ///
+        /// Refused ([`Error::InvalidArg`]) for `Palette::LAST`,
+        /// `Palette::NONE` and a `lvl` outside `1..=4`.
+        ///
+        /// `lv_palette_darken`.
+        pub fn palette_darken(&self, p: Palette, lvl: u8) -> Result<sys::lv_color_t, Error> {
+            if !is_row(p) || !(1..=4).contains(&lvl) {
+                return Err(Error::InvalidArg);
+            }
+            // SAFETY: `p` is a row of the table, `lvl` is 1 to 4.
+            #[allow(clippy::unnecessary_cast)] // as above
+            Ok(unsafe { sys::lv_palette_darken(p.0 as sys::lv_palette_t, lvl) })
+        }
+    }
+}
+
 #[cfg(lv_use_scale)]
 mod scale {
     use crate::{Error, sys, widgets::Scale};

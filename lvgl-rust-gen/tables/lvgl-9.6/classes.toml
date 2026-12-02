@@ -35,6 +35,13 @@ manual = [
     # larger `bit` is undefined behaviour (manual.rs).
     "lv_obj_set_user_flag",
     "lv_obj_get_user_flag",
+    # The palette and the level index static tables: LVGL checks them only
+    # under `LV_USE_CHECK_ARG` (lv_palette.c:46-48, :76-78, :109-111), so
+    # `Palette::LAST`, `Palette::NONE` or a level out of range read past the
+    # tables (manual.rs).
+    "lv_palette_main",
+    "lv_palette_lighten",
+    "lv_palette_darken",
     # The needle divides by max - min (lv_scale.c:329, 384) (manual.rs).
     "lv_scale_set_range",
     "lv_scale_set_min_value",

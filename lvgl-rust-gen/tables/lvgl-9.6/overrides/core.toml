@@ -102,3 +102,7 @@ why = "display/lv_display.c:1518 LV_DPX(n) is pure arithmetic (include/lvgl/disp
 [type.lv_event_code_t]
 emit = true
 why = "event handlers and sending take an EventCode (event.rs)"
+
+[type.lv_palette_t]
+emit = true
+why = "the hand-written palette functions take a Palette (manual.rs)"
