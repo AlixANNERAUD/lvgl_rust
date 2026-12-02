@@ -69,14 +69,54 @@ thread-local holding a `&'static Lvgl`, which needs a guard borrowed for
 for this reason.
 
 **None** covers `CREATE`, sent while the object is still being built and
-before any handler can be registered, and display codes, which reach
-display handlers rather than object ones.
+before any handler can be registered, and the codes LVGL sends only to
+displays. Those are sent from the middle of other work: invalidation
+(`INVALIDATE_AREA`, `REFR_REQUEST`), the refresh and rendering
+(`REFR_*`, `RENDER_*`, `FLUSH_*`, `SYNC_*`), every layout update
+(`UPDATE_LAYOUT_COMPLETED`), the geometry setters before lvgl-rust gives
+the draw buffers their new shape (`RESOLUTION_CHANGED`,
+`COLOR_FORMAT_CHANGED`), and drivers (`VSYNC`, `VSYNC_REQUEST`). Each
+has a reason in `[event_policy]` of `audit.toml`.
 
 `handler_allowed(code)` tests a bitmask generated from `events.toml`, so
 the tier check in every trampoline is a shift and a mask. Registering a
 handler for a code outside the shared tier returns `Error::InvalidArg`;
 `EventCode::ALL` registers for every code but only shared ones are
 delivered.
+
+### Display events
+
+LVGL also sends events to displays (`lv_display_send_event`), to the
+display's own handler list. The tier of a code holds for these handlers
+too: the held-region analysis treats a display send like an object send,
+so the holds of `load_new_screen` (`lv_display.c:1641-1670`) and of
+`lv_display_delete` (`lv_display.c:205`) were checked with the screen
+codes and `DELETE`. The audit also records, per code, whether LVGL sends
+it to displays (`display` in `events.toml`, from the call sites of
+`lv_display_send_event` with a constant code).
+`display_handler_allowed(code)` tests the codes that are both: in LVGL
+9.6, the four screen load codes and `DELETE`. Custom codes are refused
+there, since safe code cannot send display events.
+
+The audit compiles no display driver (`lvgl-rust/conf` enables none), so
+this check does not cover the handlers that drivers register on their
+displays. Some drivers free their data in their own `DELETE` handler, for
+example SDL (`lv_sdl_window.c:94`, `346-361`), the Linux framebuffer
+(`lv_linux_fbdev.c:134`, `393`), DRM (`lv_linux_drm.c:153`, `1085`) and
+X11 (`lv_x11_display.c:372`, `189`). A driver registers its handler when
+it creates the display. LVGL runs the handlers of a list in the order of
+registration, after a first pass for the handlers with the
+`LV_EVENT_PREPROCESS` flag (`lv_event.c:91-94`). Safe code registers no
+preprocess handler. A display handler that safe code adds later therefore
+runs after the driver freed its data. At `DELETE`, a display handler must
+not read driver data or draw buffers.
+
+For the screen load codes, LVGL runs the display's handlers before the
+handlers of the screen (`lv_display.c:1641-1673`).
+
+LVGL sends the screen load codes to the display only for a load without
+animation. An animated load (a time or a delay above 0) sends them only
+to the screens (`lv_display.c:1036, 1699, 1726-1730`).
 
 ### Sending events
 

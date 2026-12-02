@@ -56,6 +56,9 @@ pub struct EventEntry {
     pub param: Vec<String>,
     /// `"shared"`, `"exclusive"` or `"no"`.
     pub sendable: String,
+    /// LVGL sends the code to displays.
+    #[serde(default)]
+    pub display: bool,
     #[serde(default)]
     pub why: Option<String>,
 }

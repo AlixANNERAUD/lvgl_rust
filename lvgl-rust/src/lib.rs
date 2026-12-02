@@ -211,7 +211,9 @@ pub use display::{
 pub use error::Error;
 #[cfg(not(lvgl_rust_views_only))]
 pub use event::EventSub;
-pub use event::{Event, Handler, HandlerResult, UserData, handler_allowed};
+pub use event::{
+    Event, Handler, HandlerResult, UserData, display_handler_allowed, handler_allowed,
+};
 #[cfg(lv_use_grid)]
 pub use grid::{GridTemplate, Track};
 #[cfg(not(lvgl_rust_views_only))]

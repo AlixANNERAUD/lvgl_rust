@@ -588,14 +588,21 @@ are left out):
 - `sendable`: `"no"` if `param` is not empty (safe code sends NULL),
   `"exclusive"` if `deleting` or if the send frees memory held across a
   shared code, else `"shared"`;
-- `handler`: `[event_policy]` hand decisions first (`"none"` for display
-  codes and `CREATE`, with a `why`; `sendable = "no"` for `DELETE`), then
+- `handler`: `[event_policy]` hand decisions first (`"none"` for the
+  codes sent only to displays and `CREATE`, each with a `why` citing its
+  send sites; `sendable = "no"` for `DELETE`), then
   `"restricted"` for `blockable_codes` (draw and query codes: handlers
   there would run in the middle of layout or rendering; their handlers
   get a `QueryEvent`, which reaches only the typed parameter), else
   `"shared"`. A shared code becomes restricted only if a hazard cannot be
   resolved by making its freer exclusive (a freer with a hand-fixed
-  access): the audit warns.
+  access): the audit warns. The tier holds for display handlers too: the
+  held-region analysis counts the constant-code calls of every `[send]`
+  function, `lv_display_send_event` included, as sends of that code;
+- `display`: LVGL sends the code to displays (a call of `display_sender`,
+  `lv_display_send_event`, with that constant code); `why` names the
+  sending functions. The generator emits `HANDLER_DISPLAY` (shared and
+  `display`), which `display_handler_allowed` (`event.rs`) tests.
 
 ### Held-region analysis (`held.rs`)
 

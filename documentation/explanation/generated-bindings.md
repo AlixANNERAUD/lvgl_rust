@@ -41,7 +41,7 @@ bindings of a version that has no tables.
 | Table | Says | Written by |
 | --- | --- | --- |
 | `access.toml` | each function's access: `shared` (view method), `exclusive` (`ObjMut` or `&mut Lvgl` method), `pure` or `isr` (free function, no token) or `raw` (stays in `sys`) | the access audit, never by hand |
-| `events.toml` | each event code's handler tier and whether safe code may send it | the access audit, never by hand |
+| `events.toml` | each event code's handler tier, whether safe code may send it and whether LVGL sends it to displays | the access audit, never by hand |
 | `classes.toml` | the widget hierarchy and names; functions wrapped by hand (`manual`) or reserved to the crate (`crate_owned`); the composite widget rules of the structural checks | hand, from the LVGL sources |
 | `relations.toml` | functions that make one object keep a pointer to another (a keyboard's textarea) | hand |
 | `overrides/**/*.toml` | per-parameter kinds and certified returns, each with a `why` citing the LVGL lines; per-type settings (flags types, constants left out) | hand |

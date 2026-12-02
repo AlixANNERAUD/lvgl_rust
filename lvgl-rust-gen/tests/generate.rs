@@ -308,6 +308,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_layer"]
 sendable = "no"
+display = true
 
 [code.LV_EVENT_VALUE_CHANGED]
 value = 39
@@ -322,6 +323,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = true
 "#;
 
 fn inputs() -> (Bindings, Headers) {
@@ -584,6 +586,15 @@ fn event_tables_are_checked_against_the_bindings() {
         output.code
     );
     assert!(output.code.contains("pub const DRAW_MAIN: Self"));
+    // Display handlers get SCREEN_LOADED (70), sent to displays with the
+    // shared tier, and not DRAW_MAIN, restricted although sent there.
+    assert!(
+        output
+            .code
+            .contains(&format!("HANDLER_DISPLAY: [u64; 2] = [0, {}]", 1u64 << 6)),
+        "{}",
+        output.code
+    );
     let cases = [
         (
             "value = 10",

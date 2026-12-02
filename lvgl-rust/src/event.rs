@@ -12,7 +12,7 @@
 use crate::{
     Error, Lvgl, Obj, ObjMut, Widget,
     base::gen_support::getter_view,
-    enums::{EventCode, HANDLER_SHARED, SafeEventCode, SendableEventCode},
+    enums::{EventCode, HANDLER_DISPLAY, HANDLER_SHARED, SafeEventCode, SendableEventCode},
     sys,
 };
 use core::{ffi::c_void, marker::PhantomData, mem, ptr, ptr::NonNull};
@@ -156,14 +156,42 @@ impl<'cb> Event<'cb> {
 /// and draw codes, sent in the middle of layout or rendering (a queued
 /// label draw task keeps `label->text`, `lv_label.c:936`), which go to
 /// restricted handlers instead ([`query_handler_allowed`](crate::query_handler_allowed));
-/// `CREATE`, sent before the object is complete; display and input-device
-/// codes.
+/// `CREATE`, sent before the object is complete; the codes that LVGL sends
+/// only to displays.
 pub fn handler_allowed(code: EventCode) -> bool {
     use EventCode as C;
     let bits = code.bits();
     let custom = bits > C::LAST.bits() && bits <= C::LAST_CUSTOM.bits();
+    custom || in_mask(&HANDLER_SHARED, bits)
+}
+
+/// Whether display handlers may run for `code` with shared access.
+///
+/// The codes are those LVGL sends to displays (`lv_display_send_event`
+/// with that constant code) that `events.toml` gives the shared tier. The
+/// audit checks display send sites as it checks object ones. In LVGL 9.6
+/// they are the four screen load codes, sent to the display only for loads
+/// without animation (`lv_display.c:1641-1670`), and `DELETE`, sent by
+/// `lv_display_delete` (`lv_display.c:205`). Codes registered with
+/// `lv_event_register_id` are refused: safe code cannot send display
+/// events, and nothing is known of the frame of a raw sender.
+///
+/// The audit compiles no display driver, so this does not cover handlers
+/// that drivers register on their displays. Some drivers (for example SDL,
+/// framebuffer, DRM and X11) free their data in their own `DELETE` handler,
+/// which runs before handlers added later: at `DELETE`, a display handler
+/// must not read driver data or draw buffers.
+///
+/// A `const fn`, so that code can assert at build time that the audit still
+/// allows the codes it relies on.
+pub const fn display_handler_allowed(code: EventCode) -> bool {
+    in_mask(&HANDLER_DISPLAY, code.bits())
+}
+
+/// Whether the bit of `bits` is set in `mask` (one bit per code).
+const fn in_mask(mask: &[u64], bits: u32) -> bool {
     let word = bits as usize / 64;
-    custom || (word < HANDLER_SHARED.len() && (HANDLER_SHARED[word] >> (bits % 64)) & 1 != 0)
+    word < mask.len() && (mask[word] >> (bits % 64)) & 1 != 0
 }
 
 impl Obj {

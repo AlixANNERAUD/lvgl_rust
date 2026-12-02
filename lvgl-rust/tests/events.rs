@@ -1,7 +1,8 @@
 //! Event handlers against LVGL.
 
 use lvgl_rust::{
-    Error, Event, Handler, Lvgl, LvglAccess, Obj, Session, enums::EventCode, handler_allowed, sys,
+    Error, Event, Handler, Lvgl, LvglAccess, Obj, Session, display_handler_allowed,
+    enums::EventCode, handler_allowed, sys,
 };
 use std::sync::{
     Mutex, MutexGuard,
@@ -350,6 +351,51 @@ fn handler_mask_follows_the_audit() {
     ] {
         assert!(!handler_allowed(code), "{code:?}");
     }
+}
+
+#[test]
+fn display_handler_mask_follows_the_audit() {
+    use EventCode as C;
+    // Sent to displays by `load_new_screen` and `lv_display_delete`, in
+    // the shared tier.
+    for code in [
+        C::SCREEN_UNLOAD_START,
+        C::SCREEN_LOAD_START,
+        C::SCREEN_LOADED,
+        C::SCREEN_UNLOADED,
+        C::DELETE,
+    ] {
+        assert!(display_handler_allowed(code), "{code:?}");
+        assert!(handler_allowed(code), "{code:?}");
+    }
+    // Display codes without handlers (`[event_policy]`), object codes LVGL
+    // never sends to displays, custom codes, flags and sentinels.
+    for code in [
+        C::RESOLUTION_CHANGED,
+        C::COLOR_FORMAT_CHANGED,
+        C::INVALIDATE_AREA,
+        C::REFR_REQUEST,
+        C::REFR_START,
+        C::REFR_READY,
+        C::RENDER_START,
+        C::FLUSH_START,
+        C::UPDATE_LAYOUT_COMPLETED,
+        C::VSYNC,
+        C::CLICKED,
+        C::VALUE_CHANGED,
+        C::CHILD_CREATED,
+        C::DRAW_MAIN,
+        C::ALL,
+        C::LAST,
+        C::LAST_CUSTOM,
+        C::PREPROCESS,
+    ] {
+        assert!(!display_handler_allowed(code), "{code:?}");
+    }
+    // Custom codes reach object handlers, not display ones.
+    assert!(handler_allowed(C::LAST_CUSTOM));
+    // Usable at build time.
+    const { assert!(display_handler_allowed(EventCode::SCREEN_LOADED)) };
 }
 
 #[test]

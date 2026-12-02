@@ -82,6 +82,11 @@ pub struct AuditConfig {
     /// The function safe code sends object events with (`lv_obj_send_event`).
     #[serde(default)]
     pub object_sender: Option<String>,
+    /// The function LVGL sends display events with
+    /// (`lv_display_send_event`): its call sites with a constant code tell
+    /// which codes reach display handlers.
+    #[serde(default)]
+    pub display_sender: Option<String>,
     /// Functions that return or dereference the event parameter: a handler
     /// that calls one under a code reads that code's parameter.
     #[serde(default)]

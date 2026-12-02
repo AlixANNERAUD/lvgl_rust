@@ -8,6 +8,7 @@ handler = "shared"
 deleting = true
 param = ["lv_event_get_indev"]
 sendable = "no"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/buttonmatrix/lv_buttonmatrix::lv_buttonmatrix_event -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/buttonmatrix/lv_buttonmatrix::lv_buttonmatrix_event -> lv_event_get_indev"
 
 [code.LV_EVENT_PRESSING]
@@ -16,6 +17,7 @@ handler = "shared"
 deleting = true
 param = ["lv_event_get_indev"]
 sendable = "no"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/arc/lv_arc::lv_arc_event -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/buttonmatrix/lv_buttonmatrix::lv_buttonmatrix_event -> lv_event_get_indev"
 
 [code.LV_EVENT_PRESS_LOST]
@@ -24,6 +26,7 @@ handler = "shared"
 deleting = true
 param = ["lv_event_get_indev"]
 sendable = "no"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/arc/lv_arc::lv_arc_event -> lv_group_set_editing -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/arc/lv_arc::lv_arc_event -> lv_event_get_indev"
 
 [code.LV_EVENT_SHORT_CLICKED]
@@ -32,6 +35,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_SINGLE_CLICKED]
 value = 5
@@ -39,6 +43,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_DOUBLE_CLICKED]
 value = 6
@@ -46,6 +51,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_TRIPLE_CLICKED]
 value = 7
@@ -53,6 +59,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_LONG_PRESSED]
 value = 8
@@ -60,6 +67,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_LONG_PRESSED_REPEAT]
 value = 9
@@ -67,6 +75,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/buttonmatrix/lv_buttonmatrix::lv_buttonmatrix_event -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_CLICKED]
@@ -75,6 +84,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: widgets/calendar/lv_calendar_header_arrow::month_event_cb -> lv_calendar_set_month_shown -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_RELEASED]
@@ -83,6 +93,7 @@ handler = "shared"
 deleting = true
 param = ["lv_event_get_indev"]
 sendable = "no"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> widgets/dropdown/lv_dropdown::btn_release_handler -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_event_get_indev"
 
 [code.LV_EVENT_SCROLL_BEGIN]
@@ -91,6 +102,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_obj_add_state -> core/lv_obj::update_obj_state -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/switch/lv_switch::lv_switch_event -> widgets/switch/lv_switch::lv_switch_trigger_anim -> lv_anim_delete#animation(var=_lv_obj_t) -> misc/lv_anim::remove_anim#animation(var=_lv_obj_t) -> core/lv_obj_scroll::scroll_end_cb -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_SCROLL_THROW_BEGIN]
@@ -99,6 +111,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_SCROLL_END]
 value = 14
@@ -106,6 +119,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_obj_remove_state -> core/lv_obj::update_obj_state -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/switch/lv_switch::lv_switch_event -> widgets/switch/lv_switch::lv_switch_trigger_anim -> lv_anim_delete#animation(var=_lv_obj_t) -> misc/lv_anim::remove_anim#animation(var=_lv_obj_t) -> core/lv_obj_scroll::scroll_end_cb -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_SCROLL]
@@ -114,6 +128,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_GESTURE]
 value = 16
@@ -121,6 +136,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_GESTURE_UP]
 value = 17
@@ -128,6 +144,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_GESTURE_DOWN]
 value = 18
@@ -135,6 +152,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_GESTURE_LEFT]
 value = 19
@@ -142,6 +160,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_GESTURE_RIGHT]
 value = 20
@@ -149,6 +168,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_KEY]
 value = 21
@@ -156,6 +176,7 @@ handler = "shared"
 deleting = true
 param = ["lv_event_get_param"]
 sendable = "no"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/spinbox/lv_spinbox::lv_spinbox_event -> lv_event_get_param"
 
 [code.LV_EVENT_ROTARY]
@@ -164,6 +185,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_FOCUSED]
@@ -172,6 +194,7 @@ handler = "shared"
 deleting = true
 param = ["lv_event_get_indev"]
 sendable = "no"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_event_get_indev"
 
 [code.LV_EVENT_DEFOCUSED]
@@ -180,6 +203,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_close -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_LEAVE]
@@ -188,6 +212,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_close -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_HIT_TEST]
@@ -196,6 +221,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_param"]
 sendable = "no"
+display = false
 why = "reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/arc/lv_arc::lv_arc_event -> lv_event_get_param; handler restricted (blockable): lv_event_add frees Copy(_lv_event_list_t.0/*), held: lv_event_send keeps %8 across an indirect call through _lv_event_dsc_t.0 (via core/lv_obj_event::event_send_core, site 1) (frees Buf(_lv_event_list_t.0/_lv_array_t.0) in lv_array_resize for lv_array_push_back for lv_event_add)"
 
 [code.LV_EVENT_INDEV_RESET]
@@ -204,6 +230,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_obj_remove_state -> core/lv_obj::update_obj_state -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/switch/lv_switch::lv_switch_event -> widgets/switch/lv_switch::lv_switch_trigger_anim -> lv_anim_delete#animation(var=_lv_obj_t) -> misc/lv_anim::remove_anim#animation(var=_lv_obj_t) -> core/lv_obj_scroll::scroll_end_cb -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_HOVER_OVER]
@@ -212,6 +239,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_obj_add_state -> core/lv_obj::update_obj_state -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/switch/lv_switch::lv_switch_event -> widgets/switch/lv_switch::lv_switch_trigger_anim -> lv_anim_delete#animation(var=_lv_obj_t) -> misc/lv_anim::remove_anim#animation(var=_lv_obj_t) -> core/lv_obj_scroll::scroll_end_cb -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_HOVER_LEAVE]
@@ -220,6 +248,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> lv_obj_remove_state -> core/lv_obj::update_obj_state -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/switch/lv_switch::lv_switch_event -> widgets/switch/lv_switch::lv_switch_trigger_anim -> lv_anim_delete#animation(var=_lv_obj_t) -> misc/lv_anim::remove_anim#animation(var=_lv_obj_t) -> core/lv_obj_scroll::scroll_end_cb -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_COVER_CHECK]
@@ -228,6 +257,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_param"]
 sendable = "no"
+display = false
 why = "reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/imagebutton/lv_imagebutton::lv_imagebutton_event -> lv_event_get_param; handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_REFR_EXT_DRAW_SIZE]
@@ -236,6 +266,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_param", "lv_event_set_ext_draw_size"]
 sendable = "no"
+display = false
 why = "reads the parameter: core/lv_obj_draw::set_ext_draw_size_event_cb -> lv_event_set_ext_draw_size; handler restricted (blockable): lv_indev_delete frees Obj(_lv_indev_t), held: core/lv_obj_tree::obj_delete_core keeps %6 across core/lv_obj_tree::obj_indev_reset (frees Obj(_lv_indev_t) in lv_indev_delete)"
 
 [code.LV_EVENT_DRAW_MAIN_BEGIN]
@@ -244,6 +275,7 @@ handler = "restricted"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 why = "handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_DRAW_MAIN]
@@ -252,6 +284,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_layer"]
 sendable = "no"
+display = false
 why = "reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/chart/lv_chart::lv_chart_event -> lv_event_get_layer; handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_DRAW_MAIN_END]
@@ -260,6 +293,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_layer"]
 sendable = "no"
+display = false
 why = "reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> core/lv_obj::lv_obj_draw -> lv_event_get_layer; handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_DRAW_POST_BEGIN]
@@ -268,6 +302,7 @@ handler = "restricted"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 why = "handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_DRAW_POST]
@@ -276,6 +311,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_layer"]
 sendable = "no"
+display = false
 why = "reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> core/lv_obj::lv_obj_draw -> lv_event_get_layer; handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_DRAW_POST_END]
@@ -284,6 +320,7 @@ handler = "restricted"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 why = "handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_DRAW_TASK_ADDED]
@@ -292,6 +329,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_param"]
 sendable = "no"
+display = false
 why = "reads the parameter: widgets/calendar/lv_calendar::draw_task_added_event_cb -> lv_event_get_param; handler restricted (blockable): lv_chart_add_series frees Obj(_lv_chart_series_t), held: widgets/chart/lv_chart::draw_series_bar keeps %13 across lv_draw_rect (frees Obj(_lv_chart_series_t) in lv_chart_add_series)"
 
 [code.LV_EVENT_VALUE_CHANGED]
@@ -300,6 +338,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> core/lv_obj::lv_obj_event -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_INSERT]
@@ -308,6 +347,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_REFRESH]
 value = 41
@@ -315,6 +355,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_READY]
 value = 42
@@ -322,6 +363,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_CANCEL]
 value = 43
@@ -329,6 +371,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_STATE_CHANGED]
 value = 44
@@ -336,6 +379,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/switch/lv_switch::lv_switch_event -> widgets/switch/lv_switch::lv_switch_trigger_anim -> lv_anim_delete#animation(var=_lv_obj_t) -> misc/lv_anim::remove_anim#animation(var=_lv_obj_t) -> core/lv_obj_scroll::scroll_end_cb -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_CHECKED]
@@ -344,6 +388,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_UNCHECKED]
 value = 46
@@ -351,6 +396,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_CREATE]
 value = 47
@@ -358,6 +404,7 @@ handler = "none"
 deleting = false
 param = []
 sendable = "no"
+display = false
 why = "handler: sent by lv_obj_class_init_obj while the object is being built (lv_obj_class.c), before any handler can be registered; a fake CREATE reruns creation logic"
 
 [code.LV_EVENT_DELETE]
@@ -366,7 +413,8 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "no"
-why = "not sendable: DELETE handlers free per-object state on the assumption that the object goes away (lv_event_free_user_data_cb, lv_obj.c:1365; unsubscribe_on_delete_cb, lv_observer.c:538): a fake DELETE frees it while the object keeps using it"
+display = true
+why = "not sendable: DELETE handlers free per-object state on the assumption that the object goes away (lv_event_free_user_data_cb, lv_obj.c:1365; unsubscribe_on_delete_cb, lv_observer.c:538): a fake DELETE frees it while the object keeps using it; sent to displays by lv_display_delete"
 
 [code.LV_EVENT_CHILD_CHANGED]
 value = 49
@@ -374,6 +422,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_CHILD_CREATED]
 value = 50
@@ -381,6 +430,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_CHILD_DELETED]
 value = 51
@@ -388,6 +438,7 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = false
 
 [code.LV_EVENT_SCREEN_UNLOAD_START]
 value = 52
@@ -395,6 +446,8 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = true
+why = "sent to displays by display/lv_display::load_new_screen"
 
 [code.LV_EVENT_SCREEN_LOAD_START]
 value = 53
@@ -402,6 +455,8 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = true
+why = "sent to displays by display/lv_display::load_new_screen"
 
 [code.LV_EVENT_SCREEN_LOADED]
 value = 54
@@ -409,6 +464,8 @@ handler = "shared"
 deleting = false
 param = []
 sendable = "shared"
+display = true
+why = "sent to displays by display/lv_display::load_new_screen"
 
 [code.LV_EVENT_SCREEN_UNLOADED]
 value = 55
@@ -416,7 +473,8 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
-why = "deletes: core/lv_obj::delete_on_screen_unloaded_event_cb -> lv_obj_delete -> core/lv_obj_tree::obj_delete_core"
+display = true
+why = "deletes: core/lv_obj::delete_on_screen_unloaded_event_cb -> lv_obj_delete -> core/lv_obj_tree::obj_delete_core; sent to displays by display/lv_display::load_new_screen"
 
 [code.LV_EVENT_SIZE_CHANGED]
 value = 56
@@ -424,6 +482,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/tabview/lv_tabview::lv_tabview_event -> lv_tabview_set_active -> lv_obj_scroll_to_x -> lv_obj_scroll_by_bounded -> lv_obj_scroll_by -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_STYLE_CHANGED]
@@ -432,6 +491,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/image/lv_image::lv_image_event -> lv_image_set_src -> widgets/image/lv_image::update_align -> lv_obj_update_layout -> core/lv_obj_pos::layout_update_core -> lv_obj_readjust_scroll -> lv_obj_scroll_by -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_LAYOUT_CHANGED]
@@ -440,6 +500,7 @@ handler = "shared"
 deleting = true
 param = []
 sendable = "exclusive"
+display = false
 why = "deletes: widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> lv_tabview_set_active -> lv_obj_scroll_to_x -> lv_obj_scroll_by_bounded -> lv_obj_scroll_by -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child"
 
 [code.LV_EVENT_GET_SELF_SIZE]
@@ -448,6 +509,7 @@ handler = "restricted"
 deleting = false
 param = ["lv_event_get_param", "lv_event_get_self_size_info"]
 sendable = "no"
+display = false
 why = "reads the parameter: lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/checkbox/lv_checkbox::lv_checkbox_event -> lv_event_get_param; handler restricted (blockable): lv_obj_redraw frees Obj(_lv_layer_t), held: core/lv_refr::refr_area keeps %12 across core/lv_refr::refr_configured_layer (frees Obj(_lv_layer_t) in image/lv_image_decoder::image_decoder_get_info for lv_image_decoder_get_info for lv_draw_image for widgets/image/lv_image::draw_image)"
 
 [code.LV_EVENT_INVALIDATE_AREA]
@@ -456,7 +518,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_display.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent by lv_inv_area (lv_refr.c:328), which every invalidating setter reaches, and during rendering (lv_refr.c:1377), with an area the handlers may rewrite; sent to displays by core/lv_refr::get_max_row, lv_inv_area"
 
 [code.LV_EVENT_RESOLUTION_CHANGED]
 value = 61
@@ -464,7 +527,8 @@ handler = "none"
 deleting = true
 param = []
 sendable = "exclusive"
-why = "deletes: themes/default/lv_theme_default::resolution_change_event_cb -> lv_theme_default_init -> lv_obj_report_style_change -> core/lv_obj_style::report_style_change_core -> lv_obj_refresh_style -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/image/lv_image::lv_image_event -> lv_image_set_src -> widgets/image/lv_image::update_align -> lv_obj_update_layout -> core/lv_obj_pos::layout_update_core -> lv_obj_readjust_scroll -> lv_obj_scroll_by -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; handler: display event (lv_display.c): sent to displays, not objects"
+display = true
+why = "deletes: themes/default/lv_theme_default::resolution_change_event_cb -> lv_theme_default_init -> lv_obj_report_style_change -> core/lv_obj_style::report_style_change_core -> lv_obj_refresh_style -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/image/lv_image::lv_image_event -> lv_image_set_src -> widgets/image/lv_image::update_align -> lv_obj_update_layout -> core/lv_obj_pos::layout_update_core -> lv_obj_readjust_scroll -> lv_obj_scroll_by -> widgets/tabview/lv_tabview::cont_scroll_end_event_cb -> core/lv_observer::obj_value_changed_event_cb -> lv_subject_set_int -> core/lv_observer::lv_subject_notify_if_changed -> lv_subject_notify -> core/lv_observer::obj_flag_observer_cb -> lv_obj_add_flag -> lv_obj_set_hidden -> lv_group_focus_next -> core/lv_group::focus_next_core -> lv_obj_send_event#body -> core/lv_obj_event::event_send_core -> lv_obj_event_base -> widgets/dropdown/lv_dropdown::lv_dropdown_event -> lv_dropdown_open -> lv_obj_set_parent -> lv_obj_remove_child; handler: display code: sent at the end of lv_display_set_resolution and lv_display_set_rotation (update_resolution, lv_display.c:1590), before lvgl-rust gives the draw buffers their new shape (Display::change_geometry, lvgl-rust/src/display.rs); sent to displays by display/lv_display::update_resolution"
 
 [code.LV_EVENT_COLOR_FORMAT_CHANGED]
 value = 62
@@ -472,7 +536,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_display.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent at the end of lv_display_set_color_format (lv_display.c:669), before lvgl-rust gives the draw buffers their new shape (Display::change_geometry, lvgl-rust/src/display.rs); sent to displays by lv_display_set_color_format"
 
 [code.LV_EVENT_REFR_REQUEST]
 value = 63
@@ -480,7 +545,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_display.c, lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent by lv_inv_area (lv_refr.c:324, 346) and when a layout is marked dirty (lv_obj_pos.c:319), so from inside most setters and handlers; sent to displays by lv_inv_area, lv_obj_mark_layout_as_dirty"
 
 [code.LV_EVENT_REFR_START]
 value = 64
@@ -488,7 +554,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent by the refresh timer (lv_refr.c:403) after it set the refreshing display (disp_refr) and before the layout update and rendering; sent to displays by lv_display_refr_timer"
 
 [code.LV_EVENT_REFR_READY]
 value = 65
@@ -496,7 +563,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent by the refresh timer (lv_refr.c:458) while disp_refr is still the refreshing display; sent to displays by lv_display_refr_timer"
 
 [code.LV_EVENT_RENDER_START]
 value = 66
@@ -504,7 +572,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent during rendering (lv_refr.c:802); sent to displays by core/lv_refr::refr_invalid_areas"
 
 [code.LV_EVENT_RENDER_READY]
 value = 67
@@ -512,7 +581,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent during rendering (lv_refr.c:870); sent to displays by core/lv_refr::refr_invalid_areas"
 
 [code.LV_EVENT_FLUSH_START]
 value = 68
@@ -520,7 +590,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays around flush_cb, with the frame buffer in use"
+display = true
+why = "handler: display code: sent around flush_cb (lv_refr.c:1459), with the frame buffer in use; sent to displays by core/lv_refr::call_flush_cb"
 
 [code.LV_EVENT_FLUSH_FINISH]
 value = 69
@@ -528,7 +599,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays around flush_cb, with the frame buffer in use"
+display = true
+why = "handler: display code: sent around flush_cb (lv_refr.c:1481), with the frame buffer in use; sent to displays by core/lv_refr::call_flush_cb"
 
 [code.LV_EVENT_FLUSH_WAIT_START]
 value = 70
@@ -536,7 +608,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent while rendering waits for the driver (lv_refr.c:1491); sent to displays by core/lv_refr::wait_for_flushing"
 
 [code.LV_EVENT_FLUSH_WAIT_FINISH]
 value = 71
@@ -544,7 +617,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_refr.c): sent to displays, not objects"
+display = true
+why = "handler: display code: sent while rendering waits for the driver (lv_refr.c:1504); sent to displays by core/lv_refr::wait_for_flushing"
 
 [code.LV_EVENT_SYNC_START]
 value = 72
@@ -552,7 +626,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event: sent to displays, not objects"
+display = true
+why = "handler: display code: sent during rendering with the synchronised area (lv_refr.c:1525); sent to displays by core/lv_refr::call_sync_cb"
 
 [code.LV_EVENT_SYNC_FINISH]
 value = 73
@@ -560,7 +635,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event: sent to displays, not objects"
+display = true
+why = "handler: display code: sent during rendering with the synchronised area (lv_refr.c:1529); sent to displays by core/lv_refr::call_sync_cb"
 
 [code.LV_EVENT_SYNC_WAIT_START]
 value = 74
@@ -568,7 +644,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event: sent to displays, not objects"
+display = true
+why = "handler: display code: sent while rendering waits for the synchronisation (lv_refr.c:1539); sent to displays by core/lv_refr::wait_for_syncing"
 
 [code.LV_EVENT_SYNC_WAIT_FINISH]
 value = 75
@@ -576,7 +653,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event: sent to displays, not objects"
+display = true
+why = "handler: display code: sent while rendering waits for the synchronisation (lv_refr.c:1552); sent to displays by core/lv_refr::wait_for_syncing"
 
 [code.LV_EVENT_UPDATE_LAYOUT_COMPLETED]
 value = 76
@@ -584,7 +662,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event (lv_obj_pos.c:354): sent to displays, not objects"
+display = true
+why = "handler: display code: sent at the end of every layout update (lv_obj_pos.c:354), the refresh included (lv_refr.c:412-417), before update_layout_mutex is cleared; sent to displays by lv_obj_update_layout"
 
 [code.LV_EVENT_VSYNC]
 value = 77
@@ -592,7 +671,8 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event: sent to displays, not objects"
+display = true
+why = "handler: display code: sent by lv_display_send_vsync_event (lv_display.c:1270), which drivers call from their own context; sent to displays by lv_display_send_vsync_event"
 
 [code.LV_EVENT_VSYNC_REQUEST]
 value = 78
@@ -600,4 +680,5 @@ handler = "none"
 deleting = false
 param = []
 sendable = "shared"
-why = "handler: display event: sent to displays, not objects"
+display = true
+why = "handler: display code: sent while a vsync handler is registered or removed (lv_display.c:1287, 1308); sent to displays by lv_display_register_vsync_event, lv_display_unregister_vsync_event"

@@ -41,6 +41,9 @@ unwrapped_widgets = ["menu"]
 # How safe code sends object events (`Obj::send_event`): its body (class
 # event callbacks, bubbling) and every registered handler run for the code.
 object_sender = "lv_obj_send_event"
+# How LVGL sends display events: the constant codes of its call sites are
+# the codes display handlers can receive (`display` in events.toml).
+display_sender = "lv_display_send_event"
 
 # Calls that return or dereference the event parameter without a NULL
 # check (lv_obj_event.c:202-334, lv_display.c:1099, lv_indev_gesture.c):
@@ -317,81 +320,87 @@ why = "sent by lv_obj_class_init_obj while the object is being built (lv_obj_cla
 sendable = "no"
 why = "DELETE handlers free per-object state on the assumption that the object goes away (lv_event_free_user_data_cb, lv_obj.c:1365; unsubscribe_on_delete_cb, lv_observer.c:538): a fake DELETE frees it while the object keeps using it"
 
+# Display codes. `events.toml` records which codes LVGL sends to displays
+# (`display`); the handler tier holds for display handlers too, since the
+# held-region analysis checks every send site, display sends included.
+# These codes are sent only to displays, from the middle of other work:
+# they stay without handlers until each send site is reviewed for display
+# handlers.
 [event_policy.LV_EVENT_INVALIDATE_AREA]
 handler = "none"
-why = "display event (lv_display.c): sent to displays, not objects"
+why = "display code: sent by lv_inv_area (lv_refr.c:328), which every invalidating setter reaches, and during rendering (lv_refr.c:1377), with an area the handlers may rewrite"
 
 [event_policy.LV_EVENT_RESOLUTION_CHANGED]
 handler = "none"
-why = "display event (lv_display.c): sent to displays, not objects"
+why = "display code: sent at the end of lv_display_set_resolution and lv_display_set_rotation (update_resolution, lv_display.c:1590), before lvgl-rust gives the draw buffers their new shape (Display::change_geometry, lvgl-rust/src/display.rs)"
 
 [event_policy.LV_EVENT_COLOR_FORMAT_CHANGED]
 handler = "none"
-why = "display event (lv_display.c): sent to displays, not objects"
+why = "display code: sent at the end of lv_display_set_color_format (lv_display.c:669), before lvgl-rust gives the draw buffers their new shape (Display::change_geometry, lvgl-rust/src/display.rs)"
 
 [event_policy.LV_EVENT_REFR_REQUEST]
 handler = "none"
-why = "display event (lv_display.c, lv_refr.c): sent to displays, not objects"
+why = "display code: sent by lv_inv_area (lv_refr.c:324, 346) and when a layout is marked dirty (lv_obj_pos.c:319), so from inside most setters and handlers"
 
 [event_policy.LV_EVENT_REFR_START]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays, not objects"
+why = "display code: sent by the refresh timer (lv_refr.c:403) after it set the refreshing display (disp_refr) and before the layout update and rendering"
 
 [event_policy.LV_EVENT_REFR_READY]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays, not objects"
+why = "display code: sent by the refresh timer (lv_refr.c:458) while disp_refr is still the refreshing display"
 
 [event_policy.LV_EVENT_RENDER_START]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays, not objects"
+why = "display code: sent during rendering (lv_refr.c:802)"
 
 [event_policy.LV_EVENT_RENDER_READY]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays, not objects"
+why = "display code: sent during rendering (lv_refr.c:870)"
 
 [event_policy.LV_EVENT_FLUSH_START]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays around flush_cb, with the frame buffer in use"
+why = "display code: sent around flush_cb (lv_refr.c:1459), with the frame buffer in use"
 
 [event_policy.LV_EVENT_FLUSH_FINISH]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays around flush_cb, with the frame buffer in use"
+why = "display code: sent around flush_cb (lv_refr.c:1481), with the frame buffer in use"
 
 [event_policy.LV_EVENT_FLUSH_WAIT_START]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays, not objects"
+why = "display code: sent while rendering waits for the driver (lv_refr.c:1491)"
 
 [event_policy.LV_EVENT_FLUSH_WAIT_FINISH]
 handler = "none"
-why = "display event (lv_refr.c): sent to displays, not objects"
+why = "display code: sent while rendering waits for the driver (lv_refr.c:1504)"
 
 [event_policy.LV_EVENT_SYNC_START]
 handler = "none"
-why = "display event: sent to displays, not objects"
+why = "display code: sent during rendering with the synchronised area (lv_refr.c:1525)"
 
 [event_policy.LV_EVENT_SYNC_FINISH]
 handler = "none"
-why = "display event: sent to displays, not objects"
+why = "display code: sent during rendering with the synchronised area (lv_refr.c:1529)"
 
 [event_policy.LV_EVENT_SYNC_WAIT_START]
 handler = "none"
-why = "display event: sent to displays, not objects"
+why = "display code: sent while rendering waits for the synchronisation (lv_refr.c:1539)"
 
 [event_policy.LV_EVENT_SYNC_WAIT_FINISH]
 handler = "none"
-why = "display event: sent to displays, not objects"
+why = "display code: sent while rendering waits for the synchronisation (lv_refr.c:1552)"
 
 [event_policy.LV_EVENT_UPDATE_LAYOUT_COMPLETED]
 handler = "none"
-why = "display event (lv_obj_pos.c:354): sent to displays, not objects"
+why = "display code: sent at the end of every layout update (lv_obj_pos.c:354), the refresh included (lv_refr.c:412-417), before update_layout_mutex is cleared"
 
 [event_policy.LV_EVENT_VSYNC]
 handler = "none"
-why = "display event: sent to displays, not objects"
+why = "display code: sent by lv_display_send_vsync_event (lv_display.c:1270), which drivers call from their own context"
 
 [event_policy.LV_EVENT_VSYNC_REQUEST]
 handler = "none"
-why = "display event: sent to displays, not objects"
+why = "display code: sent while a vsync handler is registered or removed (lv_display.c:1287, 1308)"
 
 # Holds made harmless by a runtime check, with the check and the reason.
 # A hazard is skipped when its region (as `--verbose` prints it) is listed
