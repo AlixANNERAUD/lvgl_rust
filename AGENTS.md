@@ -48,7 +48,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-sys/tests/fixtures/font_incremental/` | Package used by the incremental rebuild test. |
 | `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
-| `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_sys`, `layer_bottom`). |
+| `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
 | `lvgl-rust/conf/lv_conf.h` | Second vendored configuration, with the OBJ_ID hooks the registry needs. |
 | `lvgl-rust/build.rs` | Checks the `-sys` build (linked, OBJ_ID config) and writes `config.rs` (`LVGL_RUST_HANDLE_SLOTS`, `LVGL_RUST_MAX_CALLBACK_DEPTH`). |
@@ -264,7 +264,7 @@ What the suites cover:
 - `lvgl-rust/tests/created_widgets.rs`: the `tracker` module of
   `documentation/how-to-guides/track-created-widgets.md` (keep the two in
   step): `CHILD_CREATED` handlers on the active screen and the layers
-  (`Display::screen_active`, `layer_top`, `layer_sys`, `layer_bottom`) and
+  (`Display::screen_active`, `layer_top`, `layer_bottom`) and
   on the screens a `SCREEN_LOAD_START` display handler names. It checks
   widgets created before and after the start, nested widgets (the event
   bubbles, so the screen sees every depth), a screen loaded twice (one

@@ -746,19 +746,14 @@ impl Display {
     /// object above the screens that stays when a screen is loaded. It
     /// cannot be deleted, owned or reparented. `None` inside callbacks
     /// while the display is being deleted.
+    ///
+    /// This type has no getter for the system layer: LVGL keeps pointers to
+    /// its children (the cursor of an input device, the labels of the
+    /// performance and memory monitors).
     pub fn layer_top<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
         let _ = lv;
         // SAFETY: as for `screen_active`.
         getter_view(unsafe { sys::lv_display_get_layer_top(self.disp.as_ptr()) })
-    }
-
-    /// The system layer of this display (`lv_display_get_layer_sys`), above
-    /// the top layer: LVGL puts the mouse cursor there. See
-    /// [`layer_top`](Display::layer_top).
-    pub fn layer_sys<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
-        let _ = lv;
-        // SAFETY: as for `screen_active`.
-        getter_view(unsafe { sys::lv_display_get_layer_sys(self.disp.as_ptr()) })
     }
 
     /// The bottom layer of this display (`lv_display_get_layer_bottom`):

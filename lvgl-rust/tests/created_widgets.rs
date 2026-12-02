@@ -57,15 +57,14 @@ mod tracker {
         }
     }
 
-    /// Observes the active screen and the three layers of `display`. Call it
-    /// again after a screen was loaded with an animation: it skips what is
-    /// observed already.
+    /// Observes the active screen and the bottom and top layers of `display`.
+    /// Call it again after a screen was loaded with an animation: it skips
+    /// what is observed already.
     pub fn synchronize<R: Report>(lv: &Lvgl, display: &Display) -> Result<(), Error> {
         let tops = [
             display.screen_active(lv),
             display.layer_bottom(lv),
             display.layer_top(lv),
-            display.layer_sys(lv),
         ];
         for top in tops.into_iter().flatten() {
             observe::<R>(lv, top)?;
@@ -196,9 +195,9 @@ fn layer_top(display: &Display) -> Raw {
     unsafe { sys::lv_display_get_layer_top(display.as_ptr()) }
 }
 
-fn layer_sys(display: &Display) -> Raw {
+fn layer_bottom(display: &Display) -> Raw {
     // SAFETY: as above.
-    unsafe { sys::lv_display_get_layer_sys(display.as_ptr()) }
+    unsafe { sys::lv_display_get_layer_bottom(display.as_ptr()) }
 }
 
 fn load(screen: Raw, anim: sys::lv_screen_load_anim_t, time: u32) {
@@ -233,7 +232,7 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
     let mut lv = session(&mut guard);
     take_seen();
     let display = display(&mut lv);
-    let (screen, top, sys_layer) = (active(&display), layer_top(&display), layer_sys(&display));
+    let (screen, top, bottom) = (active(&display), layer_top(&display), layer_bottom(&display));
 
     // Created before the start: reported by the start.
     let on_screen = create_in(screen);
@@ -248,12 +247,12 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
     );
 
     // After the start: the screen and the layers see their direct children.
-    let on_sys = create_in(sys_layer);
+    let on_bottom = create_in(bottom);
     let second = create_in(screen);
     assert_eq!(
         take_seen(),
         [
-            (address(sys_layer), address(on_sys)),
+            (address(bottom), address(on_bottom)),
             (address(screen), address(second)),
         ]
     );

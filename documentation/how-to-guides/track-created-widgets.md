@@ -4,12 +4,14 @@ An application sometimes needs to know every widget that other components
 create: a theme that styles them, an accessibility layer that lists them, a
 debugger that draws their outlines. The components create widgets on the
 screens and the layers of a display, before and after the observer starts,
-and the application loads new screens at any time.
+and the application loads new screens at any time. The observer in this
+guide covers the active screen, the top layer and the bottom layer. It
+leaves out the system layer (see the pitfalls).
 
 LVGL has no event for "a widget was created on this display". It sends
 `CHILD_CREATED` to the parent of the new widget. This guide builds the
 observer from three parts: a `CHILD_CREATED` handler on the active screen
-and on each layer of the display, the same handler added to each screen that
+and on the top and bottom layers of the display, the same handler added to each screen that
 is loaded later (a display handler on `SCREEN_LOAD_START` does that), and a
 way to catch up after a screen was loaded with an animation.
 
@@ -40,7 +42,10 @@ which runs it against LVGL.
   animation sends them to the screens only (`lv_display.c:1036`, `1699`,
   `1726-1730`).
 - The layers (bottom, top and system) belong to the display and stay when a
-  screen is loaded.
+  screen is loaded. LVGL keeps pointers to the children of the system layer
+  (`lv_indev.c:465`, `785-787`: the cursor of an input device; `lv_sysmon.c:107`:
+  the labels of the performance and memory monitors), so lvgl-rust gives
+  no view of it on a `Display`.
 
 ## Steps
 
@@ -123,20 +128,19 @@ can be repeated.
 
 ### 3. Observe the active screen and the layers
 
-`synchronize` observes the four top-level objects that can hold widgets
+`synchronize` observes the three top-level objects that can hold widgets
 now. It skips those that are observed already, so it can run again at any
 time.
 
 ```rust
-/// Observes the active screen and the three layers of `display`. Call it
-/// again after a screen was loaded with an animation: it skips what is
-/// observed already.
+/// Observes the active screen and the bottom and top layers of `display`.
+/// Call it again after a screen was loaded with an animation: it skips what
+/// is observed already.
 pub fn synchronize<R: Report>(lv: &Lvgl, display: &Display) -> Result<(), Error> {
     let tops = [
         display.screen_active(lv),
         display.layer_bottom(lv),
         display.layer_top(lv),
-        display.layer_sys(lv),
     ];
     for top in tops.into_iter().flatten() {
         observe::<R>(lv, top)?;
@@ -251,6 +255,11 @@ layers and their handlers.
   `CHILD_CREATED` event hides the new widgets under it from the screen.
   Such a widget is not covered. Put a handler on it with `observe` if you
   need those widgets.
+- **The system layer.** The observer does not cover it. LVGL puts the cursor
+  of an input device and the labels of its monitors there and keeps
+  pointers to them, so a safe view of that layer would let your code delete
+  or clean away objects that LVGL still uses. Widgets that raw code or LVGL
+  creates in the system layer are not reported.
 - **Screens that are not loaded.** A screen that the application creates and
   does not load is not observed. The widgets created on it are reported
   when `observe` runs for that screen, which can be late.
