@@ -75,6 +75,8 @@ pub(crate) enum Kind {
     Obj = 0,
     Timer = 1,
     Group = 2,
+    /// An [`InputScope`](crate::InputScope): the pointer is its cell.
+    Scope = 3,
 }
 
 #[cfg(not(lvgl_rust_views_only))]
@@ -138,6 +140,11 @@ impl Slot {
     /// Whether the slot tracks (or tracked) a group.
     pub(crate) fn is_group(&self) -> bool {
         self.meta.get() & KIND == Kind::Group.bits()
+    }
+
+    /// Whether the slot tracks an input scope.
+    pub(crate) fn is_scope(&self) -> bool {
+        self.meta.get() & KIND == Kind::Scope.bits()
     }
 
     pub(crate) fn is_live(&self, kind: Kind) -> bool {
@@ -630,7 +637,7 @@ impl Registry {
     /// Releases a TEMP slot whose object stays alive.
     pub(crate) fn release(&self, index: usize) {
         let slot = self.slot(index);
-        if slot.state() == LIVE && !slot.is_timer() && !slot.is_group() {
+        if slot.is_live(Kind::Obj) {
             // SAFETY: a LIVE object slot points to an allocated object (R).
             unsafe { ffi::obj_set_id(slot.ptr.get().cast(), 0) };
         }
