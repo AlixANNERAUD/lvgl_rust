@@ -98,6 +98,19 @@ it to displays (`display` in `events.toml`, from the call sites of
 9.6, the four screen load codes and `DELETE`. Custom codes are refused
 there, since safe code cannot send display events.
 
+The audit compiles no display driver (`lvgl-rust/conf` enables none), so
+this check does not cover the handlers that drivers register on their
+displays. Several drivers free their data in their own `DELETE` handler
+(`lv_sdl_window.c:346-360`, `lv_linux_fbdev.c:134`,
+`lv_linux_drm.c:153`, `lv_x11_display.c:372`). A driver registers its
+handler when it creates the display, and LVGL runs the handlers of a list
+in the order of registration. A display handler that safe code adds later
+therefore runs after the driver freed its data. At `DELETE`, a display
+handler must not read driver data or draw buffers.
+
+For the screen load codes, LVGL runs the display's handlers before the
+handlers of the screen (`lv_display.c:1641-1673`).
+
 LVGL sends the screen load codes to the display only for a load without
 animation. An animated load (a time or a delay above 0) sends them only
 to the screens (`lv_display.c:1036, 1699, 1726-1730`).

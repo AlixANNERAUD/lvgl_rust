@@ -174,7 +174,14 @@ pub fn handler_allowed(code: EventCode) -> bool {
 /// without animation (`lv_display.c:1641-1670`), and `DELETE`, sent by
 /// `lv_display_delete` (`lv_display.c:205`). Codes registered with
 /// `lv_event_register_id` are refused: safe code cannot send display
-/// events, and nothing is known of the frame of a raw sender. A `const
+/// events, and nothing is known of the frame of a raw sender.
+///
+/// The audit compiles no display driver, so this does not cover handlers
+/// that drivers register on their displays. Several drivers free their data
+/// in their own `DELETE` handler, which runs before handlers added later: at
+/// `DELETE`, a display handler must not read driver data or draw buffers.
+///
+/// A `const
 /// fn`, so that code can assert at build time that the audit still allows
 /// the codes it relies on.
 pub const fn display_handler_allowed(code: EventCode) -> bool {
