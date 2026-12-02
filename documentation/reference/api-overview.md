@@ -456,6 +456,7 @@ Drivers get no token: they cannot touch objects.
 | `try_delete(self, &mut Lvgl) -> Result<(), (Display, Error)>` | Deletes the display, its screens and objects, drops the driver, releases the cell or frees the block and the buffers. `Busy` (giving the display back) while a flush is pending. | exclusive | — |
 | `on(&self, &mut Lvgl, DisplayEventCode, f) -> Result<DisplaySub, Error>` | `f` is a closure without captures (zero-sized, checked at compile time), `Fn(&DisplayEvent) -> R + Send + 'static`. `OutOfMemory`. See [Display events](#display-events). | exclusive | LVGL's event descriptor only |
 | `on_with(&self, &mut Lvgl, DisplayEventCode, data: D, f)` | `f(&DisplayEvent, D)` with `data` (a `UserData` value) stored in the handler's user data. | exclusive | LVGL's event descriptor only |
+| `on_boxed(&self, &mut Lvgl, DisplayEventCode, f)` (`heap`) | A closure with captures, on LVGL's heap until the handler is removed or the display is deleted; dropped then. `OutOfMemory`. | exclusive | LVGL heap block: 8 B header, then the closure |
 | `as_ptr(&self)` | The raw display. | — | — |
 
 A `Display` carries 4 more bytes in its state on 32-bit targets: the
@@ -474,8 +475,8 @@ observed: a display that raw code created has no `Display`.
 | --- | --- | --- | --- |
 | `DisplayEventCode` | `SCREEN_UNLOAD_START`, `SCREEN_LOAD_START`, `SCREEN_LOADED`, `SCREEN_UNLOADED`, `DELETE`, and `ALL` (a filter, never the code of an event). No public constructor: every constant is checked against `display_handler_allowed` when the crate is built. | - | 4 B |
 | `DisplayEvent<'cb>` | `lv() -> &'cb Lvgl`, `code() -> DisplayEventCode`, `screen() -> Option<&'cb Obj>`. `screen` gives the old screen for the unload codes and the new one for the load codes, and only if LVGL lists the object among the top-level objects of the display that sent the event and no deletion is in progress; `None` for `DELETE`. It has no `stop_bubbling` and no `stop_processing`. | shared | - |
-| `DisplaySub` | A handler on a display (`#[must_use]`, `Send`). Dropping it keeps the handler. | - | 12 B on 32-bit targets |
-| `DisplaySub::remove(self, &mut Lvgl, &Display) -> Result<(), Error>` | Removes the handler. `Dead` if the display was deleted, or `display` is another display. | exclusive | - |
+| `DisplaySub` | A handler on a display (`#[must_use]`, `Send`). Dropping it keeps the handler. | - | 12 B (16 B with `heap`) on 32-bit targets |
+| `DisplaySub::remove(self, &mut Lvgl, &Display) -> Result<(), Error>` | Removes the handler, and drops the closure of a boxed one. `Dead` if the display was deleted, or `display` is another display. | exclusive | - |
 
 LVGL 9.6 sends the screen load codes to a display only for loads without
 animation. See [Event handlers](../explanation/event-handlers.md#display-events).
@@ -570,6 +571,7 @@ token.
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |
 | `Obj::on_boxed` | See [Events](#events). | shared | 8 B header |
+| `Display::on_boxed` | See [Display events](#display-events). | exclusive | 8 B header |
 | `Lvgl::timer_boxed` | See [Timers](#timers-handles). | shared | 4 B header |
 | `ObjMut<Image>::set_src_owned(&mut self, image: T)` | Moves an `ImageDsc` or `ImageBuffer<N>` into an LVGL heap block owned by the image. Retired when a later `set_src_owned` replaces it or the image is deleted (LVGL's image caches drop it), freed at the next drain. `OutOfMemory`, `InvalidArg` (LVGL refuses the image). | exclusive | 4 B header, then the image |
 | `trait OwnedImageSource` | What `set_src_owned` takes: `ImageDsc`, `ImageBuffer<N>`. Sealed. | — | — |

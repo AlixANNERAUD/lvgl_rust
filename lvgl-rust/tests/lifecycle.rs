@@ -64,7 +64,7 @@ fn init_enter_deinit() {
     }
 
     // `lv_deinit` deletes the displays: their `DELETE` handlers run inside
-    // `deinit`.
+    // `deinit`, and a boxed closure is dropped and its block freed there.
     let display = Display::create(
         &mut lv,
         &DISPLAY_CELL,
@@ -78,13 +78,26 @@ fn init_enter_deinit() {
     let _ = display
         .on(&mut lv, DisplayEventCode::DELETE, count_display_delete)
         .unwrap();
+    #[cfg(feature = "heap")]
+    {
+        let probe = Probe;
+        let _ = display
+            .on_boxed(&mut lv, DisplayEventCode::DELETE, move |event| {
+                let _ = &probe;
+                count_display_delete(event);
+            })
+            .unwrap();
+    }
 
     // Objects still tracked when LVGL shuts down reach the free observer.
     #[cfg(lvgl_rust_free_observer)]
     lv.set_free_observer(record).unwrap();
 
     Lvgl::deinit(lv).unwrap();
-    assert_eq!(DISPLAY_DELETES.load(Relaxed), 1);
+    let expected = if cfg!(feature = "heap") { 2 } else { 1 };
+    assert_eq!(DISPLAY_DELETES.load(Relaxed), expected);
+    #[cfg(feature = "heap")]
+    assert_eq!(PROBE_DROPS.load(Relaxed), 1);
     #[cfg(lvgl_rust_free_observer)]
     {
         let freed = FREED.lock().unwrap();
@@ -126,6 +139,20 @@ fn count_display_delete(event: &DisplayEvent<'_>) {
     assert_eq!(event.code(), DisplayEventCode::DELETE);
     assert!(event.screen().is_none());
     DISPLAY_DELETES.fetch_add(1, Relaxed);
+}
+
+/// A captured value whose drop is counted.
+#[cfg(feature = "heap")]
+struct Probe;
+
+#[cfg(feature = "heap")]
+static PROBE_DROPS: AtomicU32 = AtomicU32::new(0);
+
+#[cfg(feature = "heap")]
+impl Drop for Probe {
+    fn drop(&mut self) {
+        PROBE_DROPS.fetch_add(1, Relaxed);
+    }
 }
 
 #[cfg(lvgl_rust_free_observer)]

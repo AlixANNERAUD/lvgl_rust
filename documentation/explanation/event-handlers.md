@@ -101,7 +101,7 @@ it to displays (`display` in `events.toml`, from the call sites of
 9.6, the four screen load codes and `DELETE`. Custom codes are refused
 there, since safe code cannot send display events.
 
-`Display::on` and `on_with` register display handlers. They
+`Display::on`, `on_with` and `on_boxed` register display handlers. They
 take a `DisplayEventCode`, a type without a constructor from an
 `EventCode`. Each of its constants is checked against
 `display_handler_allowed` when the crate is built, so an audit that
@@ -113,7 +113,8 @@ The handler gets a `DisplayEvent`: shared access (`lv()`), the code and,
 for the screen load codes, the screen (`screen()`). It has no raw display
 pointer, no user data cast, `stop_bubbling` or `stop_processing`. A
 stopped traversal at `DELETE` would hide the event from the handlers added
-after it, which release their own state there.
+after it, which release their own state there (a boxed closure is dropped
+by its `DELETE`).
 
 Registration takes `&mut Lvgl`, so no handler is added while LVGL is
 sending to the display (adding one reallocates the handler list). A
@@ -130,7 +131,9 @@ parameter gives `None`.
 
 **Lifetime.** After `DELETE`, LVGL removes every handler of the display
 (`lv_display.c:206-207`), also inside `Lvgl::deinit` (`lv_deinit` deletes
-the displays). `DisplaySub::remove` removes a handler of a live display. A
+the displays). A boxed closure is dropped by that `DELETE`, and its block
+is freed at the next drain, as for an object. `DisplaySub::remove` removes
+a handler of a live display, and drops a boxed closure at once. A
 subscription cannot use a registry slot: the registry has no kind for it.
 Instead, each display receives an identifier at its first subscription
 (4 bytes in the crate's state of the display, taken from a counter with a

@@ -45,6 +45,9 @@ let timer = lv.timer_boxed(500, move |ctx| {
 - `on_boxed` stores the closure after an 8-byte header (32-bit targets).
   The closure is dropped when the object is deleted, and its block freed at
   the next drain, because LVGL may still call it during the deletion.
+- `Display::on_boxed` does the same for a display handler. The closure is
+  dropped when the handler is removed (`DisplaySub::remove`) or the
+  display is deleted.
 - `timer_boxed` stores it after a 4-byte header. The block is freed by the
   drain that deletes the timer (after the `Owned<Timer>` is dropped or
   deleted).
@@ -149,7 +152,7 @@ targets:
 | Item | Cost |
 | --- | --- |
 | Deferred-free list | 4 B of `.bss` |
-| `on_boxed` | one LVGL heap block: 8 B header, then the closure |
+| `on_boxed` (object or display) | one LVGL heap block: 8 B header, then the closure |
 | `timer_boxed` | one LVGL heap block: 4 B header, then the closure |
 | `set_src_owned`, `set_src_buffer` | one LVGL heap block: 4 B header, then the image |
 | `subscribe_owned` | one LVGL heap block: 4 B header, then the queue; the receiver is 8 B |

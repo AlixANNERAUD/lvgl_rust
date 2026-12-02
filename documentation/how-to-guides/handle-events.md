@@ -212,7 +212,8 @@ exclusive access:
 use lvgl_rust::{DisplayEvent, DisplayEventCode};
 
 // `on` takes a closure without captures, as `Obj::on` does; `on_with`
-// carries a `UserData` value.
+// carries a `UserData` value and, with the `heap` feature, `on_boxed`
+// carries any state.
 let sub = display.on(&mut lv, DisplayEventCode::SCREEN_LOADED, |e: &DisplayEvent<'_>| {
     if let Some(screen) = e.screen() {
         // Shared work only, as in any handler: here, the new screen.
