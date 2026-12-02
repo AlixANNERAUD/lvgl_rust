@@ -2,7 +2,7 @@
 
 use lvgl_rust::{
     Lvgl, LvglAccess, Obj, Session,
-    enums::{Align, LabelLongMode, State},
+    enums::{Align, LabelLongMode, Palette, State},
     functions, init,
     widgets::{Bar, Button, Dropdown, Label, Slider, Switch},
 };
@@ -349,4 +349,61 @@ fn user_flags_refuse_bits_beyond_the_four_of_lvgl() {
         .unwrap()
         .delete()
         .unwrap();
+}
+
+fn rgb(color: lvgl_rust::sys::lv_color_t) -> (u8, u8, u8) {
+    (color.red, color.green, color.blue)
+}
+
+#[test]
+fn palette_colors_refuse_what_indexes_past_the_tables() {
+    let mut guard = guard();
+    let lv = session(&mut guard);
+    // LVGL checks the palette and the level only with `LV_USE_CHECK_ARG`:
+    // without it, these calls read past its tables.
+    let invalid = Err(lvgl_rust::Error::InvalidArg);
+    for palette in [Palette::LAST, Palette::NONE] {
+        assert_eq!(lv.palette_main(palette).map(rgb), invalid);
+        for level in [0, 1, 4, 5, 6, u8::MAX] {
+            assert_eq!(lv.palette_lighten(palette, level).map(rgb), invalid);
+            assert_eq!(lv.palette_darken(palette, level).map(rgb), invalid);
+        }
+    }
+    // The lighten tables have five levels, the darken tables four.
+    assert_eq!(lv.palette_lighten(Palette::RED, 0).map(rgb), invalid);
+    assert_eq!(lv.palette_lighten(Palette::RED, 6).map(rgb), invalid);
+    assert_eq!(lv.palette_lighten(Palette::RED, 9).map(rgb), invalid);
+    assert_eq!(lv.palette_darken(Palette::RED, 0).map(rgb), invalid);
+    assert_eq!(lv.palette_darken(Palette::RED, 5).map(rgb), invalid);
+    assert_eq!(lv.palette_darken(Palette::GREY, 6).map(rgb), invalid);
+    // Valid values give the colors of the tables (`lv_palette.c`).
+    assert_eq!(
+        lv.palette_main(Palette::RED).map(rgb),
+        Ok((0xf4, 0x43, 0x36))
+    );
+    assert_eq!(
+        lv.palette_lighten(Palette::RED, 1).map(rgb),
+        Ok((0xef, 0x53, 0x50))
+    );
+    assert_eq!(
+        lv.palette_lighten(Palette::RED, 5).map(rgb),
+        Ok((0xff, 0xeb, 0xee))
+    );
+    assert_eq!(
+        lv.palette_darken(Palette::RED, 1).map(rgb),
+        Ok((0xe5, 0x39, 0x35))
+    );
+    assert_eq!(
+        lv.palette_darken(Palette::RED, 4).map(rgb),
+        Ok((0xb7, 0x1c, 0x1c))
+    );
+    // The last row of each table is valid too.
+    assert_eq!(
+        lv.palette_main(Palette::GREY).map(rgb),
+        Ok((0x9e, 0x9e, 0x9e))
+    );
+    assert_eq!(
+        lv.palette_darken(Palette::GREY, 4).map(rgb),
+        Ok((0x21, 0x21, 0x21))
+    );
 }
