@@ -231,6 +231,12 @@ pub struct TypeOverride {
     /// hand-written APIs).
     #[serde(default)]
     pub emit: bool,
+    /// Constants of the C type that get no Rust constant, named without the
+    /// type prefix (`LV_IMAGEBUTTON_STATE_NUM` for `lv_imagebutton_state_t`).
+    /// For a count that sits among the values and that a safe function would
+    /// pass on to LVGL as if it were one.
+    #[serde(default)]
+    pub skip: Vec<String>,
     #[serde(default)]
     pub why: Option<String>,
 }
@@ -469,11 +475,21 @@ impl Tables {
                 diags.error(format!("overrides: [fn.{name}] style must be \"mutable\""));
             }
         }
-        for name in self.overrides.types.keys() {
+        for (name, entry) in &self.overrides.types {
             if !bindings.aliases.contains_key(name) && !bindings.structs.contains_key(name) {
                 diags.stale(format!(
                     "overrides: [type.{name}] is not a type of the bindings"
                 ));
+            }
+            if !entry.skip.is_empty() && entry.why.is_none() {
+                diags.error(format!("overrides: [type.{name}] `skip` needs a `why`"));
+            }
+            for constant in &entry.skip {
+                if !bindings.consts.contains_key(&format!("{name}_{constant}")) {
+                    diags.stale(format!(
+                        "overrides: [type.{name}] skips `{constant}`, which is not a constant of the type"
+                    ));
+                }
             }
         }
         for (name, relation) in &self.relations.functions {

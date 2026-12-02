@@ -278,16 +278,16 @@ fn emit_widget(classifier: &Classifier, class: &str) -> TokenStream {
 
 fn emit_enum(classifier: &Classifier, c_type: &str) -> TokenStream {
     let name = Ident::new(&type_name(c_type), Span::call_site());
-    let flags = classifier
-        .tables
-        .overrides
-        .types
-        .get(c_type)
-        .is_some_and(|t| t.flags);
+    let over = classifier.tables.overrides.types.get(c_type);
+    let flags = over.is_some_and(|t| t.flags);
     let mut seen = BTreeSet::new();
     let consts = classifier
         .variants(c_type)
         .into_iter()
+        .filter(|(c_name, _)| {
+            let own = &c_name[c_type.len() + 1..];
+            !over.is_some_and(|t| t.skip.iter().any(|s| s == own))
+        })
         .filter(|(_, short)| seen.insert(short.clone()))
         .map(|(c_name, short)| {
             let c_ident = Ident::new(&c_name, Span::call_site());
