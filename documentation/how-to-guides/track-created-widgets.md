@@ -47,7 +47,8 @@ which runs it against LVGL.
   `CHILD_CREATED` for each part while the constructor of the widget still
   runs. The target of that event is then incomplete: its own fields are not
   set yet (`ta->label` is NULL). The same holds for each ancestor that LVGL
-  is still building.
+  is still building. lvgl-rust hides such objects from handlers: their
+  views are `None` (see the pitfalls).
 - LVGL sends the screen load codes to the event list of the display only for
   a load without animation (`lv_display.c:1641-1670`). A load with an
   animation sends them to the screens only (`lv_display.c:1036`, `1699`,
@@ -74,9 +75,7 @@ use lvgl_rust::{
 
 /// What the application does with each widget. The constructors of
 /// `widget` have run, but its create function can still add parts: read
-/// those later. Other objects can be incomplete while LVGL builds a widget
-/// that creates parts: read no object other than `widget` here (see the
-/// pitfalls).
+/// those later (see the pitfalls).
 pub trait Report: 'static {
     fn created(lv: &Lvgl, widget: &Obj);
 }
@@ -100,14 +99,19 @@ exist already, so a widget created before the handler cannot be missed.
 ```rust
 /// Reports the widgets under `top` now, and the ones created later.
 /// Does nothing if `top` is observed already. Fails with
-/// [`Error::Busy`] if LVGL is sending an event to `top`.
+/// [`Error::Busy`] if LVGL is sending an event to `top`, or if it may still
+/// be building a widget under `top`.
 pub fn observe<R: Report>(lv: &Lvgl, top: &Obj) -> Result<(), Error> {
     if top.get_user_flag(OBSERVED)? {
         return Ok(());
     }
+    // Inside a handler, lvgl-rust hides the widgets whose constructors may
+    // still run: `report_existing` would skip them.
+    if !all_visible(top) {
+        return Err(Error::Busy);
+    }
     // `CHILD_CREATED` bubbles: this handler also sees the descendants.
-    // Pass on the parameter, the new widget. Never pass on `event.target()`:
-    // it can be a widget whose constructor has not finished.
+    // Pass on the parameter, the new widget: its constructors have run.
     top.on(EventCode::CHILD_CREATED, |event| {
         if let Some(widget) = event.param_obj() {
             R::created(event.lv(), widget);
@@ -116,6 +120,12 @@ pub fn observe<R: Report>(lv: &Lvgl, top: &Obj) -> Result<(), Error> {
     top.set_user_flag(OBSERVED, true)?;
     report_existing::<R>(lv, top);
     Ok(())
+}
+
+/// Whether every descendant of `parent` has a view.
+fn all_visible(parent: &Obj) -> bool {
+    (0..parent.get_child_count() as i32)
+        .all(|index| parent.child(index).is_some_and(all_visible))
 }
 
 /// Reports every descendant of `parent`, parents first.
@@ -140,6 +150,11 @@ adding a handler to a list that is being walked is not safe. `Obj::on`
 therefore returns `Error::Busy` if LVGL is sending an event to that object.
 The flag is set only after the handler was added, so a refused registration
 can be repeated.
+
+Inside a handler, a widget that LVGL may still be building has no view
+(see the pitfalls), so `report_existing` would skip it and its descendants.
+`observe` then returns `Error::Busy` before it changes anything, and the
+caller retries at the next drain, where every widget has a view.
 
 ### 3. Observe the active screen and the layers
 
@@ -172,9 +187,12 @@ shared access, which is the access a display handler has: the display
 handler runs while LVGL sends to the display, and `observe` changes the
 event list of the screen, which is another list.
 
-One case exists where the list of the screen is in use: raw code loads a
-screen from inside one of the handlers of that same screen. `observe` then
-returns `Error::Busy`, and the code posts a retry for the next drain. The
+`observe` returns `Error::Busy` in two cases. Raw code loads a screen from
+inside one of the handlers of that same screen, so the event list of the
+screen is in use. Or a widget on the screen may still be under
+construction (step 2): raw code created a widget and loaded the screen,
+and no lvgl-rust call ran outside a handler between the two. The code then
+posts a retry for the next drain. The
 retry needs a handle of the screen, which takes a registry slot, and a
 slot of the `post` queue (`LVGL_RUST_POST_SLOTS`, default 4). The code
 discards the errors of both (`let _ = event.lv().post(...)`). If the
@@ -192,7 +210,8 @@ pub fn start<R: Report>(lv: &mut Lvgl, display: &Display) -> Result<DisplaySub, 
         let Some(screen) = event.screen() else { return };
         // LVGL is sending to the display, not to the screen: `observe`
         // fails only if raw code loads a screen from one of its own
-        // handlers. The retry runs at the next drain.
+        // handlers, or if a widget on the screen may still be under
+        // construction. The retry runs at the next drain.
         if observe::<R>(event.lv(), screen) == Err(Error::Busy)
             && let Ok(handle) = screen.handle()
         {
@@ -262,20 +281,24 @@ layers and their handlers.
 ## Pitfalls
 
 - **Animated loads.** A display handler never sees them: use step 5.
-- **Reported widgets can be parts of other widgets, and other objects can
-  be incomplete.** LVGL creates the internal objects of a widget (the label
-  of a text area) inside the constructor of that widget, and it reports
-  each one while the constructor still runs. The constructors of the widget
-  that you receive have run. The widgets between it and the screen may not
-  be complete: a getter of the widget class that reads a field the
-  constructor has not set yet can read NULL. In the handler and in
-  `created`, read no object other than the new widget: not `Event::target`,
-  not `Event::current_target`, not its ancestors, and not an object that
-  you reach through `lv`, a handle or a screen. The `lv_<widget>_create`
-  function of the new widget can also add parts after the event (the
-  content of a message box is `None` in `created`). Read all of these
-  later: take the handle of the widget, pass it to `post`, and read in the
-  posted function, where LVGL has finished building.
+- **Reported widgets can be parts of other widgets, and other objects are
+  hidden while LVGL builds them.** LVGL creates the internal objects of a
+  widget (the label of a text area) inside the constructor of that widget,
+  and it reports each one while the constructor still runs. The
+  constructors of the widget that you receive have run, but the widgets
+  between it and the screen may be incomplete. Inside handlers, lvgl-rust
+  gives no view of an object whose constructors may still run:
+  `Event::target`, `parent`, `child`, `screen_active` and the other getters
+  return `None` for it, and a walk with `child` stops there. lvgl-rust
+  cannot see the end of a constructor, so it hides every widget whose
+  construction started since lvgl-rust last ran outside a handler (except
+  plain `Obj` objects, which have no other constructor), and the widget
+  that `created` receives is never hidden. See
+  [Event handlers](../explanation/event-handlers.md#re-entrancy). The
+  `lv_<widget>_create` function of the new widget can also add parts after
+  the event (the content of a message box is `None` in `created`). Read
+  these later: take the handle of the widget, pass it to `post`, and read
+  in the posted function, where LVGL has finished building.
 - **`stop_bubbling`.** A handler on a widget that calls `stop_bubbling` on a
   `CHILD_CREATED` event hides the new widgets under it from the screen.
   Such a widget is not covered. Calling `observe` on that widget does not

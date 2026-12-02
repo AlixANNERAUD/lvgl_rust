@@ -11,7 +11,8 @@
 # LVGL_RUST_POST_SLOTS, default 4), plus the 8 bytes of counters with
 # `debug-counters` (and nothing else from them without it), plus the chain
 # head with `deferred-delete` (a pointer and a flag, 5 to 8 bytes, and none
-# without it);
+# without it), plus the construction log with N > 0 (36 bytes, none with
+# N = 0);
 # the crate has no .data; no core::fmt or panic code is linked; the OBJ_ID
 # hooks are defined with N > 0 and absent with N = 0; the crate's code fits
 # the budget. The C toolchain comes from the `size-gate` mise task.
@@ -103,10 +104,22 @@ else
     expected_chain=0
     [ -z "$chain" ] || fail "deferred deletion chain linked without deferred-delete"
 fi
-expected_bss=$((expected_reg + expected_post + expected_counters + expected_chain))
+# The construction log: 8 object pointers and a state byte. Views-only
+# mode with LVGL's own OBJ_ID support has no construction hook and no log.
+construction=$(grep -E ' lvgl_rust::base::construction::LOG$' <<<"$symbols" || true)
+if [ "$slots" != 0 ]; then
+    expected_log=36
+    [ -n "$construction" ] || fail "construction log not found"
+    log_size=$((16#$(awk '{print $2}' <<<"$construction")))
+    [ "$log_size" = "$expected_log" ] || fail "construction log is $log_size B, expected $expected_log B"
+else
+    expected_log=0
+    [ -z "$construction" ] || fail "construction log linked in views-only mode"
+fi
+expected_bss=$((expected_reg + expected_post + expected_counters + expected_chain + expected_log))
 bss=0
 while read -r _ size _ _; do bss=$((bss + 16#$size)); done < <(awk '$3 ~ /^[bB]$/' <<<"$crate")
-[ "$bss" = "$expected_bss" ] || fail "crate .bss is $bss B, expected $expected_bss B (registry $expected_reg, post queue $expected_post, counters $expected_counters, chain $expected_chain)"
+[ "$bss" = "$expected_bss" ] || fail "crate .bss is $bss B, expected $expected_bss B (registry $expected_reg, post queue $expected_post, counters $expected_counters, chain $expected_chain, construction log $expected_log)"
 
 panics=$("$nm" -C "$elf" | grep -E 'core::fmt|core::panicking|unwrap_failed' || true)
 [ -z "$panics" ] || fail "formatting or panic code linked: $panics"

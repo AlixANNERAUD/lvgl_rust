@@ -19,9 +19,7 @@ mod tracker {
 
     /// What the application does with each widget. The constructors of
     /// `widget` have run, but its create function can still add parts: read
-    /// those later. Other objects can be incomplete while LVGL builds a widget
-    /// that creates parts: read no object other than `widget` here (see the
-    /// pitfalls).
+    /// those later (see the pitfalls).
     pub trait Report: 'static {
         fn created(lv: &Lvgl, widget: &Obj);
     }
@@ -32,14 +30,19 @@ mod tracker {
 
     /// Reports the widgets under `top` now, and the ones created later.
     /// Does nothing if `top` is observed already. Fails with
-    /// [`Error::Busy`] if LVGL is sending an event to `top`.
+    /// [`Error::Busy`] if LVGL is sending an event to `top`, or if it may still
+    /// be building a widget under `top`.
     pub fn observe<R: Report>(lv: &Lvgl, top: &Obj) -> Result<(), Error> {
         if top.get_user_flag(OBSERVED)? {
             return Ok(());
         }
+        // Inside a handler, lvgl-rust hides the widgets whose constructors may
+        // still run: `report_existing` would skip them.
+        if !all_visible(top) {
+            return Err(Error::Busy);
+        }
         // `CHILD_CREATED` bubbles: this handler also sees the descendants.
-        // Pass on the parameter, the new widget. Never pass on `event.target()`:
-        // it can be a widget whose constructor has not finished.
+        // Pass on the parameter, the new widget: its constructors have run.
         top.on(EventCode::CHILD_CREATED, |event| {
             if let Some(widget) = event.param_obj() {
                 R::created(event.lv(), widget);
@@ -48,6 +51,12 @@ mod tracker {
         top.set_user_flag(OBSERVED, true)?;
         report_existing::<R>(lv, top);
         Ok(())
+    }
+
+    /// Whether every descendant of `parent` has a view.
+    fn all_visible(parent: &Obj) -> bool {
+        (0..parent.get_child_count() as i32)
+            .all(|index| parent.child(index).is_some_and(all_visible))
     }
 
     /// Reports every descendant of `parent`, parents first.
@@ -82,7 +91,8 @@ mod tracker {
             let Some(screen) = event.screen() else { return };
             // LVGL is sending to the display, not to the screen: `observe`
             // fails only if raw code loads a screen from one of its own
-            // handlers. The retry runs at the next drain.
+            // handlers, or if a widget on the screen may still be under
+            // construction. The retry runs at the next drain.
             if observe::<R>(event.lv(), screen) == Err(Error::Busy)
                 && let Ok(handle) = screen.handle()
             {
@@ -507,6 +517,35 @@ fn a_screen_loaded_while_it_receives_an_event_is_observed_at_the_next_drain() {
     run(&mut lv, 1);
     assert_eq!(handler_count(screen), 2);
     assert_eq!(take_seen(), [address(existing)]);
+    let later = create_in(screen);
+    assert_eq!(take_seen(), [address(later)]);
+
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+#[test]
+fn a_screen_loaded_after_raw_code_created_a_widget_on_it_is_observed_at_the_next_drain() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_seen();
+    let display = display(&mut lv);
+    let _subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
+    take_seen();
+
+    let screen = new_screen();
+    // SAFETY: under the token, a live screen.
+    let button = unsafe { sys::lv_button_create(screen) };
+    // No lvgl-rust call ran outside a handler since the button's construction
+    // started: the display handler cannot tell that it finished, so it sees
+    // no view of the button and asks for a retry.
+    load_now(screen);
+    assert_eq!(active(&display), screen);
+    assert_eq!(handler_count(screen), 0);
+    assert_eq!(take_seen(), []);
+
+    run(&mut lv, 1);
+    assert_eq!(handler_count(screen), 1);
+    assert_eq!(take_seen(), [address(button)]);
     let later = create_in(screen);
     assert_eq!(take_seen(), [address(later)]);
 

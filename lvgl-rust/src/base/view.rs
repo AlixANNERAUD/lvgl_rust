@@ -272,9 +272,6 @@ impl Obj {
     /// delete the objects they point to.
     pub unsafe fn from_raw(lv: &Lvgl, p: NonNull<lv_obj_t>) -> &Obj {
         let _ = lv;
-        // Outside callbacks, every construction has finished.
-        #[cfg(lvgl_rust_construction)]
-        super::construction::settle();
         // SAFETY: caller contract.
         unsafe { view(p.as_ptr()) }
     }

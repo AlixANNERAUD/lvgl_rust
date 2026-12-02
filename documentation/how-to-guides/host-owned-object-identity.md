@@ -17,8 +17,13 @@ object that LVGL already has when `LV_USE_OBJ_ID` is on.
    `LV_USE_OBJ_ID_BUILTIN 0`. The build script warns that the host must
    define the five hooks, and fails without `LV_OBJ_ID_AUTO_ASSIGN 1`:
    LVGL calls `lv_obj_free_id` from the destructor only with it.
-3. Define `lv_obj_assign_id` (a no-op), `lv_obj_free_id`, `lv_obj_set_id`,
+3. Define `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`,
    `lv_obj_id_compare` and `lv_obj_stringify_id` with `#[unsafe(no_mangle)]`.
+   `lv_obj_assign_id` calls `lvgl_rust::construction_started` with its two
+   arguments, and does nothing else. LVGL calls it at the start of every
+   construction: without the call, an event handler can get a view of an
+   object whose constructors still run (see
+   [Event handlers](../explanation/event-handlers.md#re-entrancy)).
    `lv_obj_free_id` runs at the end of the destructor of every object, on
    every deletion path (`delete`, a parent's deletion, `clean`, a deleted
    screen, `Lvgl::deinit`), while the object's memory and its `id` are still

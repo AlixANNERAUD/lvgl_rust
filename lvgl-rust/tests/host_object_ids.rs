@@ -7,11 +7,12 @@
 //! `lv_obj_free_id`, and routes every write of the field through one function.
 //! The test proves the premise of that design: the free hook runs once for
 //! every object, on every deletion path, while the object's `id` is still
-//! readable.
+//! readable. The assign hook passes each construction on to the crate, so
+//! that handlers never see an object whose constructors still run.
 #![cfg(lvgl_rust_views_only)]
 
 use core::ffi::{c_char, c_int, c_void};
-use lvgl_rust::{Lvgl, LvglAccess, Obj, sys};
+use lvgl_rust::{Lvgl, LvglAccess, Obj, enums::EventCode, sys, widgets::TextArea};
 use std::sync::Mutex;
 
 /// A sorted table of `(id, object)` pairs, allocated to its exact size.
@@ -66,7 +67,16 @@ fn set_id(object: *mut sys::lv_obj_t, id: u32) {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn lv_obj_assign_id(_: *const sys::lv_obj_class_t, _: *mut sys::lv_obj_t) {}
+unsafe extern "C" fn lv_obj_assign_id(
+    class: *const sys::lv_obj_class_t,
+    object: *mut sys::lv_obj_t,
+) {
+    // SAFETY: called by LVGL, at the start of a construction.
+    unsafe { lvgl_rust::construction_started(class, object) };
+}
+
+/// The targets of the `CHILD_CREATED` events the screen saw.
+static TARGETS: Mutex<Vec<Option<usize>>> = Mutex::new(Vec::new());
 
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lv_obj_free_id(object: *mut sys::lv_obj_t) {
@@ -199,6 +209,20 @@ fn the_free_hook_sees_every_deletion_path() {
         sys::lv_obj_delete(screen);
     }
     assert_eq!(len(), 0);
+
+    // A text area creates its label in its constructor: during the label's
+    // `CHILD_CREATED`, the text area is hidden; during its own, the target
+    // is the screen.
+    let screen = lv.screen_active().unwrap();
+    let screen_address = screen.as_ptr() as usize;
+    screen
+        .on_fn(EventCode::CHILD_CREATED, |event| {
+            let target = event.target().map(|target| target.as_ptr() as usize);
+            TARGETS.lock().unwrap().push(target);
+        })
+        .unwrap();
+    TextArea::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    assert_eq!(*TARGETS.lock().unwrap(), [None, Some(screen_address)]);
 
     // Objects still tagged when LVGL shuts down are released too.
     tag(at(&lv, a), 50);

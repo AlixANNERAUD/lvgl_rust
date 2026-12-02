@@ -3,7 +3,7 @@
 //! `ta->label` is NULL (`lv_textarea.c:848-851`), and the label's
 //! `CHILD_CREATED` bubbles to the screen: every route from that handler to
 //! the text area must give `None`.
-#![cfg(lvgl_rust_construction)]
+#![cfg(not(lvgl_rust_views_only))]
 
 use lvgl_rust::{
     Display, DisplayCell, DrawBuf, DrawBuffers, Event, Flush, FlushRequest, Lvgl, LvglAccess, Obj,

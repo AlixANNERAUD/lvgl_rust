@@ -32,26 +32,20 @@
 //! `Cell` fields of the registry: LVGL calls the hook inside a call that the
 //! token holder made.
 
-use super::{
-    ffi::{self, lv_obj_class_t, lv_obj_t},
-    registry::reg,
-};
+use super::ffi::{self, lv_obj_class_t, lv_obj_t};
 use core::{cell::Cell, ptr};
 
 /// Number of objects the log holds before it overflows.
 pub(crate) const CAPACITY: usize = 8;
 
-/// `state`: no object is logged.
-const EMPTY: u8 = 0;
-/// `state`: some entries hold objects.
-const LOGGED: u8 = 1;
-/// `state`: a construction found no free entry.
-const OVERFLOW: u8 = 2;
+/// `len` after a construction found no free entry.
+const OVERFLOW: u8 = u8::MAX;
 
 struct Log {
-    /// The logged objects; null entries are free.
+    /// The logged objects: the first `len` entries, of which null ones are
+    /// free.
     objects: [Cell<*mut lv_obj_t>; CAPACITY],
-    state: Cell<u8>,
+    len: Cell<u8>,
 }
 
 // SAFETY: only the token holder reads or writes the log (see the module
@@ -60,46 +54,48 @@ unsafe impl Sync for Log {}
 
 static LOG: Log = Log {
     objects: [const { Cell::new(ptr::null_mut()) }; CAPACITY],
-    state: Cell::new(EMPTY),
+    len: Cell::new(0),
 };
+
+/// The logged entries (none after an overflow).
+fn logged() -> impl Iterator<Item = &'static Cell<*mut lv_obj_t>> {
+    LOG.objects.iter().take(LOG.len.get().into())
+}
 
 /// Records that the construction of `object`, of class `class`, started.
 /// Called from `lv_obj_assign_id`, under the token.
 pub(crate) fn started(class: *const lv_obj_class_t, object: *mut lv_obj_t) {
-    if class == ffi::obj_class() || LOG.state.get() == OVERFLOW {
+    if class == ffi::obj_class() {
         return;
     }
-    match LOG.objects.iter().find(|entry| entry.get().is_null()) {
-        Some(entry) => {
-            entry.set(object);
-            LOG.state.set(LOGGED);
-        }
-        None => LOG.state.set(OVERFLOW),
+    let len = LOG.len.get();
+    // `OVERFLOW` is past the end: nothing is appended after an overflow.
+    if let Some(entry) = LOG.objects.get(usize::from(len)) {
+        entry.set(object);
+        LOG.len.set(len + 1);
+    } else if let Some(entry) = logged().find(|entry| entry.get().is_null()) {
+        entry.set(object);
+    } else {
+        LOG.len.set(OVERFLOW);
     }
 }
 
 /// Records that the constructors of `object` have returned.
 pub(crate) fn finished(object: *mut lv_obj_t) {
-    if LOG.state.get() == EMPTY {
-        return;
-    }
-    for entry in &LOG.objects {
+    for entry in logged() {
         if entry.get() == object {
             entry.set(ptr::null_mut());
         }
     }
 }
 
-/// Empties the log at depth 0, where every construction has finished.
-/// Does nothing inside callbacks.
+/// Empties the log.
+///
+/// Call it only at depth 0: no LVGL call runs there, so every construction
+/// has finished.
 pub(crate) fn settle() {
-    if reg().hdr.depth.get() != 0 || LOG.state.get() == EMPTY {
-        return;
-    }
-    for entry in &LOG.objects {
-        entry.set(ptr::null_mut());
-    }
-    LOG.state.set(EMPTY);
+    debug_assert_eq!(super::registry::reg().hdr.depth.get(), 0);
+    LOG.len.set(0);
 }
 
 /// Whether the constructors of `o` may still run.
@@ -108,12 +104,11 @@ pub(crate) fn settle() {
 ///
 /// `o` must be a live object, under the token.
 pub(crate) unsafe fn under_construction(o: *mut lv_obj_t) -> bool {
-    match LOG.state.get() {
-        EMPTY => false,
-        LOGGED => LOG.objects.iter().any(|entry| entry.get() == o),
+    if LOG.len.get() == OVERFLOW {
         // SAFETY: caller contract.
-        _ => (unsafe { ffi::obj_class_of(o) }) != ffi::obj_class(),
+        return (unsafe { ffi::obj_class_of(o) }) != ffi::obj_class();
     }
+    logged().any(|entry| entry.get() == o)
 }
 
 /// Records the start of a construction for a host that defines the OBJ_ID
