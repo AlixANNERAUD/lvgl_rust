@@ -39,6 +39,7 @@ inside callbacks, when the object or an ancestor is being deleted.
 | `Handle<Group>` methods, `Handle<Group>::get` | The group was deleted. |
 | `InputScope::start`, `InputScope::start_owned` | The scope's group was deleted. |
 | `ObjMut::set_parent_to` | The selector returned `None`. |
+| `DisplaySub::remove` | The display of the subscription was deleted (LVGL removed the handler then), or the `Display` passed is another display. Each display has an identifier that no later display takes, so a display created in the same cell is not mistaken for it. |
 | `Obj::send_event`, `ObjMut::send_event` | A handler deleted the object during the send. `ObjMut::send_event` consumes the access, so nothing refers to the object any more. |
 | `Component::delete` | The root is already gone. |
 
@@ -64,7 +65,7 @@ is `OutOfMemory` (below).
 | --- | --- |
 | `Obj::create`, `<Widget>::create`, `create_owned`, `Lvgl::create_screen`, `TileView::create` | Free objects or raise LVGL's heap (`LV_MEM_SIZE` with the builtin allocator). `TileView::create` can also fail after the tile view was created: it then stays in the parent without a scroll handler. |
 | `Obj::on*` registrations, `Obj::subscribe`, `subscribe_owned`, `observe`, `observe_obj`, `bind_value`, `bind_checked`, `bind_text` | as above |
-| `Obj::on_boxed`, `Lvgl::timer_boxed`, `set_src_owned`, `set_src_buffer`, `Display::create_boxed`, `Indev::create_boxed`, `create_button_boxed` | as above |
+| `Obj::on_boxed`, `Lvgl::timer_boxed`, `set_src_owned`, `set_src_buffer`, `Display::create_boxed`, `Display::on`, `on_with`, `Indev::create_boxed`, `create_button_boxed` | as above |
 | `Lvgl::timer`, `Lvgl::create_group`, `ObjMut::animate`, `Display::create`, `Indev::create`, `Indev::create_button`, `Chart::add_series` | as above |
 | Every call listed under [RegistryFull](#registryfull), with `growable-registry` | Every slot is in use and the global allocator returned null for the next chunk (as many slots as the registry has, 8 B each on 32-bit targets). Nothing is taken: the object, timer or group is left as it was (a new timer or group is deleted again). Free memory, or drop handles so that slots come back. |
 | `ObjMut::set_grid_dsc_array` | A template could not be stored; the layout is not set. |

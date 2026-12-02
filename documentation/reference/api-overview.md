@@ -326,7 +326,7 @@ Grid templates and scale labels passed to other functions stay raw.
 | `trait HandlerResult` | What a handler returns: `()` or `Result<(), Error>` (errors are dropped). Sealed. | — | — |
 | `Event<'cb>` | `lv() -> &'cb Lvgl`, `code() -> EventCode`, `target()`, `current_target()` (`None` while being deleted), `target_is(Handle<Obj>)` (handles), `param_obj()` (`CHILD_CHANGED`, `CHILD_CREATED`), `key()` (`KEY`), `point()` (pointer events from an input device), `stop_bubbling()`, `stop_processing()`. | shared | — |
 | `handler_allowed(code: EventCode) -> bool` | Whether shared handlers run for `code`: the codes `events.toml` gives the shared tier, plus codes registered with `lv_event_register_id`. Refused: query and draw codes, `CREATE`, and the codes that LVGL sends only to displays. | none | — |
-| `const fn display_handler_allowed(code: EventCode) -> bool` | Whether display handlers may run for `code` with shared access: the codes LVGL sends to displays that `events.toml` gives the shared tier. With LVGL 9.6: `SCREEN_UNLOAD_START`, `SCREEN_LOAD_START`, `SCREEN_LOADED`, `SCREEN_UNLOADED` and `DELETE`. Custom codes are refused. Driver handlers are not covered: at `DELETE`, a display handler must not read driver data or draw buffers. No display handler API uses it yet. | none | - |
+| `const fn display_handler_allowed(code: EventCode) -> bool` | Whether display handlers may run for `code` with shared access: the codes LVGL sends to displays that `events.toml` gives the shared tier. With LVGL 9.6: `SCREEN_UNLOAD_START`, `SCREEN_LOAD_START`, `SCREEN_LOADED`, `SCREEN_UNLOADED` and `DELETE`. Custom codes are refused. Driver handlers are not covered: at `DELETE`, a display handler must not read driver data or draw buffers. `DisplayEventCode` is built on it, and its constants are checked against it at build time. | none | - |
 | `EventCode` | Every code of `lv_event_code_t` in the configuration, plus `ALL`. | — | 4 B |
 | `SafeEventCode` | Codes safe code may send with shared access (45 with `lvgl-rust/conf`, `READY` among them). No public constructor. | — | 4 B |
 | `Obj::send_event(&self, SafeEventCode)` | `lv_obj_send_event` with a NULL parameter. | shared | `Dead` if LVGL reports the object deleted |
@@ -454,10 +454,31 @@ Drivers get no token: they cannot touch objects.
 | `set_resolution(&self, &mut Lvgl, w, h)`, `set_rotation`, `set_color_format(DisplayFormat)`, `set_render_mode(RenderMode)` | Check that the draw buffers hold what LVGL will render (a row in partial mode, the screen in full and direct modes): `TooSmall` otherwise; `InvalidArg` for sizes that would wrap LVGL's 32-bit size arithmetic (and zero sizes). | exclusive | — |
 | `set_tile_count(&self, &mut Lvgl, count)` | `InvalidArg` outside `1..=255` or above the draw buffer size in bytes. | exclusive | — |
 | `try_delete(self, &mut Lvgl) -> Result<(), (Display, Error)>` | Deletes the display, its screens and objects, drops the driver, releases the cell or frees the block and the buffers. `Busy` (giving the display back) while a flush is pending. | exclusive | — |
+| `on(&self, &mut Lvgl, DisplayEventCode, f) -> Result<DisplaySub, Error>` | `f` is a closure without captures (zero-sized, checked at compile time), `Fn(&DisplayEvent) -> R + Send + 'static`. `OutOfMemory`. See [Display events](#display-events). | exclusive | LVGL's event descriptor only |
+| `on_with(&self, &mut Lvgl, DisplayEventCode, data: D, f)` | `f(&DisplayEvent, D)` with `data` (a `UserData` value) stored in the handler's user data. | exclusive | LVGL's event descriptor only |
 | `as_ptr(&self)` | The raw display. | — | — |
+
+A `Display` carries 4 more bytes in its state on 32-bit targets: the
+identifier that its subscriptions check.
 
 Dropping a `Display` keeps the display (a leak, counted as `leaked` with
 `debug-counters`).
+
+### Display events
+
+LVGL sends the screen load codes and `DELETE` to the event list of a
+display. Only displays made by `Display::create` and `create_boxed` can be
+observed: a display that raw code created has no `Display`.
+
+| Item | What it is | Access | Cost |
+| --- | --- | --- | --- |
+| `DisplayEventCode` | `SCREEN_UNLOAD_START`, `SCREEN_LOAD_START`, `SCREEN_LOADED`, `SCREEN_UNLOADED`, `DELETE`, and `ALL` (a filter, never the code of an event). No public constructor: every constant is checked against `display_handler_allowed` when the crate is built. | - | 4 B |
+| `DisplayEvent<'cb>` | `lv() -> &'cb Lvgl`, `code() -> DisplayEventCode`, `screen() -> Option<&'cb Obj>`. `screen` gives the old screen for the unload codes and the new one for the load codes, and only if LVGL lists the object among the top-level objects of the display that sent the event and no deletion is in progress; `None` for `DELETE`. It has no `stop_bubbling` and no `stop_processing`. | shared | - |
+| `DisplaySub` | A handler on a display (`#[must_use]`, `Send`). Dropping it keeps the handler. | - | 12 B on 32-bit targets |
+| `DisplaySub::remove(self, &mut Lvgl, &Display) -> Result<(), Error>` | Removes the handler. `Dead` if the display was deleted, or `display` is another display. | exclusive | - |
+
+LVGL 9.6 sends the screen load codes to a display only for loads without
+animation. See [Event handlers](../explanation/event-handlers.md#display-events).
 
 ## Input devices
 

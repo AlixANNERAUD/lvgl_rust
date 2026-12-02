@@ -202,6 +202,44 @@ The closure and its captures move into one block of LVGL's heap (8-byte
 header on 32-bit targets, plus the closure), dropped when the object is
 deleted and freed at the next drain. See [Use the heap](use-the-heap.md).
 
+### 9. Observe a display (optional)
+
+LVGL sends the screen load codes and `DELETE` to the display, not to its
+screens. Register on the `Display` that `Display::create` returned, with
+exclusive access:
+
+```rust
+use lvgl_rust::{DisplayEvent, DisplayEventCode};
+
+// `on` takes a closure without captures, as `Obj::on` does; `on_with`
+// carries a `UserData` value.
+let sub = display.on(&mut lv, DisplayEventCode::SCREEN_LOADED, |e: &DisplayEvent<'_>| {
+    if let Some(screen) = e.screen() {
+        // Shared work only, as in any handler: here, the new screen.
+        let _ = screen.as_ptr();
+    }
+})?;
+
+// Later: remove it, if the display is still alive.
+sub.remove(&mut lv, &display)?;
+```
+
+- `DisplayEventCode::ALL` passes every code of the type: the four screen
+  load codes and `DELETE`.
+- `e.screen()` is the old screen for `SCREEN_UNLOAD_START` and
+  `SCREEN_UNLOADED`, and the new one for `SCREEN_LOAD_START` and
+  `SCREEN_LOADED`. It is `None` at `DELETE`, and when LVGL does not list
+  the object as a top-level object of the display.
+- LVGL removes every handler of a display after `DELETE`. A subscription
+  that outlives its display returns `Error::Dead` from `remove`.
+- At `DELETE`, do not read driver data or draw buffers: the driver of the
+  display may have freed them already.
+- LVGL 9.6 sends the screen load codes to the display only for loads
+  without animation. To follow animated loads, register on the screens
+  (`SCREEN_LOAD_START` and the other codes go to them in both cases).
+- Only displays made by `Display::create` and `Display::create_boxed` can
+  be observed.
+
 ## Pitfalls
 
 - **`on` rejects captures at compile time.** A closure with captures
@@ -211,7 +249,8 @@ deleted and freed at the next drain. See [Use the heap](use-the-heap.md).
   `on_static`, or use `on_boxed`.
 - **Some codes have no handlers.** `CREATE` (sent before a handler can be
   registered) and the codes that LVGL sends only to displays are refused
-  with `Error::InvalidArg`. `handler_allowed(code)` and
+  with `Error::InvalidArg` (the screen load codes and `DELETE` of a display
+  go to `Display::on`). `handler_allowed(code)` and
   `query_handler_allowed(code)` tell which tier accepts a code.
 - **Registering on an object LVGL is sending to fails.** Inside a handler,
   adding a handler to an object whose event list LVGL is walking returns
