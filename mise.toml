@@ -181,22 +181,24 @@ run = [
 description = "Check lvgl-rust's footprint in thumbv6m and riscv32imc firmware (see lvgl-rust/size-gate/gate.sh)"
 env.RUSTFLAGS = "-D warnings"
 # Flash budgets include the exact class table and subtree checks for
-# host-owned objects. The gate still requires zero .data and the exact
-# .bss totals for the registry, post queue and optional counters.
+# host-owned objects, and the construction log with slots (hook, checks in
+# callbacks, settle stores: +168 B on thumbv6m, +160 B on riscv32imc). The
+# gate still requires zero .data and the exact .bss totals for the
+# registry, post queue, construction log and optional counters.
 run = [
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 4992",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5120",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 2688",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6400",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 3456",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 4992 defmt,debug-counters",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5248 defmt,debug-counters",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 2752 debug-counters",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6400 debug-counters",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6528 debug-counters",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5760 growable-registry",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7680 growable-registry",
   # Host deletion queues: no compare-and-swap on either target.
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5376 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5504 deferred-delete",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3136 deferred-delete",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6784 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6912 deferred-delete",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 3968 deferred-delete",
   # The firmware builds without `async` and `heap`: check they compile for
   # both targets too, with `growable-registry`.
