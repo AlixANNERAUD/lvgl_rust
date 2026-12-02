@@ -41,6 +41,7 @@ pub type lv_state_t = core::ffi::c_uint;
 pub const lv_state_t_LV_STATE_DEFAULT: lv_state_t = 0;
 pub const lv_state_t_LV_STATE_CHECKED: lv_state_t = 1;
 pub const lv_state_t_LV_STATE_FOCUSED: lv_state_t = 2;
+pub const lv_state_t_LV_STATE_COUNT: lv_state_t = 3;
 unsafe extern "C" {
     pub static lv_obj_class: lv_obj_class_t;
     pub static lv_bar_class: lv_obj_class_t;
@@ -264,6 +265,8 @@ param = "base"
 const OVERRIDES: &str = r#"
 [type.lv_state_t]
 flags = true
+skip = ["LV_STATE_COUNT"]
+why = "a count, not a state"
 [fn.lv_label_set_text]
 params.text = { kind = "copied_str" }
 [fn.lv_obj_set_ext_area]
@@ -463,6 +466,28 @@ fn stale_entries_fail_only_in_strict_mode() {
     // Functions of other configurations (the universe) are not stale.
     let tables = Tables::parse(&access, CLASSES, RELATIONS, &[OVERRIDES], &["lv_gone"]).unwrap();
     generate_from(&bindings, &headers, &tables, true).unwrap();
+}
+
+#[test]
+fn skipped_constants_are_checked() {
+    let (bindings, headers) = inputs();
+    // A constant the type does not have is stale.
+    let overrides =
+        format!("{OVERRIDES}\n[type.lv_align_t]\nskip = [\"LV_ALIGN_GONE\"]\nwhy = \"test\"\n");
+    let tables = load(ACCESS, CLASSES, &overrides).unwrap();
+    let output = generate_from(&bindings, &headers, &tables, false).unwrap();
+    assert!(
+        output.warnings.iter().any(|w| w.contains("LV_ALIGN_GONE")),
+        "{:?}",
+        output.warnings
+    );
+    let error = generate_from(&bindings, &headers, &tables, true).unwrap_err();
+    assert!(error.to_string().contains("LV_ALIGN_GONE"), "{error}");
+    // A skipped constant needs its reason.
+    let overrides = format!("{OVERRIDES}\n[type.lv_align_t]\nskip = [\"LV_ALIGN_CENTER\"]\n");
+    let tables = load(ACCESS, CLASSES, &overrides).unwrap();
+    let error = generate_from(&bindings, &headers, &tables, false).unwrap_err();
+    assert!(error.to_string().contains("needs a `why`"), "{error}");
 }
 
 #[test]

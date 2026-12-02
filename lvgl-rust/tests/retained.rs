@@ -110,6 +110,39 @@ fn images_draw_constant_descriptors_and_checked_sources() {
 
 static PICTURE_SRC: ImageSrc = ImageSrc::image(&PICTURE);
 
+/// LVGL writes `src_left[state]`, `src_mid[state]` and `src_right[state]`
+/// with no bounds check (`lv_imagebutton.c:85-87, 97, 105, 113`). The state
+/// type has no constant for its length (`LV_IMAGEBUTTON_STATE_NUM`), so
+/// these are all the values a safe caller can pass.
+#[test]
+fn image_button_sources_for_every_state() {
+    use lvgl_rust::enums::ImagebuttonState as State;
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    ImageButton::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    fn last_button(lv: &Lvgl) -> Option<&ImageButton> {
+        last(lv)?.downcast()
+    }
+    let mut button = lv.edit(last_button).unwrap();
+    let states = [
+        State::RELEASED,
+        State::PRESSED,
+        State::DISABLED,
+        State::CHECKED_RELEASED,
+        State::CHECKED_PRESSED,
+        State::CHECKED_DISABLED,
+    ];
+    for state in states {
+        button.set_src(state, None, Some(PICTURE_SRC), None);
+        button.set_src_left(state, Some(PICTURE_SRC));
+        button.set_src_mid(state, Some(PICTURE_SRC));
+        button.set_src_right(state, Some(PICTURE_SRC));
+        button.imagebutton_set_state(state);
+        button.set_src(state, None, None, None);
+    }
+    button.delete().unwrap();
+}
+
 #[test]
 #[cfg_attr(panic = "abort", ignore = "catches panics")]
 fn image_descriptors_check_their_data() {

@@ -398,6 +398,13 @@ cfgs mirror the `LV_USE_*` values for hand-written code.
   (`copied_str`, `static_str`, `copied`, ...). `@nullable` in the header gives
   `Option`. Object returns are untyped (`&Obj`) unless an override certifies
   the class.
+- Every constant of an enum type becomes a constant of its newtype, unless
+  its `[type.<c_type>]` override lists it in `skip` (names without the
+  type prefix, with a `why`). Skip a count that LVGL uses as an array
+  length and that a wrapped function passes on as if it were a value
+  (`LV_IMAGEBUTTON_STATE_NUM`: `lv_imagebutton.c:85-87` index three
+  arrays with the state, unchecked). Before keeping a `*_LAST` or
+  `*_NUM` constant, read what the wrapped functions do with it.
 - Styles and fonts are typed by the generator, without overrides:
   `lv_style_<x>(lv_style_t *, ...)` becomes a `StyleMut` method (exclusive
   whatever the audit says, since objects may be reading the style),

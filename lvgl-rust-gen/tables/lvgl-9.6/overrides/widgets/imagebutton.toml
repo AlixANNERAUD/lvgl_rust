@@ -17,3 +17,7 @@ why = "lv_imagebutton.c: kept by update_src_info, like lv_imagebutton_set_src."
 [fn.lv_imagebutton_set_src_mid]
 params.src_mid = { kind = "retained", rust = "ImageSrc" }
 why = "lv_imagebutton.c:110-116: kept by update_src_info, like lv_imagebutton_set_src."
+
+[type.lv_imagebutton_state_t]
+skip = ["LV_IMAGEBUTTON_STATE_NUM"]
+why = "LV_IMAGEBUTTON_STATE_NUM is the length of the src_left, src_mid and src_right arrays, not a state. lv_imagebutton.c:85-87, 97, 105 and 113 write src_*[state] with no bounds check (not even under LV_USE_CHECK_ARG), and 149, 157 and 165 read them. lv_imagebutton_set_state (119-137) only compares the state and derives an object state, and the draw path takes its index from get_state (339-), so none of those reads NUM."
