@@ -150,14 +150,14 @@ closure as dropped, so the trampoline returns. The block leaks only in
 of `lv_deinit`. With the C library's `malloc` or the `allocator` feature,
 the block stays allocated until the process ends.
 
-A boxed display handler makes the same trust assumption as
-`Obj::on_boxed`: LVGL sends `DELETE` only when it deletes the display. Raw code that
-sends `DELETE` to a live display (`lv_display_send_event`, which is
-`unsafe`) makes the trampoline drop the closure and queue its block. The
-next drain frees the block while the handler is still registered, and the
-next event to the display reads freed memory. A later
-`DisplaySub::remove` drops the closure a second time and frees the block
-a second time. Safe code cannot send events to a display.
+A boxed display handler makes the same trust assumption as `Obj::on_boxed`:
+LVGL sends `DELETE` only when it deletes the display. Raw code that sends
+`DELETE` to a live display (`lv_display_send_event`, which is `unsafe`)
+makes the trampoline drop the closure and queue its block. The next drain
+frees the block while the handler is still registered, and the next event
+to the display reads freed memory. A later `DisplaySub::remove` drops the
+closure a second time and frees the block a second time. Safe code cannot
+send events to a display.
 
 A subscription cannot use a registry slot: the registry has no kind for it.
 Instead, each display receives an identifier at its first subscription

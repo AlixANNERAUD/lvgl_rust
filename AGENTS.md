@@ -714,18 +714,17 @@ review the `access.toml` and `events.toml` diffs.
   driver data at `DELETE`: drivers that raw code set up free their data in
   handlers that run first. The crate's own driver and buffers stay valid:
   `try_delete` releases them after `lv_display_delete` returns, and
-  `deinit` never releases them. A subscription checks the 4-byte
-  identifier of its display
-  (`subscription_id` in `DisplayCore`, a load and a store, reset in
-  `install` because cells are reused), not a registry slot. LVGL 9.6 sends
-  the screen load codes to a display only for loads without animation.
-  Do not add a crate-side forwarder for animated loads. A boxed display
-  handler keeps its descriptor in the display's list until
+  `deinit` never releases them. A subscription checks the 4-byte identifier
+  of its display (`subscription_id` in `DisplayCore`, a load and a store,
+  reset in `install` because cells are reused), not a registry slot. LVGL
+  9.6 sends the screen load codes to a display only for loads without
+  animation. Do not add a crate-side forwarder for animated loads. A boxed
+  display handler keeps its descriptor in the display's list until
   `lv_event_remove_all` (`lv_display.c:205-207`), so its block is never
   freed before then: the trampoline uses `defer_free_display_block`, not
   `defer_free`, which frees at once inside `Lvgl::deinit` and would leave
-  the next event to the display (sent by a shared call of another
-  `DELETE` handler) reading a freed block. In `deinit` the block leaks.
+  the next event to the display (sent by a shared call of another `DELETE`
+  handler) reading a freed block. In `deinit` the block leaks.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;
