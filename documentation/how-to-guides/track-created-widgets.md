@@ -1,0 +1,270 @@
+# Track the widgets created on a display
+
+An application sometimes needs to know every widget that other components
+create: a theme that styles them, an accessibility layer that lists them, a
+debugger that draws their outlines. The components create widgets on the
+screens and the layers of a display, before and after the observer starts,
+and the application loads new screens at any time.
+
+LVGL has no event for "a widget was created on this display". It sends
+`CHILD_CREATED` to the parent of the new widget. This guide builds the
+observer from three parts: a `CHILD_CREATED` handler on the active screen
+and on each layer of the display, the same handler added to each screen that
+is loaded later (a display handler on `SCREEN_LOAD_START` does that), and a
+way to catch up after a screen was loaded with an animation.
+
+The code below is the `tracker` module of
+[`lvgl-rust/tests/created_widgets.rs`](../../lvgl-rust/tests/created_widgets.rs),
+which runs it against LVGL.
+
+## What you need
+
+- lvgl-rust with handles (not views-only mode), configured as in
+  [Configure LVGL](configure-lvgl.md). The retry in step 4 needs a handle.
+- A display made by `Display::create` (or `create_boxed`): a display that
+  raw driver code created has no `Display` value, so lvgl-rust cannot add a
+  handler to it.
+- One user flag of the screens and layers (step 2).
+
+## What LVGL does
+
+- `CHILD_CREATED` is sent to the parent of a new widget, after the widget is
+  built (`lv_obj_class.c:131-132`). The event parameter is the new widget.
+- `CHILD_CREATED` always bubbles to the ancestors of the parent
+  (`lv_obj_event.c:403-411`). A handler on a screen therefore sees every
+  widget created under that screen, at any depth, not only its direct
+  children. `Event::target` is the object the widget was created in, and
+  `Event::current_target` is the screen.
+- LVGL sends the screen load codes to the event list of the display only for
+  a load without animation (`lv_display.c:1641-1670`). A load with an
+  animation sends them to the screens only (`lv_display.c:1036`, `1699`,
+  `1726-1730`).
+- The layers (bottom, top and system) belong to the display and stay when a
+  screen is loaded.
+
+## Steps
+
+### 1. Choose what to do with each widget
+
+The observer calls a function for every widget. A handler of `Obj::on` cannot
+capture values, so the function belongs to a type that implements `Report`:
+the handler names the type, not a value.
+
+```rust
+use lvgl_rust::{
+    Display, DisplayEventCode, DisplaySub, Error, Handle, Lvgl, Obj, WidgetExt,
+    enums::EventCode,
+};
+
+/// What the application does with each widget. `parent` is the object
+/// the widget was created in, which is not always the screen or the
+/// layer that reports it.
+pub trait Report: 'static {
+    fn created(lv: &Lvgl, parent: &Obj, widget: &Obj);
+}
+
+/// The user flag that marks the screens and layers that are observed.
+/// Use another bit if your application uses this one.
+const OBSERVED: u32 = 0;
+```
+
+Handlers have shared access: `created` gets `&Lvgl` and views, and cannot
+delete, move or create widgets. To keep a widget or to change it, take its
+handle (`WidgetExt::handle`, which takes a registry slot), pass it to
+[`Lvgl::post`](handle-events.md) and work in the next drain.
+
+### 2. Observe a screen or a layer
+
+`observe` adds the `CHILD_CREATED` handler and reports the widgets that
+exist already, so a widget created before the handler cannot be missed.
+
+```rust
+/// Reports the widgets under `top` now, and the ones created later.
+/// Does nothing if `top` is observed already. Fails with
+/// [`Error::Busy`] if LVGL is sending an event to `top`.
+pub fn observe<R: Report>(lv: &Lvgl, top: &Obj) -> Result<(), Error> {
+    if top.get_user_flag(OBSERVED)? {
+        return Ok(());
+    }
+    // `CHILD_CREATED` bubbles: this handler also sees the descendants.
+    // `target` is the object the widget was created in.
+    top.on(EventCode::CHILD_CREATED, |event| {
+        if let (Some(parent), Some(widget)) = (event.target(), event.param_obj()) {
+            R::created(event.lv(), parent, widget);
+        }
+    })?;
+    top.set_user_flag(OBSERVED, true)?;
+    report_existing::<R>(lv, top);
+    Ok(())
+}
+
+/// Reports every descendant of `parent`, parents first.
+fn report_existing<R: Report>(lv: &Lvgl, parent: &Obj) {
+    let mut index = 0;
+    while let Some(widget) = parent.child(index) {
+        R::created(lv, parent, widget);
+        report_existing::<R>(lv, widget);
+        index += 1;
+    }
+}
+```
+
+The user flag stops a second registration on the same screen, for example
+when a screen is loaded again. Without it, the application would receive
+each widget twice. The flag is a property of the object: a screen that is
+deleted and created again has no flag. If your application already uses
+`OBSERVED`, choose another bit (0 to 3).
+
+LVGL walks the event list of an object while it sends an event to it, and
+adding a handler to a list that is being walked is not safe. `Obj::on`
+therefore returns `Error::Busy` if LVGL is sending an event to that object.
+The flag is set only after the handler was added, so a refused registration
+can be repeated.
+
+### 3. Observe the active screen and the layers
+
+`synchronize` observes the four top-level objects that can hold widgets
+now. It skips those that are observed already, so it can run again at any
+time.
+
+```rust
+/// Observes the active screen and the three layers of `display`. Call it
+/// again after a screen was loaded with an animation: it skips what is
+/// observed already.
+pub fn synchronize<R: Report>(lv: &Lvgl, display: &Display) -> Result<(), Error> {
+    let tops = [
+        display.screen_active(lv),
+        display.layer_bottom(lv),
+        display.layer_top(lv),
+        display.layer_sys(lv),
+    ];
+    for top in tops.into_iter().flatten() {
+        observe::<R>(lv, top)?;
+    }
+    Ok(())
+}
+```
+
+### 4. Observe the screens that are loaded later
+
+A display handler on `SCREEN_LOAD_START` gets the new screen before LVGL
+makes it the active screen. `observe` registers the handler on it with
+shared access, which is the access a display handler has: the display
+handler runs while LVGL sends to the display, and `observe` changes the
+event list of the screen, which is another list.
+
+One case exists where the list of the screen is in use: raw code loads a
+screen from inside one of the handlers of that same screen. `observe` then
+returns `Error::Busy`, and the code posts a retry for the next drain. The
+retry needs a handle of the screen, which takes a registry slot: if the
+registry is full, the retry is lost and the screen stays unobserved. The
+`start` function registers the display handler first and calls
+`synchronize` second. Nothing runs between them: `start` holds exclusive
+access.
+
+```rust
+/// Starts to track `display`: its layers and screens now, every screen
+/// that is loaded without an animation later.
+pub fn start<R: Report>(lv: &mut Lvgl, display: &Display) -> Result<DisplaySub, Error> {
+    let sub = display.on(lv, DisplayEventCode::SCREEN_LOAD_START, |event| {
+        let Some(screen) = event.screen() else { return };
+        // LVGL is sending to the display, not to the screen: `observe`
+        // fails only if raw code loads a screen from one of its own
+        // handlers. The retry runs at the next drain.
+        if observe::<R>(event.lv(), screen) == Err(Error::Busy)
+            && let Ok(handle) = screen.handle()
+        {
+            let _ = event.lv().post(retry::<R>, handle);
+        }
+    })?;
+    if let Err(error) = synchronize::<R>(lv, display) {
+        // Do not leave a handler that nothing can remove.
+        let _ = sub.remove(lv, display);
+        return Err(error);
+    }
+    Ok(sub)
+}
+
+fn retry<R: Report>(lv: &mut Lvgl, screen: Handle<Obj>) {
+    if let Ok(screen) = screen.get(lv) {
+        let _ = observe::<R>(lv, screen);
+    }
+}
+```
+
+`Display::on` takes exclusive access, so call `start` where you hold
+`&mut Lvgl`: after you create the display, and before you give control to
+`timer_handler`.
+
+```rust
+let _subscription = tracker::start::<Log>(&mut lv, &display)?;
+```
+
+`Log` is your type that implements `Report`.
+
+### 5. Cover the screens that are loaded with an animation
+
+A display handler does not see a load with an animation. For such a screen,
+choose one of these methods:
+
+- Call `tracker::observe::<Log>(&lv, screen)` when the application creates
+  the screen, before the load. This method misses no widget.
+- Call `tracker::synchronize::<Log>(&lv, &display)` after the load started,
+  for example from a timer or when the animation ends. The screen is the
+  active screen from the moment the animation starts, after its delay
+  (`lv_display.c:1695-1699`). `synchronize` then reports the widgets that
+  were created since the load started, late: the application sees them
+  after other code did.
+
+Both methods are safe to call for a screen that is observed already.
+
+### 6. Stop
+
+`DisplaySub::remove` removes the display handler. Screens that were
+observed keep their `CHILD_CREATED` handler until LVGL deletes them:
+`Obj::on` has no removal. Deleting the display deletes the screens, the
+layers and their handlers.
+
+## Costs
+
+- Each observed screen or layer has one more event descriptor in LVGL's
+  memory, and one user flag.
+- LVGL sends `CHILD_CREATED` up the whole chain of ancestors, so one widget
+  creation runs one handler for each observed ancestor. Only the screens and
+  the layers are observed, so the cost is one call for each widget, plus
+  LVGL's walk up the tree.
+- `observe` visits every widget under the screen once. `report_existing`
+  recurses: its stack use grows with the depth of the widget tree, one frame
+  per level.
+
+## Pitfalls
+
+- **Animated loads.** A display handler never sees them: use step 5.
+- **Reported widgets can be parts of other widgets.** LVGL creates the
+  internal objects of a widget (the label of a button, the list of a
+  dropdown) inside the constructor of that widget, and each one is reported
+  with the widget as its parent. When it is reported, that parent can still
+  be under construction. Do not change such parts: the structural checks
+  refuse to delete or move the objects that LVGL holds pointers to (see
+  [Object lifetime](../explanation/object-lifetime.md)).
+- **`stop_bubbling`.** A handler on a widget that calls `stop_bubbling` on a
+  `CHILD_CREATED` event hides the new widgets under it from the screen.
+  Such a widget is not covered. Put a handler on it with `observe` if you
+  need those widgets.
+- **Screens that are not loaded.** A screen that the application creates and
+  does not load is not observed. The widgets created on it are reported
+  when `observe` runs for that screen, which can be late.
+- **Displays that raw code created.** `Display::on` needs a `Display`
+  value. Observe such a display with the raw functions of `lvgl-rust-sys`,
+  outside lvgl-rust.
+- **Several displays.** Call `start` once for each `Display`. Each display
+  handler reports only the screens of its own display.
+
+## See also
+
+- [Display events](../explanation/event-handlers.md#display-events): which
+  events reach display handlers, and why registration needs exclusive
+  access.
+- [Handle events](handle-events.md): the handlers of objects, and `post`.
+- [API overview](../reference/api-overview.md#displays): `Display::on`,
+  `screen_active` and the layer getters.

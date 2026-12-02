@@ -87,7 +87,11 @@ mod tracker {
                 let _ = event.lv().post(retry::<R>, handle);
             }
         })?;
-        synchronize::<R>(lv, display)?;
+        if let Err(error) = synchronize::<R>(lv, display) {
+            // Do not leave a handler that nothing can remove.
+            let _ = sub.remove(lv, display);
+            return Err(error);
+        }
         Ok(sub)
     }
 
