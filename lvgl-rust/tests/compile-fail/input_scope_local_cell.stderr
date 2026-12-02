@@ -1,0 +1,13 @@
+error[E0597]: `cell` does not live long enough
+  --> tests/compile-fail/input_scope_local_cell.rs:15:40
+   |
+14 |     let cell = InputScopeCell::<2>::new();
+   |         ---- binding `cell` declared here
+15 |     let scope = InputScope::start(&lv, &cell, group.handle(), |_| true);
+   |                 -----------------------^^^^^---------------------------
+   |                 |                      |
+   |                 |                      borrowed value does not live long enough
+   |                 argument requires that `cell` is borrowed for `'static`
+16 |     drop(scope);
+17 | }
+   | - `cell` dropped here while still borrowed
