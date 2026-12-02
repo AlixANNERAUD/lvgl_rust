@@ -277,10 +277,10 @@ What the suites cover:
   codegen, so they are caught), exclusive calls from handlers, event
   codes sent without the access they need, display handlers (a capturing
   closure, an event or screen kept past the handler, an exclusive call, a
-  `stop_processing`, an `EventCode` given for a `DisplayEventCode`, a
-  boxed closure borrowing a local),
-  `Owned`, `Handle` and `StaticRx` misuse, non-`'static` retained data.
-  Ignored by plain `cargo test` (rustc's messages change between versions); `mise run
+  `stop_processing`, a `stop_bubbling`, an `EventCode` given for a
+  `DisplayEventCode`, a boxed closure borrowing a local), `Owned`,
+  `Handle` and `StaticRx` misuse, non-`'static` retained data. Ignored by
+  plain `cargo test` (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
   with `TRYBUILD=overwrite mise run test-compile-fail` and check that every

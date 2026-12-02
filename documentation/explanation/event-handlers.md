@@ -168,9 +168,14 @@ it creates the display. LVGL runs the handlers of a list in the order of
 registration, after a first pass for the handlers with the
 `LV_EVENT_PREPROCESS` flag (`lv_event.c:91-94`). Safe code registers no
 preprocess handler. A display handler that safe code adds later therefore
-runs after the driver freed its data. At `DELETE`, a `DisplayEvent` gives
+runs after such a driver freed its data. At `DELETE`, a `DisplayEvent` gives
 no access to driver data or draw buffers, and a closure must not read them
 through other means.
+
+The driver and the buffers of a display made by `Display::create` are
+different: `Display::try_delete` releases them after `lv_display_delete`
+returns, so they are still valid at `DELETE`. The restriction stays, since
+a `DisplayEvent` cannot tell which driver a display has.
 
 For the screen load codes, LVGL runs the display's handlers before the
 handlers of the screen (`lv_display.c:1641-1673`).

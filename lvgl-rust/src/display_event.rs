@@ -81,8 +81,8 @@ const _: () = {
 /// It offers no way to stop the event: at `DELETE`, a handler that stopped
 /// the remaining handlers would hide the event from the handlers added after
 /// it, which release their own state there (a boxed closure is dropped by
-/// its `DELETE`). At `DELETE` it also gives no
-/// access to what a driver owns: drivers free their data in their own
+/// its `DELETE`). At `DELETE` it also gives no access to what a driver
+/// owns: drivers that raw code set up free their data in their own
 /// `DELETE` handler, which runs before the handlers added later (see
 /// [`Display::on`]).
 pub struct DisplayEvent<'cb> {
@@ -287,14 +287,17 @@ impl Display {
     /// # Which events a handler sees
     ///
     /// - LVGL 9.6 sends the screen load codes to the display only for a
-    ///   load without animation (`lv_display.c:1636-1670`). A load with an
+    ///   load without animation (`lv_display.c:1641-1670`). A load with an
     ///   animation sends them to the screens only (`lv_display.c:1036`,
     ///   `1699`, `1726-1730`): the display handlers do not see it.
-    /// - The handler is added after the handlers of the display's driver.
+    /// - The handler is added after the handlers that a driver registered.
     ///   Some drivers free their data in their own `DELETE` handler (SDL,
-    ///   the Linux framebuffer, DRM, X11), so at `DELETE` the closure must
-    ///   not read driver data or draw buffers. [`DisplayEvent`] offers
-    ///   none.
+    ///   the Linux framebuffer, DRM, X11), which runs first: the closure
+    ///   must not read the data of such a driver that raw code set up. The
+    ///   driver and the draw buffers of a display made by
+    ///   [`Display::create`] are still valid at `DELETE`, since
+    ///   [`Display::try_delete`] releases them after LVGL deleted the
+    ///   display, but [`DisplayEvent`] gives no access to them.
     /// - LVGL sends `DELETE` to the display from `lv_display_delete`, also
     ///   inside [`Lvgl::deinit`](crate::Lvgl::deinit), and removes every
     ///   handler afterwards.
