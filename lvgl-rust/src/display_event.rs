@@ -297,7 +297,8 @@ impl Display {
     ///   driver and the draw buffers of a display made by
     ///   [`Display::create`] are still valid at `DELETE`, since
     ///   [`Display::try_delete`] releases them after LVGL deleted the
-    ///   display, but [`DisplayEvent`] gives no access to them.
+    ///   display and [`Lvgl::deinit`](crate::Lvgl::deinit) never releases
+    ///   them, but [`DisplayEvent`] gives no access to them.
     /// - LVGL sends `DELETE` to the display from `lv_display_delete`, also
     ///   inside [`Lvgl::deinit`](crate::Lvgl::deinit), and removes every
     ///   handler afterwards.
