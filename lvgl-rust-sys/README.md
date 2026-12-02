@@ -148,7 +148,7 @@ emitted.
 
 Enable `shadcn-theme` to compile the pinned
 [lvgl_theme_shadcn](https://github.com/AlixANNERAUD/lvgl_theme_shadcn) C theme
-(v0.5.0) with the same headers, color depth, allocator and `lv_conf.h` as
+(v0.5.1) with the same headers, color depth, allocator and `lv_conf.h` as
 LVGL. It does not build a second LVGL or add a Rust runtime dependency.
 
 Initialize it with `lv_theme_shadcn_init`, switch palettes with
