@@ -180,8 +180,8 @@ fn a_dropped_scope_gives_the_input_back_at_the_drain_and_deletes_its_group() {
     assert_eq!(group_of(&lv, keypad), ptr(&lv, temporary));
     drop(lv);
 
-    // Dropped without a session, on another thread.
-    std::thread::spawn(move || drop(scope)).join().unwrap();
+    // Dropped without a session.
+    drop(scope);
     let mut lv = session(&mut guard);
     assert_eq!(group_of(&lv, keypad), ptr(&lv, previous.handle()));
     assert_eq!(temporary.get(&lv).err(), Some(Error::Dead));
@@ -195,6 +195,22 @@ fn a_dropped_scope_gives_the_input_back_at_the_drain_and_deletes_its_group() {
     scope.end(&mut lv);
     assert_eq!(group_of(&lv, keypad), ptr(&lv, previous.handle()));
     delete_raw(&[keypad]);
+}
+
+#[test]
+#[cfg_attr(target_os = "wasi", ignore)] // WASI has no threads.
+fn a_scope_dropped_on_another_thread_gives_the_input_back_at_the_drain() {
+    static CELL: InputScopeCell<1> = InputScopeCell::new();
+    let mut guard = guard();
+    let lv = session(&mut guard);
+    let owned = lv.create_group().unwrap();
+    let temporary = owned.handle();
+    let scope = InputScope::start_owned(&lv, &CELL, owned, |_| true).unwrap();
+    drop(lv);
+    std::thread::spawn(move || drop(scope)).join().unwrap();
+    // The drain ended the scope: it deleted the group.
+    let lv = session(&mut guard);
+    assert_eq!(temporary.get(&lv).err(), Some(Error::Dead));
 }
 
 #[test]
