@@ -152,7 +152,8 @@ impl InputScope {
     /// created (raw code can delete it without the crate knowing, so the
     /// scope cannot give it back safely), and [`Error::RegistryFull`]
     /// (or [`Error::OutOfMemory`] with `growable-registry`) if no registry
-    /// slot is left for the scope.
+    /// slot is left for the scope. If `select` panics, the cell stays
+    /// claimed: later starts on it return [`Error::AlreadyOwned`].
     pub fn start<const N: usize>(
         lv: &Lvgl,
         cell: &'static InputScopeCell<N>,
