@@ -1,0 +1,318 @@
+//! Display event handlers (`Display::on`, `on_with`): which
+//! events reach them, what `screen` checks, and what happens when handlers
+//! are removed or the display is deleted. Raw calls create and load the
+//! screens, so the same file runs with and without handles.
+
+use lvgl_rust::{
+    Display, DisplayCell, DisplayEvent, DisplayEventCode as Code, DrawBuf, DrawBuffers, Error,
+    Flush, FlushRequest, Lvgl, LvglAccess, RenderMode, Session, sys, tick_inc,
+};
+use std::sync::{Mutex, MutexGuard};
+
+/// Whether LVGL is initialized, under the lock.
+static LOCK: Mutex<bool> = Mutex::new(false);
+
+struct Guard(MutexGuard<'static, bool>);
+
+// SAFETY: a guard of the mutex serializing every LVGL call of this process.
+unsafe impl LvglAccess for Guard {}
+
+fn guard() -> Guard {
+    Guard(LOCK.lock().unwrap_or_else(|p| p.into_inner()))
+}
+
+/// The first test initializes LVGL, the others enter it.
+fn session(guard: &mut Guard) -> Session<'_> {
+    if !*guard.0 {
+        *guard.0 = true;
+        lvgl_rust::init(guard).unwrap()
+    } else {
+        Lvgl::enter(guard).unwrap()
+    }
+}
+
+struct Panel;
+
+impl Flush for Panel {
+    fn flush(&mut self, _req: FlushRequest<'_>) {}
+}
+
+const BYTES: usize = 1024;
+static BUFFER_A: DrawBuf<BYTES> = DrawBuf::new();
+static BUFFER_B: DrawBuf<BYTES> = DrawBuf::new();
+static CELL_A: DisplayCell<Panel> = DisplayCell::new();
+static CELL_B: DisplayCell<Panel> = DisplayCell::new();
+
+fn display(
+    lv: &mut Lvgl,
+    cell: &'static DisplayCell<Panel>,
+    buffer: &'static DrawBuf<BYTES>,
+) -> Display {
+    let display = Display::create(
+        lv,
+        cell,
+        Panel,
+        32,
+        32,
+        DrawBuffers::single(buffer),
+        RenderMode::Partial,
+    )
+    .unwrap();
+    // New screens go to the default display.
+    display.set_default(lv);
+    display
+}
+
+/// What a handler saw: the tag, the code and the address of the screen
+/// (`None` if `screen` refused or the code has none).
+type Seen = (u32, Code, Option<usize>);
+
+static LOG: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
+
+fn log(tag: u32, event: &DisplayEvent<'_>) {
+    // The handler has shared access: a view of the active screen is fine.
+    let _ = event.lv().screen_active();
+    let screen = event.screen().map(|s| s.as_ptr() as usize);
+    LOG.lock().unwrap().push((tag, event.code(), screen));
+}
+
+fn untagged(event: &DisplayEvent<'_>) {
+    log(0, event);
+}
+
+fn tagged(event: &DisplayEvent<'_>, tag: u32) {
+    log(tag, event);
+}
+
+fn take_log() -> Vec<Seen> {
+    std::mem::take(&mut *LOG.lock().unwrap())
+}
+
+fn screen_of(display: &Display) -> usize {
+    // SAFETY: under the token, a live display.
+    unsafe { sys::lv_display_get_screen_active(display.as_ptr()) as usize }
+}
+
+/// A new screen on the default display.
+fn new_screen() -> *mut sys::lv_obj_t {
+    // SAFETY: under the token.
+    unsafe { sys::lv_obj_create(std::ptr::null_mut()) }
+}
+
+fn load(screen: *mut sys::lv_obj_t, anim: sys::lv_screen_load_anim_t, time: u32) {
+    // SAFETY: under the token, a live screen.
+    unsafe { sys::lv_screen_load_anim(screen, anim, time, 0, false) };
+}
+
+fn load_now(screen: *mut sys::lv_obj_t) {
+    load(
+        screen,
+        sys::lv_screen_load_anim_t_LV_SCREEN_LOAD_ANIM_NONE,
+        0,
+    );
+}
+
+fn run(lv: &mut Lvgl, frames: u32) {
+    for _ in 0..frames {
+        tick_inc(40);
+        lv.timer_handler();
+    }
+}
+
+#[test]
+fn an_immediate_load_reaches_the_display_in_order() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_log();
+    let display = display(&mut lv, &CELL_A, &BUFFER_A);
+    let _sub = display.on(&mut lv, Code::ALL, untagged).unwrap();
+    run(&mut lv, 3);
+
+    let old = screen_of(&display);
+    let new = new_screen();
+    load_now(new);
+    run(&mut lv, 3);
+    let new = new as usize;
+    // Refresh and rendering codes reach the display too: only the codes of
+    // `display_handler_allowed` reach the handler.
+    assert_eq!(
+        take_log(),
+        [
+            (0, Code::SCREEN_UNLOAD_START, Some(old)),
+            (0, Code::SCREEN_LOAD_START, Some(new)),
+            (0, Code::SCREEN_LOADED, Some(new)),
+            (0, Code::SCREEN_UNLOADED, Some(old)),
+        ]
+    );
+
+    // An animated load sends the codes to the screens only.
+    let slow = new_screen();
+    load(
+        slow,
+        sys::lv_screen_load_anim_t_LV_SCREEN_LOAD_ANIM_MOVE_LEFT,
+        100,
+    );
+    run(&mut lv, 6);
+    assert_eq!(screen_of(&display), slow as usize);
+    assert_eq!(take_log(), []);
+
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+#[test]
+fn removed_handlers_stop() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_log();
+    let display = display(&mut lv, &CELL_A, &BUFFER_A);
+    let plain = display
+        .on_with(&mut lv, Code::SCREEN_LOADED, 7, tagged)
+        .unwrap();
+    let kept = display
+        .on_with(&mut lv, Code::SCREEN_LOADED, 8, tagged)
+        .unwrap();
+
+    let first = new_screen();
+    load_now(first);
+    let first = first as usize;
+    assert_eq!(
+        take_log(),
+        [
+            (7, Code::SCREEN_LOADED, Some(first)),
+            (8, Code::SCREEN_LOADED, Some(first)),
+        ]
+    );
+
+    plain.remove(&mut lv, &display).unwrap();
+    let second = new_screen();
+    load_now(second);
+    assert_eq!(
+        take_log(),
+        [(8, Code::SCREEN_LOADED, Some(second as usize))]
+    );
+
+    kept.remove(&mut lv, &display).unwrap();
+    let third = new_screen();
+    load_now(third);
+    assert_eq!(take_log(), []);
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+#[test]
+fn deleting_the_display_sends_delete_once() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_log();
+    let display = display(&mut lv, &CELL_A, &BUFFER_A);
+    let plain = display.on(&mut lv, Code::DELETE, untagged).unwrap();
+    // Screens and layers go after the display's own `DELETE`.
+    new_screen();
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+
+    // `DELETE` has no screen. The handler sees it once and is gone.
+    assert_eq!(take_log(), [(0, Code::DELETE, None)]);
+
+    // The subscription outlives the display: removing it reports it.
+    let other = display_b(&mut lv);
+    assert_eq!(plain.remove(&mut lv, &other).err(), Some(Error::Dead));
+    other.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+fn display_b(lv: &mut Lvgl) -> Display {
+    display(lv, &CELL_B, &BUFFER_B)
+}
+
+#[test]
+fn a_subscription_never_removes_a_handler_of_another_display() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_log();
+    let old = display(&mut lv, &CELL_A, &BUFFER_A);
+    let stale = old
+        .on_with(&mut lv, Code::SCREEN_LOADED, 1, tagged)
+        .unwrap();
+    old.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+
+    // The same cell, most likely the same address for LVGL's display.
+    let new = display(&mut lv, &CELL_A, &BUFFER_A);
+    let current = new
+        .on_with(&mut lv, Code::SCREEN_LOADED, 2, tagged)
+        .unwrap();
+    assert_eq!(stale.remove(&mut lv, &new).err(), Some(Error::Dead));
+
+    // A live display that is not the subscription's.
+    let third = display_b(&mut lv);
+    assert_eq!(current.remove(&mut lv, &third).err(), Some(Error::Dead));
+    new.set_default(&mut lv);
+
+    // Neither refusal removed the handler of `new`.
+    let screen = new_screen();
+    load_now(screen);
+    assert_eq!(
+        take_log(),
+        [(2, Code::SCREEN_LOADED, Some(screen as usize))]
+    );
+
+    third.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+    new.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+#[test]
+fn screen_checks_the_parameter_a_raw_sender_passes() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_log();
+    let first = display(&mut lv, &CELL_A, &BUFFER_A);
+    let second = display(&mut lv, &CELL_B, &BUFFER_B);
+    first.set_default(&mut lv);
+    let _sub = first.on(&mut lv, Code::ALL, untagged).unwrap();
+
+    let own = screen_of(&first);
+    let foreign = screen_of(&second);
+    let gone = new_screen();
+    // SAFETY: under the token, live objects.
+    unsafe { sys::lv_obj_delete(gone) };
+    // SAFETY: under the token, a live display.
+    let layer = unsafe { sys::lv_display_get_layer_top(first.as_ptr()) } as usize;
+
+    let send = |code: sys::lv_event_code_t, param: usize| {
+        // SAFETY: under the token. The parameter is never read by LVGL; the
+        // handler under test must not read it before checking it.
+        unsafe {
+            sys::lv_display_send_event(
+                first.as_ptr(),
+                code,
+                std::ptr::without_provenance_mut(param),
+            )
+        };
+    };
+    let loaded = sys::lv_event_code_t_LV_EVENT_SCREEN_LOADED;
+    send(loaded, own);
+    send(loaded, foreign);
+    send(loaded, gone as usize);
+    send(loaded, 0x1000);
+    send(loaded, 0);
+    send(loaded, layer);
+    // The parameter of `DELETE` is no screen, and it is no object either.
+    send(sys::lv_event_code_t_LV_EVENT_DELETE, own);
+    // Codes outside the set never reach the handler.
+    send(sys::lv_event_code_t_LV_EVENT_REFR_START, own);
+    send(sys::lv_event_code_t_LV_EVENT_VSYNC, 0);
+
+    assert_eq!(
+        take_log(),
+        [
+            (0, Code::SCREEN_LOADED, Some(own)),
+            (0, Code::SCREEN_LOADED, None),
+            (0, Code::SCREEN_LOADED, None),
+            (0, Code::SCREEN_LOADED, None),
+            (0, Code::SCREEN_LOADED, None),
+            // A layer is an object of the display without a parent.
+            (0, Code::SCREEN_LOADED, Some(layer)),
+            (0, Code::DELETE, None),
+        ]
+    );
+    // The `DELETE` above was a fake: the display is intact.
+    second.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+    first.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
