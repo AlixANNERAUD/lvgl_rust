@@ -132,8 +132,9 @@ parameter gives `None`.
 **Lifetime.** After `DELETE`, LVGL removes every handler of the display
 (`lv_display.c:206-207`), also inside `Lvgl::deinit` (`lv_deinit` deletes
 the displays). A boxed closure is dropped by that `DELETE`, and its block
-is freed at the next drain, as for an object. `DisplaySub::remove` removes
-a handler of a live display, and drops a boxed closure at once.
+is freed at the next drain, except inside `Lvgl::deinit` (below).
+`DisplaySub::remove` removes a handler of a live display, and drops a
+boxed closure at once.
 
 Inside `Lvgl::deinit` the block is not freed. After the closure is
 dropped, `lv_display_delete` keeps the descriptors in the list until
@@ -146,8 +147,17 @@ since a view of an object under deletion is refused and so no handler
 sends to it, but not here. The header stays readable and marks the
 closure as dropped, so the trampoline returns. The block leaks only in
 `deinit`, which is terminal: LVGL's builtin heap is discarded at the end
-of `lv_deinit`, and with the C library's `malloc` the block stays until
-the process ends.
+of `lv_deinit`. With the C library's `malloc` or the `allocator` feature,
+the block stays allocated until the process ends.
+
+A boxed display handler has the same limit as `Obj::on_boxed`: it trusts
+that LVGL sends `DELETE` only when it deletes the display. Raw code that
+sends `DELETE` to a live display (`lv_display_send_event`, which is
+`unsafe`) makes the trampoline drop the closure and queue its block. The
+next drain frees the block while the handler is still registered, and the
+next event to the display reads freed memory. A later
+`DisplaySub::remove` drops the closure a second time. Safe code cannot
+send events to a display.
 
 A subscription cannot use a registry slot: the registry has no kind for it.
 Instead, each display receives an identifier at its first subscription

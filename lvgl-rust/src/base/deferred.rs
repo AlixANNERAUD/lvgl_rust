@@ -64,7 +64,8 @@ pub(crate) unsafe fn defer_free(block: *mut c_void) {
 /// allocated and its header keeps the closure marked as dropped. This leaks
 /// the block only inside `Lvgl::deinit`, which is terminal: LVGL's builtin
 /// heap is discarded at the end of `lv_deinit`; with the C library's
-/// `malloc`, the block stays until the process ends.
+/// `malloc` or the `allocator` feature, the block stays allocated until the
+/// process ends.
 ///
 /// # Safety
 ///

@@ -711,7 +711,9 @@ review the `access.toml` and `events.toml` diffs.
   `DELETE`). `screen()` compares the parameter with `disp->screens`
   (`lvgl_sys_display_has_screen`) before it reads it, since raw code can
   send a screen load code with any parameter. A handler gives no access to
-  driver data at `DELETE`: drivers free it in handlers that run first. A
+  driver data at `DELETE`: drivers that raw code set up free their data in
+  handlers that run first (the crate's own driver and buffers stay valid
+  until `lv_display_delete` returns). A
   subscription checks the 4-byte identifier of its display
   (`subscription_id` in `DisplayCore`, a load and a store, reset in
   `install` because cells are reused), not a registry slot. LVGL 9.6 sends

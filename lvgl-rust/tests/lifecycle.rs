@@ -64,7 +64,8 @@ fn init_enter_deinit() {
     }
 
     // `lv_deinit` deletes the displays: their `DELETE` handlers run inside
-    // `deinit`, and a boxed closure is dropped and its block freed there.
+    // `deinit`, and a boxed closure is dropped there. Its block stays
+    // allocated: the test below checks that a later event can read it.
     let display = Display::create(
         &mut lv,
         &DISPLAY_CELL,

@@ -49,7 +49,9 @@ let timer = lv.timer_boxed(500, move |ctx| {
   dropped when the handler is removed (`DisplaySub::remove`) or the
   display is deleted. Inside `Lvgl::deinit` the block is not freed (see
   [Event handlers](../explanation/event-handlers.md)): `deinit` is
-  terminal and LVGL's builtin heap is discarded.
+  terminal. LVGL's builtin heap is discarded. With the C library's `malloc`
+  or the `allocator` feature, the block stays allocated until the process
+  ends.
 - `timer_boxed` stores it after a 4-byte header. The block is freed by the
   drain that deletes the timer (after the `Owned<Timer>` is dropped or
   deleted).
