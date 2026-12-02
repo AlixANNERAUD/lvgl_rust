@@ -270,8 +270,10 @@ What the suites cover:
   bubbles, so the screen sees every depth), a screen loaded twice (one
   handler), an animated load (no display event: `synchronize` and `observe`
   at creation cover it) and a screen loaded from inside its own handler
-  (`Obj::on` returns `Busy`, the retry runs at the next drain). Not views-only
-  (the retry needs a handle).
+  (`Obj::on` returns `Busy`, the retry runs at the next drain). A text area
+  checks that the tracker reports its label (created by the constructor,
+  while `ta->label` is NULL) from `param_obj()` and never reads the
+  incomplete parent. Not views-only (the retry needs a handle).
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process), with display handlers: `DELETE` reaches them inside
   `deinit`, a boxed closure is dropped there, and a handler that

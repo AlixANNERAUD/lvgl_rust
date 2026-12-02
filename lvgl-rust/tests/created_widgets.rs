@@ -17,11 +17,11 @@ mod tracker {
         enums::EventCode,
     };
 
-    /// What the application does with each widget. `parent` is the object
-    /// the widget was created in, which is not always the screen or the
-    /// layer that reports it.
+    /// What the application does with each widget. The construction of
+    /// `widget` is finished. Its ancestors can be incomplete while LVGL builds
+    /// a widget that creates parts: do not read them here (see the pitfalls).
     pub trait Report: 'static {
-        fn created(lv: &Lvgl, parent: &Obj, widget: &Obj);
+        fn created(lv: &Lvgl, widget: &Obj);
     }
 
     /// The user flag that marks the screens and layers that are observed.
@@ -36,10 +36,11 @@ mod tracker {
             return Ok(());
         }
         // `CHILD_CREATED` bubbles: this handler also sees the descendants.
-        // `target` is the object the widget was created in.
+        // Pass on the parameter, the new widget. Never pass on `event.target()`:
+        // it can be a widget whose constructor has not finished.
         top.on(EventCode::CHILD_CREATED, |event| {
-            if let (Some(parent), Some(widget)) = (event.target(), event.param_obj()) {
-                R::created(event.lv(), parent, widget);
+            if let Some(widget) = event.param_obj() {
+                R::created(event.lv(), widget);
             }
         })?;
         top.set_user_flag(OBSERVED, true)?;
@@ -51,7 +52,7 @@ mod tracker {
     fn report_existing<R: Report>(lv: &Lvgl, parent: &Obj) {
         let mut index = 0;
         while let Some(widget) = parent.child(index) {
-            R::created(lv, parent, widget);
+            R::created(lv, widget);
             report_existing::<R>(lv, widget);
             index += 1;
         }
@@ -151,21 +152,18 @@ fn display(lv: &mut Lvgl) -> Display {
     display
 }
 
-/// What the reporter saw: the object the widget was created in and the
-/// widget, as addresses.
-static SEEN: Mutex<Vec<(usize, usize)>> = Mutex::new(Vec::new());
+/// What the reporter saw: the widgets, as addresses.
+static SEEN: Mutex<Vec<usize>> = Mutex::new(Vec::new());
 
 struct Record;
 
 impl Report for Record {
-    fn created(_lv: &Lvgl, parent: &lvgl_rust::Obj, widget: &lvgl_rust::Obj) {
-        SEEN.lock()
-            .unwrap()
-            .push((parent.as_ptr() as usize, widget.as_ptr() as usize));
+    fn created(_lv: &Lvgl, widget: &lvgl_rust::Obj) {
+        SEEN.lock().unwrap().push(widget.as_ptr() as usize);
     }
 }
 
-fn take_seen() -> Vec<(usize, usize)> {
+fn take_seen() -> Vec<usize> {
     std::mem::take(&mut *SEEN.lock().unwrap())
 }
 
@@ -242,37 +240,21 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
     let on_screen = create_in(screen);
     let on_top = create_in(top);
     let sub = tracker::start::<Record>(&mut lv, &display).unwrap();
-    assert_eq!(
-        take_seen(),
-        [
-            (address(screen), address(on_screen)),
-            (address(top), address(on_top)),
-        ]
-    );
+    assert_eq!(take_seen(), [address(on_screen), address(on_top),]);
 
     // After the start: the screen and the layers see their direct children.
     let on_bottom = create_in(bottom);
     let second = create_in(screen);
-    assert_eq!(
-        take_seen(),
-        [
-            (address(bottom), address(on_bottom)),
-            (address(screen), address(second)),
-        ]
-    );
+    assert_eq!(take_seen(), [address(on_bottom), address(second),]);
 
     // `CHILD_CREATED` bubbles: widgets nested at any depth are reported
-    // too, with the object they were created in.
+    // too.
     let nested = create_in(on_screen);
     let deeper = create_in(nested);
     let in_layer = create_in(on_top);
     assert_eq!(
         take_seen(),
-        [
-            (address(on_screen), address(nested)),
-            (address(nested), address(deeper)),
-            (address(on_top), address(in_layer)),
-        ]
+        [address(nested), address(deeper), address(in_layer),]
     );
 
     sub.remove(&mut lv, &display).unwrap();
@@ -280,7 +262,7 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
 }
 
 #[test]
-fn nested_widgets_that_exist_at_the_start_are_reported_with_their_parent() {
+fn nested_widgets_that_exist_at_the_start_are_reported_parents_first() {
     let mut guard = guard();
     let mut lv = session(&mut guard);
     take_seen();
@@ -292,11 +274,7 @@ fn nested_widgets_that_exist_at_the_start_are_reported_with_their_parent() {
     let _sub = tracker::start::<Record>(&mut lv, &display).unwrap();
     assert_eq!(
         take_seen(),
-        [
-            (address(screen), address(outer)),
-            (address(outer), address(inner)),
-            (address(inner), address(innermost)),
-        ]
+        [address(outer), address(inner), address(innermost),]
     );
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
@@ -318,10 +296,10 @@ fn screens_loaded_later_are_observed_once() {
     assert_eq!(handler_count(second), 0);
     load_now(second);
     run(&mut lv, 2);
-    assert_eq!(take_seen(), [(address(second), address(existing))]);
+    assert_eq!(take_seen(), [address(existing)]);
     assert_eq!(handler_count(second), 1);
     let later = create_in(second);
-    assert_eq!(take_seen(), [(address(second), address(later))]);
+    assert_eq!(take_seen(), [address(later)]);
 
     // Loaded again: no second handler, so no widget is reported twice.
     load_now(first);
@@ -331,7 +309,7 @@ fn screens_loaded_later_are_observed_once() {
     assert_eq!(handler_count(first), 1);
     assert_eq!(handler_count(second), 1);
     let again = create_in(second);
-    assert_eq!(take_seen(), [(address(second), address(again))]);
+    assert_eq!(take_seen(), [address(again)]);
 
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
@@ -362,15 +340,9 @@ fn an_animated_load_needs_the_screen_to_be_observed_by_the_application() {
     // `synchronize` catches up: it reports the widgets that exist and
     // observes the screen from now on.
     tracker::synchronize::<Record>(&lv, &display).unwrap();
-    assert_eq!(
-        take_seen(),
-        [
-            (address(slow), address(missed)),
-            (address(slow), address(also_missed)),
-        ]
-    );
+    assert_eq!(take_seen(), [address(missed), address(also_missed),]);
     let seen = create_in(slow);
-    assert_eq!(take_seen(), [(address(slow), address(seen))]);
+    assert_eq!(take_seen(), [address(seen)]);
     tracker::synchronize::<Record>(&lv, &display).unwrap();
     assert_eq!(take_seen(), []);
     assert_eq!(handler_count(slow), 1);
@@ -382,7 +354,7 @@ fn an_animated_load_needs_the_screen_to_be_observed_by_the_application() {
     tracker::observe::<Record>(&lv, fast).unwrap();
     let fast = fast.as_ptr();
     let early = create_in(fast);
-    assert_eq!(take_seen(), [(address(fast), address(early))]);
+    assert_eq!(take_seen(), [address(early)]);
     load(
         fast,
         sys::lv_screen_load_anim_t_LV_SCREEN_LOAD_ANIM_FADE_IN,
@@ -390,11 +362,66 @@ fn an_animated_load_needs_the_screen_to_be_observed_by_the_application() {
     );
     run(&mut lv, 6);
     let during = create_in(fast);
-    assert_eq!(take_seen(), [(address(fast), address(during))]);
+    assert_eq!(take_seen(), [address(during)]);
     assert_eq!(handler_count(fast), 1);
 
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
     drop(owned);
+}
+
+/// What `Probe` saw for each widget it was given, in order: its address and,
+/// if its parent is a text area, whether the label pointer of that text
+/// area was still NULL.
+static PROBED: Mutex<Vec<(usize, Option<bool>)>> = Mutex::new(Vec::new());
+
+/// Reads the parent of each widget with a raw call, to show what state the
+/// parent is in. A real `Report` does not do this (see the guide).
+struct Probe;
+
+impl Report for Probe {
+    fn created(_lv: &Lvgl, widget: &lvgl_rust::Obj) {
+        // SAFETY: under the token, a live widget and its live parent.
+        let label_missing = unsafe {
+            let parent = sys::lv_obj_get_parent(widget.as_ptr());
+            (!parent.is_null() && sys::lv_obj_has_class(parent, &raw const sys::lv_textarea_class))
+                .then(|| sys::lv_textarea_get_label(parent).is_null())
+        };
+        PROBED
+            .lock()
+            .unwrap()
+            .push((widget.as_ptr() as usize, label_missing));
+    }
+}
+
+#[test]
+fn a_part_created_by_a_constructor_is_reported_while_its_parent_is_incomplete() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    PROBED.lock().unwrap().clear();
+    let display = display(&mut lv);
+    let screen = active(&display);
+    let _subscription = tracker::start::<Probe>(&mut lv, &display).unwrap();
+
+    // SAFETY: under the token, a live screen.
+    let area = unsafe { sys::lv_textarea_create(screen) };
+    // SAFETY: under the token, a live text area.
+    let label = unsafe { sys::lv_textarea_get_label(area) };
+    assert!(!label.is_null());
+
+    // The constructor of the text area created its label: LVGL reported the
+    // label first, while `ta->label` was still NULL, and the text area when
+    // the constructor ended. The tracker gave `created` the new widget
+    // only, so it read nothing from the incomplete text area.
+    let probed = std::mem::take(&mut *PROBED.lock().unwrap());
+    assert_eq!(
+        probed,
+        [(address(label), Some(true)), (address(area), None)]
+    );
+    // Afterwards the text area is complete.
+    // SAFETY: as above.
+    assert_eq!(unsafe { sys::lv_textarea_get_label(area) }, label);
+
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
 
 /// Raw handler: loads the screen it was sent to, from inside the send.
@@ -435,9 +462,9 @@ fn a_screen_loaded_while_it_receives_an_event_is_observed_at_the_next_drain() {
 
     run(&mut lv, 1);
     assert_eq!(handler_count(screen), 2);
-    assert_eq!(take_seen(), [(address(screen), address(existing))]);
+    assert_eq!(take_seen(), [address(existing)]);
     let later = create_in(screen);
-    assert_eq!(take_seen(), [(address(screen), address(later))]);
+    assert_eq!(take_seen(), [address(later)]);
 
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }

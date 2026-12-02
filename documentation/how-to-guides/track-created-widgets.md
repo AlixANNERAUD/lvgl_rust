@@ -30,13 +30,21 @@ which runs it against LVGL.
 
 ## What LVGL does
 
-- `CHILD_CREATED` is sent to the parent of a new widget, after the widget is
-  built (`lv_obj_class.c:131-132`). The event parameter is the new widget.
+- `CHILD_CREATED` is sent to the parent of a new widget, after the
+  constructors of the new widget ran (`lv_obj_class.c:118-132`). The event
+  parameter is the new widget: `Event::param_obj` gives it, and its own
+  construction is finished.
 - `CHILD_CREATED` always bubbles to the ancestors of the parent
   (`lv_obj_event.c:403-411`). A handler on a screen therefore sees every
   widget created under that screen, at any depth, not only its direct
   children. `Event::target` is the object the widget was created in, and
   `Event::current_target` is the screen.
+- The constructor of a widget can create parts (the constructor of a text
+  area creates its label, `lv_textarea.c:848-851`). LVGL sends
+  `CHILD_CREATED` for each part while the constructor of the widget still
+  runs. The target of that event is then incomplete: its own fields are not
+  set yet (`ta->label` is NULL). The same holds for each ancestor that LVGL
+  is still building.
 - LVGL sends the screen load codes to the event list of the display only for
   a load without animation (`lv_display.c:1641-1670`). A load with an
   animation sends them to the screens only (`lv_display.c:1036`, `1699`,
@@ -61,11 +69,11 @@ use lvgl_rust::{
     enums::EventCode,
 };
 
-/// What the application does with each widget. `parent` is the object
-/// the widget was created in, which is not always the screen or the
-/// layer that reports it.
+/// What the application does with each widget. The construction of
+/// `widget` is finished. Its ancestors can be incomplete while LVGL builds
+/// a widget that creates parts: do not read them here (see the pitfalls).
 pub trait Report: 'static {
-    fn created(lv: &Lvgl, parent: &Obj, widget: &Obj);
+    fn created(lv: &Lvgl, widget: &Obj);
 }
 
 /// The user flag that marks the screens and layers that are observed.
@@ -76,7 +84,8 @@ const OBSERVED: u32 = 0;
 Handlers have shared access: `created` gets `&Lvgl` and views, and cannot
 delete, move or create widgets. To keep a widget or to change it, take its
 handle (`WidgetExt::handle`, which takes a registry slot), pass it to
-[`Lvgl::post`](handle-events.md) and work in the next drain.
+[`Lvgl::post`](handle-events.md) and work in the next drain. When the drain
+runs, LVGL has finished every constructor.
 
 ### 2. Observe a screen or a layer
 
@@ -92,10 +101,11 @@ pub fn observe<R: Report>(lv: &Lvgl, top: &Obj) -> Result<(), Error> {
         return Ok(());
     }
     // `CHILD_CREATED` bubbles: this handler also sees the descendants.
-    // `target` is the object the widget was created in.
+    // Pass on the parameter, the new widget. Never pass on `event.target()`:
+    // it can be a widget whose constructor has not finished.
     top.on(EventCode::CHILD_CREATED, |event| {
-        if let (Some(parent), Some(widget)) = (event.target(), event.param_obj()) {
-            R::created(event.lv(), parent, widget);
+        if let Some(widget) = event.param_obj() {
+            R::created(event.lv(), widget);
         }
     })?;
     top.set_user_flag(OBSERVED, true)?;
@@ -107,7 +117,7 @@ pub fn observe<R: Report>(lv: &Lvgl, top: &Obj) -> Result<(), Error> {
 fn report_existing<R: Report>(lv: &Lvgl, parent: &Obj) {
     let mut index = 0;
     while let Some(widget) = parent.child(index) {
-        R::created(lv, parent, widget);
+        R::created(lv, widget);
         report_existing::<R>(lv, widget);
         index += 1;
     }
@@ -244,13 +254,16 @@ layers and their handlers.
 ## Pitfalls
 
 - **Animated loads.** A display handler never sees them: use step 5.
-- **Reported widgets can be parts of other widgets.** LVGL creates the
-  internal objects of a widget (the label of a button, the list of a
-  dropdown) inside the constructor of that widget, and each one is reported
-  with the widget as its parent. When it is reported, that parent can still
-  be under construction. Do not change such parts: the structural checks
-  refuse to delete or move the objects that LVGL holds pointers to (see
-  [Object lifetime](../explanation/object-lifetime.md)).
+- **Reported widgets can be parts of other widgets, and their parents
+  can be incomplete.** LVGL creates the internal objects of a widget (the
+  label of a text area) inside the constructor of that widget, and it
+  reports each one while the constructor still runs. The widget that you receive is complete. The widgets between
+  it and the screen may not be: a getter of the widget class that reads a
+  field the constructor has not set yet can read NULL. In the handler, do
+  not call getters on `Event::target`, on `Event::current_target` or on the
+  ancestors of the new widget, and do not pass them to `created`. Read them
+  later: take the handle of the widget, pass it to `post`, and read in the
+  posted function, where LVGL has finished building.
 - **`stop_bubbling`.** A handler on a widget that calls `stop_bubbling` on a
   `CHILD_CREATED` event hides the new widgets under it from the screen.
   Such a widget is not covered. Put a handler on it with `observe` if you
