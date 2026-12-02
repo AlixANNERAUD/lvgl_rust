@@ -77,7 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - generate the handler mask and sendable event codes from events.toml
 - LVGL's heap from a Rust allocator
 - formatted label text, Display for Error
-- a desktop example, migration notes for Xila
+- a desktop example, migration notes from the raw bindings
 - object-aware access audit, 17 setters become shared (#54)
 - restricted handlers for query and draw codes
 - keyboard layouts, grid templates and scale labels
