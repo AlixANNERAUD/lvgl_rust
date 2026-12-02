@@ -326,6 +326,7 @@ Grid templates and scale labels passed to other functions stay raw.
 | `trait HandlerResult` | What a handler returns: `()` or `Result<(), Error>` (errors are dropped). Sealed. | — | — |
 | `Event<'cb>` | `lv() -> &'cb Lvgl`, `code() -> EventCode`, `target()`, `current_target()` (`None` while being deleted), `target_is(Handle<Obj>)` (handles), `param_obj()` (`CHILD_CHANGED`, `CHILD_CREATED`), `key()` (`KEY`), `point()` (pointer events from an input device), `stop_bubbling()`, `stop_processing()`. | shared | — |
 | `handler_allowed(code: EventCode) -> bool` | Whether shared handlers run for `code`: the codes `events.toml` gives the shared tier, plus codes registered with `lv_event_register_id`. Refused: query and draw codes, `CREATE`, display and input-device codes. | none | — |
+| `const fn display_handler_allowed(code: EventCode) -> bool` | Whether display handlers may run for `code` with shared access: the codes LVGL sends to displays that `events.toml` gives the shared tier. With LVGL 9.6: `SCREEN_UNLOAD_START`, `SCREEN_LOAD_START`, `SCREEN_LOADED`, `SCREEN_UNLOADED` and `DELETE`. Custom codes are refused. No display handler API uses it yet. | none | - |
 | `EventCode` | Every code of `lv_event_code_t` in the configuration, plus `ALL`. | — | 4 B |
 | `SafeEventCode` | Codes safe code may send with shared access (45 with `lvgl-rust/conf`, `READY` among them). No public constructor. | — | 4 B |
 | `Obj::send_event(&self, SafeEventCode)` | `lv_obj_send_event` with a NULL parameter. | shared | `Dead` if LVGL reports the object deleted |

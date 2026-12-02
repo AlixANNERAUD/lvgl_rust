@@ -69,14 +69,38 @@ thread-local holding a `&'static Lvgl`, which needs a guard borrowed for
 for this reason.
 
 **None** covers `CREATE`, sent while the object is still being built and
-before any handler can be registered, and display codes, which reach
-display handlers rather than object ones.
+before any handler can be registered, and the codes LVGL sends only to
+displays. Those are sent from the middle of other work: invalidation
+(`INVALIDATE_AREA`, `REFR_REQUEST`), the refresh and rendering
+(`REFR_*`, `RENDER_*`, `FLUSH_*`, `SYNC_*`), every layout update
+(`UPDATE_LAYOUT_COMPLETED`), the geometry setters before lvgl-rust gives
+the draw buffers their new shape (`RESOLUTION_CHANGED`,
+`COLOR_FORMAT_CHANGED`), and drivers (`VSYNC`, `VSYNC_REQUEST`). Each
+has a reason in `[event_policy]` of `audit.toml`.
 
 `handler_allowed(code)` tests a bitmask generated from `events.toml`, so
 the tier check in every trampoline is a shift and a mask. Registering a
 handler for a code outside the shared tier returns `Error::InvalidArg`;
 `EventCode::ALL` registers for every code but only shared ones are
 delivered.
+
+### Display events
+
+LVGL also sends events to displays (`lv_display_send_event`), to the
+display's own handler list. The tier of a code holds for these handlers
+too: the held-region analysis treats a display send like an object send,
+so the holds of `load_new_screen` (`lv_display.c:1641-1670`) and of
+`lv_display_delete` (`lv_display.c:205`) were checked with the screen
+codes and `DELETE`. The audit also records, per code, whether LVGL sends
+it to displays (`display` in `events.toml`, from the call sites of
+`lv_display_send_event` with a constant code).
+`display_handler_allowed(code)` tests the codes that are both: in LVGL
+9.6, the four screen load codes and `DELETE`. Custom codes are refused
+there, since safe code cannot send display events.
+
+LVGL sends the screen load codes to the display only for a load without
+animation. An animated load (a time or a delay above 0) sends them only
+to the screens (`lv_display.c:1036, 1699, 1726-1730`).
 
 ### Sending events
 
