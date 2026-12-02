@@ -184,7 +184,8 @@ impl Lvgl {
     /// # Safety
     ///
     /// The caller must have exclusive access to LVGL for `'a` (as a session
-    /// holder does) and must not create overlapping references.
+    /// holder does) and must not create overlapping references. LVGL must
+    /// not be running: never call it from a callback.
     pub unsafe fn assume<'a>() -> &'a mut Lvgl {
         // SAFETY: `Lvgl` is zero-sized: any aligned non-null pointer is valid.
         unsafe { &mut *NonNull::<Lvgl>::dangling().as_ptr() }
