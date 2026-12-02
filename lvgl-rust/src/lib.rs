@@ -72,6 +72,8 @@ mod heap_align {
     pub(crate) const HEAP_ALIGN: usize = core::mem::size_of::<usize>();
 }
 mod indev;
+#[cfg(not(lvgl_rust_views_only))]
+mod input_scope;
 mod layout {
     /// The address of the value that follows a header `H` at `header`: the
     /// first address after it aligned for `T`. It is the field offset of a
@@ -218,6 +220,8 @@ pub use group::{Group, GroupView};
 pub use image::{ImageBuffer, OwnedImageSource};
 pub use image::{ImageColorkey, ImageData, ImageDsc, ImageSrc, PixelFormat};
 pub use indev::{Indev, IndevCell, IndevData, IndevKind, IndevView, InputDevices, Read};
+#[cfg(not(lvgl_rust_views_only))]
+pub use input_scope::{InputScope, InputScopeCell};
 pub use lvgl_rust_sys as sys;
 pub use query::{
     CoverCheck, CoverResult, DrawTask, ExtDrawSize, HitTest, Layer, QueryEvent, SelfSize,

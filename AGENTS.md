@@ -243,6 +243,14 @@ What the suites cover:
   deleted, and (`growable-registry`) a group in a registry chunk. The
   device test also runs in views-only mode; the group tests do not. The
   tests never run LVGL's timers, since the raw devices have no reader.
+- `lvgl-rust/tests/input_scopes.rs`: `InputScope` (`src/input_scope.rs`)
+  with crate and raw devices, a subset, the refusals (cell in use, too
+  many devices, a group raw code created, a dead group), a scope dropped
+  on another thread (ignored on WASI) and restored by the drain with its
+  owned group deleted, nested scopes ended in both orders or dropped
+  before one drain, previous and scope groups deleted during the scope,
+  and devices deleted, replaced or changed to another kind during the
+  scope.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process).
 - `lvgl-rust/tests/compile_fail.rs`: trybuild cases
@@ -677,8 +685,14 @@ review the `access.toml` and `events.toml` diffs.
   rerun `mise run loom` and `mise run miri` after a change.
 - **Registry atomics.** No read-modify-write anywhere (thumbv6m and
   riscv32imc have no compare-and-swap): code without a token only stores
-  `req`, `any_req` and `ticks`. `Registry::request_drop` and `drain` pair
-  SeqCst fences; keep that pairing if either side changes, and rerun
+  `req`, `any_req` and `ticks`. An `InputScope` is a slot of kind `Scope`
+  whose pointer is its `'static` cell: its drop is `request_drop`, and
+  the drain's `act_scope` calls `input_scope::finish` through the cell's
+  pointer (so firmware without scopes does not link it), which restores
+  the devices, then frees the slot. `finish` calls `sys::lv_indev_*`
+  directly, not through `ffi.rs`: the core tests never create scope
+  slots, so Miri does not reach it. `Registry::request_drop` and `drain`
+  pair SeqCst fences; keep that pairing if either side changes, and rerun
   `mise run loom`. With `growable-registry` (cfg `lvgl_rust_growable`),
   a chunk is initialized before its pointer is stored with Release, once,
   by the token holder; every lookup loads it with Acquire. Chunks never

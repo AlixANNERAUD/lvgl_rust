@@ -31,6 +31,10 @@ pub enum Error {
     AlreadyOwned,
     /// A buffer is too small.
     TooSmall,
+    /// A group (or other resource) that raw code created and the registry
+    /// does not track: raw code can delete it without the crate knowing,
+    /// so the crate cannot keep it to use later.
+    Untracked,
 }
 
 #[cfg(feature = "fmt")]
@@ -50,6 +54,7 @@ impl core::fmt::Display for Error {
             Error::NotInitialized => "LVGL is not initialized",
             Error::AlreadyOwned => "already owned",
             Error::TooSmall => "buffer too small",
+            Error::Untracked => "not tracked by the registry",
         })
     }
 }

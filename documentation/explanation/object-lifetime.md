@@ -228,6 +228,12 @@ miri`).
 exclusive access you already hold, after the same structural checks as
 any other deletion.
 
+An `InputScope` uses the same request: it is a registry slot of its own
+kind, whose pointer is the scope's `'static` `InputScopeCell`. Dropping
+the scope stores `req` as `Owned::drop` does, and the drain reads the
+cell to give each device its previous group back, then frees the slot.
+The cell is `'static` because the drain reads it after the scope is gone.
+
 ## The drain
 
 Everything deferred is carried out by the drain, which runs with the
@@ -239,8 +245,8 @@ token held and no callback on the stack:
   requests made by handlers and timers do not wait a whole period);
 - in `Lvgl::deinit`, before `lv_deinit`.
 
-It runs, in order: the slot requests (dropped `Owned` values,
-`delete_later`, `clean_later`), a pending `load_screen_later`, the
+It runs, in order: the slot requests (dropped `Owned` values and input
+scopes, `delete_later`, `clean_later`), a pending `load_screen_later`, the
 functions queued with `Lvgl::post` (in the order they were posted), and
 with feature `heap`, the frees of heap blocks retired by the deletions
 before it. When nothing is pending, the drain is one load of `any_req`

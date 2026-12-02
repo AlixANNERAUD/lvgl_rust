@@ -499,6 +499,30 @@ Dropping an `Indev` keeps the device (a leak, counted as `leaked` with
 | `GroupView::obj_count(self) -> u32`, `obj_at(self, index: u32) -> Option<&Obj>`, `focused(self) -> Option<&Obj>` | The objects of the group. `obj_at` gives `None` past the end. | shared |
 | `GroupView::as_ptr(self)` | The raw group. | - |
 
+### Input scopes (handles)
+
+An input scope lends keypads and encoders to a group (a modal
+component's, for instance) and gives each device its previous group back
+when the scope ends. How-to: [Move input to a modal group](../how-to-guides/move-input-to-a-modal-group.md).
+
+| Item | What it is | Access | Cost |
+| --- | --- | --- | --- |
+| `InputScopeCell<const N: usize>` | The record of a scope: an application `static`, claimed while the scope lives. `N` devices at most (up to 255). | - | 20 + 8·N B on 32-bit targets, 24 + 16·N B on 64-bit ones |
+| `InputScope::start(&Lvgl, &'static InputScopeCell<N>, Handle<Group>, select)` | Moves the keypads and encoders that `select: FnMut(IndevView) -> bool` accepts to the group, and records their previous groups. Other kinds are never offered: `lv_indev_set_group` ignores them. `AlreadyOwned`, `Dead`, `TooSmall`, `Untracked`, `RegistryFull`, `OutOfMemory`; no device is moved on an error. | shared | 1 registry slot |
+| `InputScope::start_owned(&Lvgl, cell, Owned<Group>, select)` | Like `start`; the scope deletes the group after it gives the input back. On an error, the group is deleted at the next drain. | shared | as above |
+| `InputScope::end(self, &mut Lvgl)` | Ends the scope now. | exclusive | - |
+| `InputScope` | Dropping it ends the scope at the next drain, from any thread and without a session. | - | 4 B |
+
+When a scope ends, a device gets its previous group back only if it is
+still listed (not deleted), still a keypad or an encoder, and still in
+the scope's group (or in no group because the scope's group was
+deleted). A previous group deleted during the scope gives no group.
+Scopes over the same devices restore exactly when they end in the reverse
+order of their start. Scopes dropped before one drain end in that order,
+whatever the order of the drops, and `end` first ends the dropped scopes
+that started after its scope. Another order is safe, but the devices then
+end in the outer scope's group, or in no group.
+
 ## Async event queues (`async`)
 
 No executor dependency, no atomics: queues are touched only under the

@@ -1,6 +1,7 @@
 //! Deferred requests: host deletions (`deferred-delete`), dropped `Owned`
-//! handles, `delete_later`, `clean_later` and `load_screen_later`, carried
-//! out at depth 0 by [`Lvgl::enter`](crate::Lvgl::enter) and around
+//! handles and input scopes, `delete_later`, `clean_later` and
+//! `load_screen_later`, carried out at depth 0 by
+//! [`Lvgl::enter`](crate::Lvgl::enter) and around
 //! [`Lvgl::timer_handler`](crate::Lvgl::timer_handler).
 
 #[cfg(lvgl_rust_views_only)]
@@ -64,6 +65,10 @@ mod slots {
         let slot = reg.slot(index);
         if slot.is_timer() || slot.is_group() {
             act_resource(index);
+            return Ok(());
+        }
+        if slot.is_scope() {
+            act_scope(index);
             return Ok(());
         }
         let dropped = slot.has(OWNED) && slot.req.load(Ordering::Relaxed) != 0;
@@ -161,6 +166,28 @@ mod slots {
             reg.free(index);
         } else {
             reg.resource_deleted(index);
+        }
+    }
+
+    /// Gives back the input of a dropped input scope, then frees its slot.
+    /// The request is the same `req` store as an `Owned` drop
+    /// (`Registry::request_drop`), so the fence pairing above covers it.
+    /// The call goes through the cell's pointer: firmware without scopes
+    /// does not link `input_scope::finish`.
+    fn act_scope(index: usize) {
+        let slot = reg().slot(index);
+        if slot.req.load(Ordering::Relaxed) == 0 {
+            return;
+        }
+        // SAFETY: a scope slot points to the cell its scope claimed, which
+        // stays claimed until `finish`; `start` wrote the pointer before
+        // the mint. Token held at depth 0: exclusive access.
+        unsafe {
+            let header = slot.ptr().cast::<crate::input_scope::Header>();
+            match (*header).finish.get() {
+                Some(finish) => finish(crate::Lvgl::assume(), index),
+                None => reg().free(index),
+            }
         }
     }
 

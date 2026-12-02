@@ -22,6 +22,7 @@ the error, so it is dropped.
 | `NotInitialized` | LVGL is not initialised, or was deinitialised. | LVGL is not initialized |
 | `AlreadyOwned` | The object already has an owner, or a driver cell or draw buffer is in use. | already owned |
 | `TooSmall` | A buffer is too small. | buffer too small |
+| `Untracked` | A group raw code created, which the registry does not track: the crate cannot keep it to use later. | not tracked by the registry |
 
 ## Dead
 
@@ -36,6 +37,7 @@ inside callbacks, when the object or an ancestor is being deleted.
 | Calls that take a `Handle`: `ObjMut::set_parent`, `Lvgl::load_screen`, `Lvgl::load_screen_later`, `Handle<Group>::add_obj`, `Indev::set_group`, `ObjMut<TileView>::set_tile`, `ObjMut<Keyboard>::set_textarea`, generated exclusive calls taking another object | as above |
 | `Handle<Timer>::pause`, `resume`, `set_period`, `set_repeat_count`, `ready`, `reset` | The timer was deleted (dropped `Owned<Timer>`, `TimerCtx::delete_later`). |
 | `Handle<Group>` methods, `Handle<Group>::get` | The group was deleted. |
+| `InputScope::start`, `InputScope::start_owned` | The scope's group was deleted. |
 | `ObjMut::set_parent_to` | The selector returned `None`. |
 | `Obj::send_event`, `ObjMut::send_event` | A handler deleted the object during the send. `ObjMut::send_event` consumes the access, so nothing refers to the object any more. |
 | `Component::delete` | The root is already gone. |
@@ -49,7 +51,7 @@ inside callbacks, when the object or an ancestor is being deleted.
 | `WidgetExt::handle`, `WidgetExt::own`, `create_owned`, `Lvgl::create_screen` | Raise `LVGL_RUST_HANDLE_SLOTS`, or drop handles of objects no longer needed (a slot is freed when its object is deleted and, for owned objects, its `Owned` dropped). |
 | `Obj::delete_later`, `Obj::clean_later` (object without a slot) | as above |
 | `Obj::on_removable`, `Obj::subscribe_owned`, `ObjMut<Keyboard>::set_textarea` | as above |
-| `Lvgl::timer`, `Lvgl::timer_boxed`, `Lvgl::create_group` | as above |
+| `Lvgl::timer`, `Lvgl::timer_boxed`, `Lvgl::create_group`, `InputScope::start`, `InputScope::start_owned` | as above |
 
 With feature `growable-registry`, these calls take a slot from a new chunk
 instead, and return `RegistryFull` only once 65,535 slots are in use (the
@@ -161,6 +163,7 @@ refusal `Owned::delete` returns is not, since the caller sees it.
 | `Display::create` | The `DisplayCell` is in use, a draw buffer is in use, or both buffers are the same. |
 | `Display::create_boxed` | A draw buffer is in use, or both buffers are the same. |
 | `Indev::create`, `Indev::create_button` | The `IndevCell` is in use. |
+| `InputScope::start`, `InputScope::start_owned` | The `InputScopeCell` is in use: its scope did not end yet, or was dropped and the drain did not run since. |
 
 A cell or buffer is released when its display or device is deleted
 (`Display::try_delete`, `Indev::delete`); dropping a `Display` or `Indev`
@@ -172,3 +175,10 @@ without deleting it keeps it claimed.
 | --- | --- |
 | `*_into` getters (`Label::get_text_into`, `Table::get_cell_value_into`, ...) | The text does not fit in the buffer with its NUL. |
 | `Display::set_resolution`, `set_rotation`, `set_color_format`, `set_render_mode` | The draw buffers cannot hold what LVGL would then render: a row in partial mode, the whole screen in full and direct modes. |
+| `InputScope::start`, `InputScope::start_owned` | More devices are selected than the `InputScopeCell` holds. |
+
+## Untracked
+
+| Returned by | Condition | Action |
+| --- | --- | --- |
+| `InputScope::start`, `InputScope::start_owned` | A selected device is in a group raw code created. Raw code can delete that group without the crate knowing, and LVGL can give its address to a new group, so the scope cannot give it back safely. | Create the group with `Lvgl::create_group`, or leave the device out with `select`. |

@@ -255,6 +255,7 @@ fn public_types_implement_defmt_format() {
     {
         format::<lvgl_rust::Handle<lvgl_rust::Obj>>();
         format::<lvgl_rust::Owned<lvgl_rust::Obj>>();
+        format::<lvgl_rust::InputScope>();
     }
     format::<lvgl_rust::Selector>();
     format::<lvgl_rust::StyleProp>();

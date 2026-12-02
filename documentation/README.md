@@ -28,6 +28,7 @@ changes are in [`AGENTS.md`](../AGENTS.md).
 | [Share LVGL between threads](how-to-guides/share-lvgl-between-threads.md) | Implement `LvglAccess` for the guard of your lock: hosted, bare metal or RTOS |
 | [Write a display driver](how-to-guides/write-a-display-driver.md) | Send rendered pixels to a screen with a `Flush` driver and `static` draw buffers |
 | [Write an input driver](how-to-guides/write-an-input-driver.md) | Connect a touch panel, mouse, keypad, encoder or buttons with a `Read` driver |
+| [Move input to a modal group](how-to-guides/move-input-to-a-modal-group.md) | Lend keypads and encoders to a dialog's group and give their previous groups back with an `InputScope` |
 | [Handle events](how-to-guides/handle-events.md) | Register Rust handlers and hand exclusive work to the next drain |
 | [Use the heap](how-to-guides/use-the-heap.md) | Enable features `heap` and `allocator` for boxed closures, owned images and a Rust allocator |
 | [Receive events asynchronously](how-to-guides/receive-events-asynchronously.md) | Record events into a queue and read them from an async task with `next_event` |
