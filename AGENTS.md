@@ -686,8 +686,12 @@ review the `access.toml` and `events.toml` diffs.
   riscv32imc have no compare-and-swap): code without a token only stores
   `req`, `any_req` and `ticks`. An `InputScope` is a slot of kind `Scope`
   whose pointer is its `'static` cell: its drop is `request_drop`, and
-  the drain's `act_scope` restores the devices, then frees the slot.
-  `Registry::request_drop` and `drain` pair SeqCst fences; keep that pairing if either side changes, and rerun
+  the drain's `act_scope` calls `input_scope::finish` through the cell's
+  pointer (so firmware without scopes does not link it), which restores
+  the devices, then frees the slot. `finish` calls `sys::lv_indev_*`
+  directly, not through `ffi.rs`: the core tests never create scope
+  slots, so Miri does not reach it. `Registry::request_drop` and `drain`
+  pair SeqCst fences; keep that pairing if either side changes, and rerun
   `mise run loom`. With `growable-registry` (cfg `lvgl_rust_growable`),
   a chunk is initialized before its pointer is stored with Release, once,
   by the token holder; every lookup loads it with Acquire. Chunks never

@@ -75,6 +75,8 @@ fn delete_raw(devices: &[*mut sys::lv_indev_t]) {
 fn a_scope_moves_keypads_and_encoders_and_gives_them_back() {
     static CELL: InputScopeCell<2> = InputScopeCell::new();
     static KEYS: IndevCell<Keys> = IndevCell::new();
+    // 16 + 8·2 bytes on 32-bit targets, 24 + 16·2 on 64-bit ones.
+    assert_eq!(size_of::<InputScopeCell<2>>(), 8 + 6 * size_of::<usize>());
     let mut guard = guard();
     let mut lv = session(&mut guard);
     let previous = lv.create_group().unwrap();

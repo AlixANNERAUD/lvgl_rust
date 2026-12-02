@@ -4,10 +4,10 @@
 use crate::{
     Error, Group, Handle, IndevKind, IndevView, Lvgl, Owned,
     base::{
-        drain,
         registry::{Kind, index, reg},
         sync::Ordering,
     },
+    counters::{Counter, count},
     layout::trailing,
     sys,
 };
@@ -31,19 +31,24 @@ impl Entry {
 }
 
 /// What the drain reads without knowing `N`: the entries follow it
-/// (`layout::trailing`). 12 bytes on 32-bit targets.
+/// (`layout::trailing`). 16 bytes on 32-bit targets.
 #[repr(C)]
 pub(crate) struct Header {
     claimed: Cell<bool>,
     len: Cell<u8>,
     group: Cell<Option<Handle<Group>>>,
     owned: Cell<Option<Owned<Group>>>,
+    /// [`finish`], written by `start`: the drain calls it through this
+    /// pointer, so firmware that never starts a scope does not link it.
+    pub(crate) finish: Cell<Option<Finish>>,
 }
+
+type Finish = unsafe fn(&mut Lvgl, usize);
 
 /// The record of an [`InputScope`]: an application `static`, claimed by
 /// [`InputScope::start`] until the scope gives the input back. `N` is the
 /// largest number of devices the scope moves (at most 255). The size is
-/// 12 + 8·N bytes on 32-bit targets (28 bytes for `N = 2`), 16 + 16·N on
+/// 16 + 8·N bytes on 32-bit targets (32 bytes for `N = 2`), 24 + 16·N on
 /// 64-bit ones.
 ///
 /// The cell is `'static` because the drain reads it after the scope is
@@ -68,6 +73,7 @@ impl<const N: usize> InputScopeCell<N> {
                 len: Cell::new(0),
                 group: Cell::new(None),
                 owned: Cell::new(None),
+                finish: Cell::new(None),
             },
             entries: [const { Cell::new(Entry::EMPTY) }; N],
         }
@@ -184,6 +190,7 @@ impl InputScope {
         header.len.set(len as u8);
         header.group.set(Some(group));
         header.owned.set(owned);
+        header.finish.set(Some(finish));
         debug_assert_eq!(
             trailing::<Header, Cell<Entry>>(header),
             cell.entries.as_ptr().cast_mut()
@@ -239,13 +246,12 @@ impl InputScope {
     /// (see [`InputScope`] for which), then deletes the group of
     /// [`InputScope::start_owned`].
     pub fn end(self, lv: &mut Lvgl) {
-        let _ = lv;
         let index = index(self.raw.get());
         mem::forget(self);
         // The token is held: no other thread reads `req` meanwhile.
         reg().slot(index).req.store(1, Ordering::Relaxed);
-        // A scope slot always completes.
-        let _ = drain::act(index);
+        // SAFETY: exclusive access; the slot of an ended scope.
+        unsafe { finish(lv, index) };
     }
 }
 
@@ -275,14 +281,15 @@ fn existing(handle: Handle<Group>) -> Option<*mut c_void> {
     (reg.handle_raw(index) == handle.into_raw() && slot.is_live(Kind::Group)).then(|| slot.ptr())
 }
 
-/// Gives back the input a scope took, releases its cell, then deletes the
-/// group it owns.
+/// Gives back the input the scope of slot `index` took, releases its cell,
+/// deletes the group it owns, then frees the slot.
 ///
 /// # Safety
 ///
-/// Exclusive access; `header` is the header of a claimed
-/// [`InputScopeCell`], whose scope is gone.
-pub(crate) unsafe fn restore(lv: &mut Lvgl, header: *const Header) {
+/// Exclusive access; `index` is a live scope slot with its `req` set.
+pub(crate) unsafe fn finish(lv: &mut Lvgl, index: usize) {
+    count(Counter::Drained);
+    let header = reg().slot(index).ptr().cast::<Header>();
     // SAFETY: caller contract: a claimed cell, a `'static`.
     let head = unsafe { &*header };
     let first = trailing::<Header, Cell<Entry>>(header);
@@ -333,4 +340,5 @@ pub(crate) unsafe fn restore(lv: &mut Lvgl, header: *const Header) {
         // A group is always deleted (`act_resource`).
         let _ = owned.delete(lv);
     }
+    reg().free(index);
 }

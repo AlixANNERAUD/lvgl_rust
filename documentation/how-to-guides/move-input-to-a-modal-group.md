@@ -22,7 +22,7 @@ The scope records the previous group of each device in an application
 ```rust
 use lvgl_rust::InputScopeCell;
 
-// 12 + 8·2 = 28 bytes on 32-bit targets.
+// 16 + 8·2 = 32 bytes on 32-bit targets.
 static DIALOG_INPUT: InputScopeCell<2> = InputScopeCell::new();
 ```
 
