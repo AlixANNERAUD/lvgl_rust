@@ -127,6 +127,13 @@ impl core::fmt::Debug for InputScope {
     }
 }
 
+#[cfg(feature = "defmt")]
+impl defmt::Format for InputScope {
+    fn format(&self, f: defmt::Formatter<'_>) {
+        defmt::write!(f, "InputScope({=u32})", self.raw.get())
+    }
+}
+
 impl InputScope {
     /// Moves the keypads and encoders that `select` accepts to `group`,
     /// and records their previous groups in `cell`. `select` sees every
