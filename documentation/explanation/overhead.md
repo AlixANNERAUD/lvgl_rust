@@ -65,6 +65,11 @@ Why each cost is small:
   registry directly (no search); the rest is a few compares on one slot.
   The check for ancestors being deleted runs only inside callbacks,
   where it can matter. The class check is skipped for `Handle<Obj>`.
+- **Views from getters.** Inside callbacks, a getter that returns an
+  object also reads the construction log: one load when the log is empty,
+  a scan of at most 8 pointers when it is not. Outside callbacks, the
+  getter empties the log with one store instead. The log takes 36 B of
+  `.bss` on 32-bit targets with handles.
 - **Trampolines.** The closure is zero-sized and its 4 bytes of data are
   stored by value in LVGL's user data, so the trampoline loads nothing
   extra. The shared part (the tier mask and the depth counter) is one
