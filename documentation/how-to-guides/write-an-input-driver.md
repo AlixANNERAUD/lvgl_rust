@@ -120,6 +120,10 @@ device to another group, use `Indev::set_group` with a `Handle<Group>`.
 A view of a group or device that raw code created holds only while no
 raw code deletes it.
 
+To lend keypads and encoders to a dialog's group and give their previous
+groups back afterwards, see
+[Move input to a modal group](move-input-to-a-modal-group.md).
+
 ### 4. Map hardware buttons to points of the screen
 
 A button device presses a point of the screen for each button id. LVGL
@@ -190,4 +194,5 @@ They fail with `Error::OutOfMemory` if the block cannot be allocated.
 ## See also
 
 - [Handle events](handle-events.md)
+- [Move input to a modal group](move-input-to-a-modal-group.md)
 - [API overview](../reference/api-overview.md)
