@@ -212,7 +212,8 @@ exclusive access:
 use lvgl_rust::{DisplayEvent, DisplayEventCode};
 
 // `on` takes a closure without captures, as `Obj::on` does; `on_with`
-// carries a `UserData` value.
+// carries a `UserData` value and, with the `heap` feature, `on_boxed`
+// carries any state.
 let sub = display.on(&mut lv, DisplayEventCode::SCREEN_LOADED, |e: &DisplayEvent<'_>| {
     if let Some(screen) = e.screen() {
         // Shared work only, as in any handler: here, the new screen.
@@ -232,8 +233,10 @@ sub.remove(&mut lv, &display)?;
   the object as a top-level object of the display.
 - LVGL removes every handler of a display after `DELETE`. A subscription
   that outlives its display returns `Error::Dead` from `remove`.
-- At `DELETE`, do not read driver data or draw buffers: the driver of the
-  display may have freed them already.
+- At `DELETE`, do not read the data of a driver that raw code set up: its
+  own `DELETE` handler may have freed it. The driver and the draw buffers
+  of a display made by `Display::create` are still valid then, but the
+  event gives no access to them.
 - LVGL 9.6 sends the screen load codes to the display only for loads
   without animation. To follow animated loads, register on the screens
   (`SCREEN_LOAD_START` and the other codes go to them in both cases).

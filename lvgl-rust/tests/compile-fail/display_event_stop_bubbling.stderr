@@ -1,0 +1,5 @@
+error[E0599]: no method named `stop_bubbling` found for reference `&DisplayEvent<'_>` in the current scope
+ --> tests/compile-fail/display_event_stop_bubbling.rs:7:11
+  |
+7 |     event.stop_bubbling();
+  |           ^^^^^^^^^^^^^ method not found in `&DisplayEvent<'_>`

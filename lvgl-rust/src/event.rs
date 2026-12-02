@@ -530,17 +530,17 @@ impl Obj {
     }
 }
 
-/// Header of an [`Obj::on_boxed`] closure: the deferred-free link, its
-/// code, the frames running it, and whether its object was deleted
-/// meanwhile. 8 bytes on 32-bit targets; the link comes first, so the
-/// other fields stay readable once the block is queued.
+/// Header of an [`Obj::on_boxed`] or `Display::on_boxed` closure: the
+/// deferred-free link, its code, the frames running it, and whether its
+/// object was deleted meanwhile. 8 bytes on 32-bit targets; the link comes
+/// first, so the other fields stay readable once the block is queued.
 #[cfg(feature = "heap")]
 #[repr(C)]
-struct BoxedHandler {
-    link: *mut c_void,
-    code: u16,
-    busy: u8,
-    doomed: bool,
+pub(crate) struct BoxedHandler {
+    pub(crate) link: *mut c_void,
+    pub(crate) code: u16,
+    pub(crate) busy: u8,
+    pub(crate) doomed: bool,
 }
 
 #[cfg(feature = "heap")]

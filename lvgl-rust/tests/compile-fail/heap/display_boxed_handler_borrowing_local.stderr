@@ -1,0 +1,20 @@
+error[E0373]: closure may outlive the current function, but it borrows `name`, which is owned by the current function
+  --> tests/compile-fail/heap/display_boxed_handler_borrowing_local.rs:8:60
+   |
+ 8 |     let _ = display.on_boxed(lv, DisplayEventCode::DELETE, |_: &DisplayEvent<'_>| {
+   |                                                            ^^^^^^^^^^^^^^^^^^^^^^ may outlive borrowed value `name`
+ 9 |         let _ = name.len();
+   |                 ---- `name` is borrowed here
+   |
+note: function requires argument type to outlive `'static`
+  --> tests/compile-fail/heap/display_boxed_handler_borrowing_local.rs:8:13
+   |
+ 8 |       let _ = display.on_boxed(lv, DisplayEventCode::DELETE, |_: &DisplayEvent<'_>| {
+   |  _____________^
+ 9 | |         let _ = name.len();
+10 | |     });
+   | |______^
+help: to force the closure to take ownership of `name` (and any other referenced variables), use the `move` keyword
+   |
+ 8 |     let _ = display.on_boxed(lv, DisplayEventCode::DELETE, move |_: &DisplayEvent<'_>| {
+   |                                                            ++++

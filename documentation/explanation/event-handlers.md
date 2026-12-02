@@ -101,7 +101,7 @@ it to displays (`display` in `events.toml`, from the call sites of
 9.6, the four screen load codes and `DELETE`. Custom codes are refused
 there, since safe code cannot send display events.
 
-`Display::on` and `on_with` register display handlers. They
+`Display::on`, `on_with` and `on_boxed` register display handlers. They
 take a `DisplayEventCode`, a type without a constructor from an
 `EventCode`. Each of its constants is checked against
 `display_handler_allowed` when the crate is built, so an audit that
@@ -113,7 +113,8 @@ The handler gets a `DisplayEvent`: shared access (`lv()`), the code and,
 for the screen load codes, the screen (`screen()`). It has no raw display
 pointer, no user data cast, `stop_bubbling` or `stop_processing`. A
 stopped traversal at `DELETE` would hide the event from the handlers added
-after it, which release their own state there.
+after it, which release their own state there (a boxed closure is dropped
+by its `DELETE`).
 
 Registration takes `&mut Lvgl`, so no handler is added while LVGL is
 sending to the display (adding one reallocates the handler list). A
@@ -130,8 +131,35 @@ parameter gives `None`.
 
 **Lifetime.** After `DELETE`, LVGL removes every handler of the display
 (`lv_display.c:206-207`), also inside `Lvgl::deinit` (`lv_deinit` deletes
-the displays). `DisplaySub::remove` removes a handler of a live display. A
-subscription cannot use a registry slot: the registry has no kind for it.
+the displays). A boxed closure is dropped by that `DELETE`, and its block
+is freed at the next drain, except inside `Lvgl::deinit` (below).
+`DisplaySub::remove` removes a handler of a live display, and drops a
+boxed closure at once.
+
+Inside `Lvgl::deinit` the block is not freed. After the closure is
+dropped, `lv_display_delete` keeps the descriptors in the list until
+`lv_event_remove_all` (`lv_display.c:205-207`). A later handler of the same
+`DELETE` can call a shared function that sends another event to the
+display (`lv_obj_invalidate` sends `INVALIDATE_AREA`), and the trampoline
+then reads the header of its block (`doomed`, `busy`). During `deinit`,
+the deferred-free list frees blocks at once. This is sound for objects,
+since a view of an object under deletion is refused and so no handler
+sends to it, but not here. The header stays readable and marks the
+closure as dropped, so the trampoline returns. The block leaks only in
+`deinit`, which is terminal: LVGL's builtin heap is discarded at the end
+of `lv_deinit`. With the C library's `malloc` or the `allocator` feature,
+the block stays allocated until the process ends.
+
+A boxed display handler makes the same trust assumption as `Obj::on_boxed`:
+LVGL sends `DELETE` only when it deletes the display. Raw code that sends
+`DELETE` to a live display (`lv_display_send_event`, which is `unsafe`)
+makes the trampoline drop the closure and queue its block. The next drain
+frees the block while the handler is still registered, and the next event
+to the display reads freed memory. A later `DisplaySub::remove` drops the
+closure a second time and frees the block a second time. Safe code cannot
+send events to a display.
+
+A subscription cannot use a registry slot: the registry has no kind for it.
 Instead, each display receives an identifier at its first subscription
 (4 bytes in the crate's state of the display, taken from a counter with a
 load and a store under exclusive access). `remove` compares it with the
@@ -150,9 +178,14 @@ it creates the display. LVGL runs the handlers of a list in the order of
 registration, after a first pass for the handlers with the
 `LV_EVENT_PREPROCESS` flag (`lv_event.c:91-94`). Safe code registers no
 preprocess handler. A display handler that safe code adds later therefore
-runs after the driver freed its data. At `DELETE`, a `DisplayEvent` gives
+runs after such a driver freed its data. At `DELETE`, a `DisplayEvent` gives
 no access to driver data or draw buffers, and a closure must not read them
 through other means.
+
+The driver and the buffers of a display made by `Display::create` are
+different: `Display::try_delete` releases them after `lv_display_delete`
+returns, so they are still valid at `DELETE`. The restriction stays, since
+a `DisplayEvent` cannot tell which driver a display has.
 
 For the screen load codes, LVGL runs the display's handlers before the
 handlers of the screen (`lv_display.c:1641-1673`).

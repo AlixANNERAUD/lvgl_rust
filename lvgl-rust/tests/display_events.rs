@@ -1,4 +1,4 @@
-//! Display event handlers (`Display::on`, `on_with`): which
+//! Display event handlers (`Display::on`, `on_with`, `on_boxed`): which
 //! events reach them, what `screen` checks, and what happens when handlers
 //! are removed or the display is deleted. Raw calls create and load the
 //! screens, so the same file runs with and without handles.
@@ -7,6 +7,8 @@ use lvgl_rust::{
     Display, DisplayCell, DisplayEvent, DisplayEventCode as Code, DrawBuf, DrawBuffers, Error,
     Flush, FlushRequest, Lvgl, LvglAccess, RenderMode, Session, sys, tick_inc,
 };
+#[cfg(feature = "heap")]
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, MutexGuard};
 
 /// Whether LVGL is initialized, under the lock.
@@ -88,6 +90,21 @@ fn take_log() -> Vec<Seen> {
     std::mem::take(&mut *LOG.lock().unwrap())
 }
 
+/// Drops of the `Probe`s that the test closures capture.
+#[cfg(feature = "heap")]
+static DROPS: AtomicU32 = AtomicU32::new(0);
+
+/// A closure value whose drop is counted.
+#[cfg(feature = "heap")]
+struct Probe(&'static AtomicU32);
+
+#[cfg(feature = "heap")]
+impl Drop for Probe {
+    fn drop(&mut self) {
+        self.0.fetch_add(1, Relaxed);
+    }
+}
+
 fn screen_of(display: &Display) -> usize {
     // SAFETY: under the token, a live display.
     unsafe { sys::lv_display_get_screen_active(display.as_ptr()) as usize }
@@ -160,7 +177,7 @@ fn an_immediate_load_reaches_the_display_in_order() {
 }
 
 #[test]
-fn removed_handlers_stop() {
+fn removed_handlers_stop_and_boxed_closures_are_dropped() {
     let mut guard = guard();
     let mut lv = session(&mut guard);
     take_log();
@@ -168,7 +185,20 @@ fn removed_handlers_stop() {
     let plain = display
         .on_with(&mut lv, Code::SCREEN_LOADED, 7, tagged)
         .unwrap();
-    let kept = display
+    // The second handler is a boxed closure with `heap`, else a plain one.
+    #[cfg(feature = "heap")]
+    let other = {
+        DROPS.store(0, Relaxed);
+        let probe = Probe(&DROPS);
+        display
+            .on_boxed(&mut lv, Code::SCREEN_LOADED, move |event| {
+                let _ = &probe;
+                log(8, event);
+            })
+            .unwrap()
+    };
+    #[cfg(not(feature = "heap"))]
+    let other = display
         .on_with(&mut lv, Code::SCREEN_LOADED, 8, tagged)
         .unwrap();
 
@@ -191,11 +221,18 @@ fn removed_handlers_stop() {
         [(8, Code::SCREEN_LOADED, Some(second as usize))]
     );
 
-    kept.remove(&mut lv, &display).unwrap();
+    // Removing a boxed handler drops its closure at once.
+    #[cfg(feature = "heap")]
+    assert_eq!(DROPS.load(Relaxed), 0);
+    other.remove(&mut lv, &display).unwrap();
+    #[cfg(feature = "heap")]
+    assert_eq!(DROPS.load(Relaxed), 1);
     let third = new_screen();
     load_now(third);
     assert_eq!(take_log(), []);
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+    #[cfg(feature = "heap")]
+    assert_eq!(DROPS.load(Relaxed), 1);
 }
 
 #[test]
@@ -205,16 +242,41 @@ fn deleting_the_display_sends_delete_once() {
     take_log();
     let display = display(&mut lv, &CELL_A, &BUFFER_A);
     let plain = display.on(&mut lv, Code::DELETE, untagged).unwrap();
+    // A boxed closure is dropped by that `DELETE`, once.
+    #[cfg(feature = "heap")]
+    let boxed = {
+        DROPS.store(0, Relaxed);
+        let probe = Probe(&DROPS);
+        display
+            .on_boxed(&mut lv, Code::DELETE, move |event| {
+                let _ = &probe;
+                log(8, event);
+            })
+            .unwrap()
+    };
     // Screens and layers go after the display's own `DELETE`.
     new_screen();
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 
-    // `DELETE` has no screen. The handler sees it once and is gone.
-    assert_eq!(take_log(), [(0, Code::DELETE, None)]);
+    // `DELETE` has no screen. The handlers see it once and are gone.
+    #[cfg_attr(not(feature = "heap"), allow(unused_mut))]
+    let mut expected = vec![(0, Code::DELETE, None)];
+    #[cfg(feature = "heap")]
+    expected.push((8, Code::DELETE, None));
+    assert_eq!(take_log(), expected);
+    #[cfg(feature = "heap")]
+    assert_eq!(DROPS.load(Relaxed), 1);
+    // The blocks are freed at the next drain.
+    run(&mut lv, 1);
 
-    // The subscription outlives the display: removing it reports it.
+    // The subscriptions outlive the display: removing them reports it.
     let other = display_b(&mut lv);
     assert_eq!(plain.remove(&mut lv, &other).err(), Some(Error::Dead));
+    #[cfg(feature = "heap")]
+    {
+        assert_eq!(boxed.remove(&mut lv, &other).err(), Some(Error::Dead));
+        assert_eq!(DROPS.load(Relaxed), 1);
+    }
     other.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
 
