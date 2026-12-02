@@ -63,6 +63,15 @@ extern "C"
      */
     bool lvgl_sys_display_reshape_buffers(lv_display_t * disp);
 
+    /**
+     * Whether `obj` is an object without parent that `disp` lists: one of its
+     * screens or layers (`disp->screens`, filled by `lv_obj_create(NULL)`).
+     * Only compares pointers: `obj` may be dangling or garbage, and either
+     * argument may be NULL (false). Used to check the parameter that a raw
+     * sender passes with a screen load event.
+     */
+    bool lvgl_sys_display_has_screen(const lv_display_t * disp, const lv_obj_t * obj);
+
     /** Removes the image cache entries decoded from `src` (forwards to
      *  `lv_image_cache_drop`, which LVGL declares in a private header). */
     void lvgl_sys_image_cache_drop(const void * src);
