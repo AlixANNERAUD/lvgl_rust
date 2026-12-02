@@ -55,6 +55,7 @@ mod chart;
 mod component;
 mod counters;
 mod display;
+mod display_event;
 mod error;
 mod event;
 #[cfg(lv_use_grid)]
@@ -208,6 +209,7 @@ pub use display::{
     Display, DisplayCell, DisplayFormat, DrawBuffers, Flush, FlushDone, FlushRequest, RenderMode,
     Rotation,
 };
+pub use display_event::{DisplayEvent, DisplayEventCode, DisplaySub};
 pub use error::Error;
 #[cfg(not(lvgl_rust_views_only))]
 pub use event::EventSub;

@@ -182,6 +182,11 @@ pub fn handler_allowed(code: EventCode) -> bool {
 /// which runs before handlers added later: at `DELETE`, a display handler
 /// must not read driver data or draw buffers.
 ///
+/// [`Display::on`](crate::Display::on) and its variants use this set: they
+/// take a [`DisplayEventCode`](crate::DisplayEventCode), whose constants are
+/// checked against it when the crate is built. Raw handlers (registered
+/// through `sys`) get no check from this function.
+///
 /// A `const fn`, so that code can assert at build time that the audit still
 /// allows the codes it relies on.
 pub const fn display_handler_allowed(code: EventCode) -> bool {

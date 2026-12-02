@@ -1,0 +1,24 @@
+error[E0080]: evaluation panicked: use on_with for state
+ --> $RUST/core/src/panic.rs
+  |
+  = note: evaluation of `lvgl_rust::display_event::<impl lvgl_rust::Display>::on::<{closure@$DIR/tests/compile-fail/display_handler_capturing_state.rs:9:61: 9:69}, ()>::{constant#0}` failed here
+  |
+ ::: src/display_event.rs
+  |
+  |         const { assert!(mem::size_of::<F>() == 0, "use on_with for state") };
+  |                 ---------------------------------------------------------- in this macro invocation
+
+note: erroneous constant encountered
+ --> src/display_event.rs
+  |
+  |         const { assert!(mem::size_of::<F>() == 0, "use on_with for state") };
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+note: the above error was encountered while instantiating `fn lvgl_rust::display_event::<impl lvgl_rust::Display>::on::<{closure@$DIR/tests/compile-fail/display_handler_capturing_state.rs:9:61: 9:69}, ()>`
+  --> tests/compile-fail/display_handler_capturing_state.rs:9:13
+   |
+ 9 |       let _ = display.on(lv, DisplayEventCode::SCREEN_LOADED, move |_| {
+   |  _____________^
+10 | |         let _ = count + 1;
+11 | |     });
+   | |______^

@@ -1,6 +1,10 @@
 //! Session lifecycle, in its own process because `deinit` is terminal.
 
-use lvgl_rust::{Error, Lvgl, LvglAccess, Obj, init, sys, tick_inc};
+use lvgl_rust::{
+    Display, DisplayCell, DisplayEvent, DisplayEventCode, DrawBuf, DrawBuffers, Error, Flush,
+    FlushRequest, Lvgl, LvglAccess, Obj, RenderMode, init, sys, tick_inc,
+};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 struct Guard;
 
@@ -59,11 +63,28 @@ fn init_enter_deinit() {
         unsafe { sys::lv_obj_add_event_cb(raw, Some(count_after), DELETE, core::ptr::null_mut()) };
     }
 
+    // `lv_deinit` deletes the displays: their `DELETE` handlers run inside
+    // `deinit`.
+    let display = Display::create(
+        &mut lv,
+        &DISPLAY_CELL,
+        Panel,
+        32,
+        32,
+        DrawBuffers::single(&DISPLAY_BUFFER),
+        RenderMode::Partial,
+    )
+    .unwrap();
+    let _ = display
+        .on(&mut lv, DisplayEventCode::DELETE, count_display_delete)
+        .unwrap();
+
     // Objects still tracked when LVGL shuts down reach the free observer.
     #[cfg(lvgl_rust_free_observer)]
     lv.set_free_observer(record).unwrap();
 
     Lvgl::deinit(lv).unwrap();
+    assert_eq!(DISPLAY_DELETES.load(Relaxed), 1);
     #[cfg(lvgl_rust_free_observer)]
     {
         let freed = FREED.lock().unwrap();
@@ -89,6 +110,22 @@ fn init_enter_deinit() {
         drop(owned);
         let _ = handle;
     }
+}
+
+struct Panel;
+
+impl Flush for Panel {
+    fn flush(&mut self, _req: FlushRequest<'_>) {}
+}
+
+static DISPLAY_CELL: DisplayCell<Panel> = DisplayCell::new();
+static DISPLAY_BUFFER: DrawBuf<1024> = DrawBuf::new();
+static DISPLAY_DELETES: AtomicU32 = AtomicU32::new(0);
+
+fn count_display_delete(event: &DisplayEvent<'_>) {
+    assert_eq!(event.code(), DisplayEventCode::DELETE);
+    assert!(event.screen().is_none());
+    DISPLAY_DELETES.fetch_add(1, Relaxed);
 }
 
 #[cfg(lvgl_rust_free_observer)]

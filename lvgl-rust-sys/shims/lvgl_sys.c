@@ -91,6 +91,15 @@ bool lvgl_sys_display_reshape_buffers(lv_display_t * disp)
     return fits;
 }
 
+bool lvgl_sys_display_has_screen(const lv_display_t * disp, const lv_obj_t * obj)
+{
+    if(disp == NULL || obj == NULL) return false;
+    for(uint32_t i = 0; i < disp->screen_cnt; i++) {
+        if(disp->screens[i] == obj) return true;
+    }
+    return false;
+}
+
 void lvgl_sys_image_cache_drop(const void * src)
 {
     lv_image_cache_drop(src);

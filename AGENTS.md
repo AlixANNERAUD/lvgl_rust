@@ -47,6 +47,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-sys/tests/common/mod.rs` | Shared helpers for the integration tests. |
 | `lvgl-rust-sys/tests/fixtures/font_incremental/` | Package used by the incremental rebuild test. |
 | `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
+| `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`. |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
 | `lvgl-rust/conf/lv_conf.h` | Second vendored configuration, with the OBJ_ID hooks the registry needs. |
 | `lvgl-rust/build.rs` | Checks the `-sys` build (linked, OBJ_ID config) and writes `config.rs` (`LVGL_RUST_HANDLE_SLOTS`, `LVGL_RUST_MAX_CALLBACK_DEPTH`). |
@@ -251,8 +252,16 @@ What the suites cover:
   before one drain, previous and scope groups deleted during the scope,
   and devices deleted, replaced or changed to another kind during the
   scope.
+- `lvgl-rust/tests/display_events.rs`: `Display::on` and `on_with`: the
+  order of the four codes of an immediate load and the silence of an
+  animated one, removal, `DELETE` (seen once), a stale subscription
+  after the display was deleted, in another cell reuse and on another
+  display (`Dead`), and `screen()` against parameters a raw sender passes
+  (a screen of another display, a deleted screen, garbage, NULL, a layer).
+  Raw calls create and load the screens, so it also runs views-only.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
-  its own process).
+  its own process), with a display handler: `DELETE` reaches it inside
+  `deinit`.
 - `lvgl-rust/tests/compile_fail.rs`: trybuild cases
   (`tests/compile-fail/**/*.rs`, with `async/` and `heap/` for those
   features) that must fail to build, each with its expected `.stderr`: views
@@ -262,9 +271,11 @@ What the suites cover:
   values crossing threads or given to `on`/`timer`/`post`, capturing
   closures (post-monomorphization `const` asserts: trybuild builds to
   codegen, so they are caught), exclusive calls from handlers, event
-  codes sent without the access they need, `Owned`,
-  `Handle` and `StaticRx` misuse, non-`'static` retained data. Ignored by
-  plain `cargo test` (rustc's messages change between versions); `mise run
+  codes sent without the access they need, display handlers (a capturing
+  closure, an event or screen kept past the handler, an exclusive call, a
+  `stop_processing`, an `EventCode` given for a `DisplayEventCode`),
+  `Owned`, `Handle` and `StaticRx` misuse, non-`'static` retained data.
+  Ignored by plain `cargo test` (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
   with `TRYBUILD=overwrite mise run test-compile-fail` and check that every
@@ -603,6 +614,8 @@ are left out):
   `lv_display_send_event`, with that constant code); `why` names the
   sending functions. The generator emits `HANDLER_DISPLAY` (shared and
   `display`), which `display_handler_allowed` (`event.rs`) tests.
+  `DisplayEventCode` (`display_event.rs`) asserts it for each of its
+  constants at build time.
 
 ### Held-region analysis (`held.rs`)
 
@@ -684,6 +697,20 @@ review the `access.toml` and `events.toml` diffs.
   leaked safely): a thread-local would carry it into restricted handlers,
   which is why `LvglAccess` forbids `'static` guards. Change the tiers
   through `audit.toml` and `mise run audit`, never by hand.
+- **Display handlers.** `Display::on` and `on_with` (`display_event.rs`)
+  take `&mut Lvgl`, since LVGL may be sending to the display's list, and a
+  `DisplayEventCode` that has no constructor from an `EventCode`.
+  `DisplayEvent` offers no `stop_processing` and no `stop_bubbling`: at
+  `DELETE`, a stopped traversal would hide the event from the handlers
+  added after it. `screen()` compares the parameter with `disp->screens`
+  (`lvgl_sys_display_has_screen`) before it reads it, since raw code can
+  send a screen load code with any parameter. A handler gives
+  no access to driver data at `DELETE`: drivers free it in handlers that
+  run first. A subscription checks the 4-byte identifier of its display
+  (`subscription_id` in `DisplayCore`, a load and a store, reset in
+  `install` because cells are reused), not a registry slot. LVGL 9.6 sends
+  the screen load codes to a display only for loads without animation.
+  Do not add a crate-side forwarder for animated loads.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

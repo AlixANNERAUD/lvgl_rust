@@ -1,0 +1,7 @@
+error: lifetime may not live long enough
+ --> tests/compile-fail/display_event_escaping_handler.rs:7:5
+  |
+6 | fn escape(event: &DisplayEvent<'_>) -> &'static Obj {
+  |           ----- has type `&DisplayEvent<'1>`
+7 |     event.screen().unwrap()
+  |     ^^^^^^^^^^^^^^^^^^^^^^^ returning this value requires that `'1` must outlive `'static`

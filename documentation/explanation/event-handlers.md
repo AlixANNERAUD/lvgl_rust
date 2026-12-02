@@ -47,6 +47,9 @@ tier for every event code, in `events.toml`.
 | restricted | `HIT_TEST`, `COVER_CHECK`, `REFR_EXT_DRAW_SIZE`, `GET_SELF_SIZE`, the `DRAW_*` codes, `DRAW_TASK_ADDED` | a `QueryEvent`: the typed parameter only | `on_query`, `on_query_with`, `on_query_fn` |
 | none | `CREATE`, and display and refresh codes (`INVALIDATE_AREA`, `REFR_*`, `RENDER_*`, `FLUSH_*`, `VSYNC`, ...) | nothing | refused |
 
+Codes that LVGL sends to displays have their own registration, described
+in [Display events](#display-events).
+
 **Shared** codes are those whose send sites hold nothing a shared call
 could free, or where LVGL checks at run time (an event list being
 traversed, an animation list that changed) and the audit records the
@@ -98,25 +101,74 @@ it to displays (`display` in `events.toml`, from the call sites of
 9.6, the four screen load codes and `DELETE`. Custom codes are refused
 there, since safe code cannot send display events.
 
-The audit compiles no display driver (`lvgl-rust/conf` enables none), so
-this check does not cover the handlers that drivers register on their
-displays. Some drivers free their data in their own `DELETE` handler, for
-example SDL (`lv_sdl_window.c:94`, `346-361`), the Linux framebuffer
+`Display::on` and `on_with` register display handlers. They
+take a `DisplayEventCode`, a type without a constructor from an
+`EventCode`. Each of its constants is checked against
+`display_handler_allowed` when the crate is built, so an audit that
+removes a code from the set breaks the build and no handler receives a
+code that is not safe. The trampolines test the set again before they run
+the user's function.
+
+The handler gets a `DisplayEvent`: shared access (`lv()`), the code and,
+for the screen load codes, the screen (`screen()`). It has no raw display
+pointer, no user data cast, `stop_bubbling` or `stop_processing`. A
+stopped traversal at `DELETE` would hide the event from the handlers added
+after it, which release their own state there.
+
+Registration takes `&mut Lvgl`, so no handler is added while LVGL is
+sending to the display (adding one reallocates the handler list). A
+shared-access caller could not prove that.
+
+**The screen.** LVGL passes the screen as the event parameter
+(`lv_display.c:1641-1670`). Safe code cannot send display events, but
+raw code can send a screen load code with any parameter, and an earlier
+handler may have deleted the screen. `screen()` therefore compares the
+address with the top-level objects that LVGL lists for the display that
+sent the event (`disp->screens`: the screens and the layers) before it
+reads anything, and it refuses an object under deletion. A refused
+parameter gives `None`.
+
+**Lifetime.** After `DELETE`, LVGL removes every handler of the display
+(`lv_display.c:206-207`), also inside `Lvgl::deinit` (`lv_deinit` deletes
+the displays). `DisplaySub::remove` removes a handler of a live display. A
+subscription cannot use a registry slot: the registry has no kind for it.
+Instead, each display receives an identifier at its first subscription
+(4 bytes in the crate's state of the display, taken from a counter with a
+load and a store under exclusive access). `remove` compares it with the
+identifier of the `Display` it gets, so the subscription of a deleted
+display never removes a handler of a display that was created later in the
+same cell, or at the same address. It returns `Error::Dead` then.
+
+**What a handler cannot see.** The audit compiles no display driver
+(`lvgl-rust/conf` enables none), so this check does not cover the
+handlers that drivers register on their displays. Some drivers free their
+data in their own `DELETE` handler, for example SDL
+(`lv_sdl_window.c:94`, `346-361`), the Linux framebuffer
 (`lv_linux_fbdev.c:134`, `393`), DRM (`lv_linux_drm.c:153`, `1085`) and
 X11 (`lv_x11_display.c:372`, `189`). A driver registers its handler when
 it creates the display. LVGL runs the handlers of a list in the order of
 registration, after a first pass for the handlers with the
 `LV_EVENT_PREPROCESS` flag (`lv_event.c:91-94`). Safe code registers no
 preprocess handler. A display handler that safe code adds later therefore
-runs after the driver freed its data. At `DELETE`, a display handler must
-not read driver data or draw buffers.
+runs after the driver freed its data. At `DELETE`, a `DisplayEvent` gives
+no access to driver data or draw buffers, and a closure must not read them
+through other means.
 
 For the screen load codes, LVGL runs the display's handlers before the
 handlers of the screen (`lv_display.c:1641-1673`).
 
-LVGL sends the screen load codes to the display only for a load without
-animation. An animated load (a time or a delay above 0) sends them only
-to the screens (`lv_display.c:1036, 1699, 1726-1730`).
+**Animated loads are not seen.** LVGL 9.6 sends the screen load codes to
+the display only from `load_new_screen`, that is, for a load without
+animation (and when a new load finishes a pending one). A load with an
+animation (a time or a delay above 0) sends `SCREEN_UNLOAD_START`,
+`SCREEN_LOAD_START`, `SCREEN_LOADED` and `SCREEN_UNLOADED` only to the
+screens (`lv_display.c:1036`, `1699`, `1726-1730`). A display handler does
+not see it. The crate does not forward these events: a handler on the
+screens sees them.
+
+**Which displays.** Only displays made by `Display::create` and
+`Display::create_boxed` have a `Display` to subscribe on. A display that
+raw code created cannot be observed.
 
 ### Sending events
 
