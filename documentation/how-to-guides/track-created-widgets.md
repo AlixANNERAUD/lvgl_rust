@@ -11,9 +11,10 @@ leaves out the system layer (see the pitfalls).
 LVGL has no event for "a widget was created on this display". It sends
 `CHILD_CREATED` to the parent of the new widget. This guide builds the
 observer from three parts: a `CHILD_CREATED` handler on the active screen
-and on the top and bottom layers of the display, the same handler added to each screen that
-is loaded later (a display handler on `SCREEN_LOAD_START` does that), and a
-way to catch up after a screen was loaded with an animation.
+and on the top and bottom layers of the display, the same handler added to
+each screen that is loaded later (a display handler on `SCREEN_LOAD_START`
+does that), and a way to catch up after a screen was loaded with an
+animation.
 
 The code below is the `tracker` module of
 [`lvgl-rust/tests/created_widgets.rs`](../../lvgl-rust/tests/created_widgets.rs),
@@ -170,8 +171,11 @@ event list of the screen, which is another list.
 One case exists where the list of the screen is in use: raw code loads a
 screen from inside one of the handlers of that same screen. `observe` then
 returns `Error::Busy`, and the code posts a retry for the next drain. The
-retry needs a handle of the screen, which takes a registry slot: if the
-registry is full, the retry is lost and the screen stays unobserved. The
+retry needs a handle of the screen, which takes a registry slot, and a
+slot of the `post` queue (`LVGL_RUST_POST_SLOTS`, default 4). The code
+discards the errors of both (`let _ = event.lv().post(...)`). If the
+registry is full, or if `post` refuses the request because its queue is
+full, the retry is lost and the screen stays unobserved. The
 `start` function registers the display handler first and calls
 `synchronize` second. Nothing runs between them: `start` holds exclusive
 access.
@@ -180,7 +184,7 @@ access.
 /// Starts to track `display`: its layers and screens now, every screen
 /// that is loaded without an animation later.
 pub fn start<R: Report>(lv: &mut Lvgl, display: &Display) -> Result<DisplaySub, Error> {
-    let sub = display.on(lv, DisplayEventCode::SCREEN_LOAD_START, |event| {
+    let subscription = display.on(lv, DisplayEventCode::SCREEN_LOAD_START, |event| {
         let Some(screen) = event.screen() else { return };
         // LVGL is sending to the display, not to the screen: `observe`
         // fails only if raw code loads a screen from one of its own
@@ -193,10 +197,10 @@ pub fn start<R: Report>(lv: &mut Lvgl, display: &Display) -> Result<DisplaySub, 
     })?;
     if let Err(error) = synchronize::<R>(lv, display) {
         // Do not leave a handler that nothing can remove.
-        let _ = sub.remove(lv, display);
+        let _ = subscription.remove(lv, display);
         return Err(error);
     }
-    Ok(sub)
+    Ok(subscription)
 }
 
 fn retry<R: Report>(lv: &mut Lvgl, screen: Handle<Obj>) {
@@ -266,13 +270,24 @@ layers and their handlers.
   posted function, where LVGL has finished building.
 - **`stop_bubbling`.** A handler on a widget that calls `stop_bubbling` on a
   `CHILD_CREATED` event hides the new widgets under it from the screen.
-  Such a widget is not covered. Put a handler on it with `observe` if you
-  need those widgets.
+  Such a widget is not covered. Calling `observe` on that widget does not
+  fix this cleanly: `observe` reports the children that exist already, and
+  the screen reported them before. It also reports each future child
+  twice whenever the event bubbles on, once from the widget and once from
+  the screen. If you need those widgets, make `created` ignore a widget it
+  has seen already, and call `observe` only on a widget whose handler
+  stops the bubbling every time.
 - **The system layer.** The observer does not cover it. LVGL puts the cursor
   of an input device and the labels of its monitors there and keeps
   pointers to them, so a safe view of that layer would let your code delete
   or clean away objects that LVGL still uses. Widgets that raw code or LVGL
   creates in the system layer are not reported.
+- **The user flag.** `observe` skips a screen or layer whose user flag bit
+  `OBSERVED` is set, and it returns `Ok` without a warning. The flag does
+  not say who set it. If a component sets that bit on a screen, or if two
+  trackers use the same bit, `observe` skips the screen: it gets no
+  handler, and its widgets are never reported. Give each tracker its own
+  bit, and keep that bit out of the other components of your application.
 - **Screens that are not loaded.** A screen that the application creates and
   does not load is not observed. The widgets created on it are reported
   when `observe` runs for that screen, which can be late.

@@ -76,7 +76,7 @@ mod tracker {
     /// Starts to track `display`: its layers and screens now, every screen
     /// that is loaded without an animation later.
     pub fn start<R: Report>(lv: &mut Lvgl, display: &Display) -> Result<DisplaySub, Error> {
-        let sub = display.on(lv, DisplayEventCode::SCREEN_LOAD_START, |event| {
+        let subscription = display.on(lv, DisplayEventCode::SCREEN_LOAD_START, |event| {
             let Some(screen) = event.screen() else { return };
             // LVGL is sending to the display, not to the screen: `observe`
             // fails only if raw code loads a screen from one of its own
@@ -89,10 +89,10 @@ mod tracker {
         })?;
         if let Err(error) = synchronize::<R>(lv, display) {
             // Do not leave a handler that nothing can remove.
-            let _ = sub.remove(lv, display);
+            let _ = subscription.remove(lv, display);
             return Err(error);
         }
-        Ok(sub)
+        Ok(subscription)
     }
 
     fn retry<R: Report>(lv: &mut Lvgl, screen: Handle<Obj>) {
@@ -239,7 +239,7 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
     // Created before the start: reported by the start.
     let on_screen = create_in(screen);
     let on_top = create_in(top);
-    let sub = tracker::start::<Record>(&mut lv, &display).unwrap();
+    let subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
     assert_eq!(take_seen(), [address(on_screen), address(on_top),]);
 
     // After the start: the screen and the layers see their direct children.
@@ -257,7 +257,7 @@ fn widgets_on_screens_and_layers_are_reported_before_and_after_the_start() {
         [address(nested), address(deeper), address(in_layer),]
     );
 
-    sub.remove(&mut lv, &display).unwrap();
+    subscription.remove(&mut lv, &display).unwrap();
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
 
@@ -271,7 +271,7 @@ fn nested_widgets_that_exist_at_the_start_are_reported_parents_first() {
     let outer = create_in(screen);
     let inner = create_in(outer);
     let innermost = create_in(inner);
-    let _sub = tracker::start::<Record>(&mut lv, &display).unwrap();
+    let _subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
     assert_eq!(
         take_seen(),
         [address(outer), address(inner), address(innermost),]
@@ -286,7 +286,7 @@ fn screens_loaded_later_are_observed_once() {
     take_seen();
     let display = display(&mut lv);
     let first = active(&display);
-    let _sub = tracker::start::<Record>(&mut lv, &display).unwrap();
+    let _subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
     assert_eq!(handler_count(first), 1);
 
     // A screen that has a widget before its first load: the load start
@@ -320,7 +320,7 @@ fn an_animated_load_needs_the_screen_to_be_observed_by_the_application() {
     let mut lv = session(&mut guard);
     take_seen();
     let display = display(&mut lv);
-    let _sub = tracker::start::<Record>(&mut lv, &display).unwrap();
+    let _subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
 
     // The display handler does not see an animated load: the screen has no
     // handler, and its widgets are not reported.
@@ -368,6 +368,48 @@ fn an_animated_load_needs_the_screen_to_be_observed_by_the_application() {
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
     drop(owned);
 }
+
+#[test]
+fn a_display_without_an_active_screen_is_tracked_through_its_layers_and_later_screens() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_seen();
+    let display = display(&mut lv);
+    let (screen, top) = (active(&display), layer_top(&display));
+    let on_top = create_in(top);
+
+    // LVGL clears the pointer of the active screen when raw code deletes it
+    // (`lv_obj_tree.c:82-85`): `screen_active` gives `None`. The layers stay.
+    // SAFETY: under the token, a live screen that no safe value owns.
+    unsafe { sys::lv_obj_delete(screen) };
+    assert_eq!(active(&display), std::ptr::null_mut());
+    assert!(display.screen_active(&lv).is_none());
+    assert!(display.layer_top(&lv).is_some());
+    assert!(display.layer_bottom(&lv).is_some());
+
+    // `synchronize` skips the missing screen and observes the layers.
+    let _subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
+    assert_eq!(take_seen(), [address(on_top)]);
+    assert_eq!(handler_count(top), 1);
+    let later_on_top = create_in(top);
+    assert_eq!(take_seen(), [address(later_on_top)]);
+
+    // The first screen that is loaded is observed by the display handler.
+    let next = new_screen();
+    let existing = create_in(next);
+    load_now(next);
+    run(&mut lv, 2);
+    assert_eq!(active(&display), next);
+    assert_eq!(take_seen(), [address(existing)]);
+    assert_eq!(handler_count(next), 1);
+
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+// The layers cannot be deleted while their display lives, so the getters of
+// a display never see a deleted layer: safe code refuses (`check_delete`), and
+// raw code that deletes a layer leaves LVGL's pointer to it dangling, which
+// is undefined behaviour before any getter runs. No test reaches that state.
 
 /// What `Probe` saw for each widget it was given, in order: its address and,
 /// if its parent is a text area, whether the label pointer of that text
@@ -436,7 +478,7 @@ fn a_screen_loaded_while_it_receives_an_event_is_observed_at_the_next_drain() {
     let mut lv = session(&mut guard);
     take_seen();
     let display = display(&mut lv);
-    let _sub = tracker::start::<Record>(&mut lv, &display).unwrap();
+    let _subscription = tracker::start::<Record>(&mut lv, &display).unwrap();
 
     let screen = new_screen();
     let existing = create_in(screen);
