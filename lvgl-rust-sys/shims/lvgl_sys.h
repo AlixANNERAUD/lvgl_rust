@@ -76,6 +76,46 @@ extern "C"
      *  `lv_image_cache_drop`, which LVGL declares in a private header). */
     void lvgl_sys_image_cache_drop(const void * src);
 
+    /**
+     * The fields of a class descriptor that `lvgl_sys_obj_class_init` writes.
+     * `lv_obj_class_t` is declared in a private header and has bitfields, so
+     * Rust code cannot build one. A zero value inherits from the base
+     * class, as in a zero-initialized descriptor, except for
+     * `theme_inheritable`.
+     */
+    typedef struct {
+        const lv_obj_class_t * base_class;
+        void (*constructor_cb)(const lv_obj_class_t * class_p, lv_obj_t * obj);
+        void (*destructor_cb)(const lv_obj_class_t * class_p, lv_obj_t * obj);
+        void (*event_cb)(const lv_obj_class_t * class_p, lv_event_t * e);
+        const char * name;
+        int32_t width_def;
+        int32_t height_def;
+        /** Bytes of an instance, 0 for the size of the base class's. */
+        uint32_t instance_size;
+        /** A `lv_obj_class_editable_t` value. */
+        uint8_t editable;
+        /** A `lv_obj_class_group_def_t` value. */
+        uint8_t group_def;
+        /** A `lv_obj_class_theme_inheritable_t` value. */
+        uint8_t theme_inheritable;
+    } lvgl_sys_obj_class_dsc_t;
+
+    /**
+     * Writes a class descriptor into the `capacity` bytes at `class_p`: the
+     * fields of `dsc`, and zero in every other field. Returns false and
+     * writes nothing if `capacity` is smaller than `sizeof(lv_obj_class_t)`,
+     * `class_p` is not aligned for it, `base_class` or `name` is NULL, a
+     * value does not fit its field, or `instance_size` is not 0 and smaller
+     * than the instance size of the base class.
+     */
+    bool lvgl_sys_obj_class_init(lv_obj_class_t * class_p, size_t capacity,
+                                 const lvgl_sys_obj_class_dsc_t * dsc);
+
+    /** Bytes of an instance of `class_p`: its `instance_size`, or that of
+     *  the nearest base class that sets one. */
+    uint32_t lvgl_sys_obj_class_instance_size(const lv_obj_class_t * class_p);
+
 #if LV_USE_ROLLER
     /** Built-in descriptor for the roller's internal label. */
     extern const lv_obj_class_t lv_roller_label_class;
