@@ -19,7 +19,7 @@
 //! checks); anything else is shared.
 
 use super::identity::{AnimationConfig, AnimationKey, Animations};
-use super::ir::{Arg, Ev, Function, Module, SiteKind, Stored, Target, Val};
+use super::ir::{Arg, Ev, Function, Held, Module, SiteKind, Stored, Target, Val};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -274,6 +274,21 @@ fn constructed_class(f: &Function, c: &Construction, site: usize) -> Option<Stri
     Some(class.clone())
 }
 
+/// The blocks that run from the entry to the end of the function, when
+/// every block on the way has at most one successor (`None`: a branch, a
+/// loop, or a block that is not reachable).
+fn straight_path(held: &Held) -> Option<Vec<usize>> {
+    let mut path = vec![0];
+    loop {
+        let block = *path.last()?;
+        match held.succ.get(block)?.as_slice() {
+            [] => return Some(path),
+            [next] if !path.contains(next) => path.push(*next),
+            _ => return None,
+        }
+    }
+}
+
 /// The class `f` builds when `f` is a plain creation function: it takes
 /// the parent as its only parameter and does nothing but
 /// `obj = create(@class, parent); init(obj); return obj;`. The audit
@@ -291,7 +306,8 @@ fn constructed_class(f: &Function, c: &Construction, site: usize) -> Option<Stri
 ///   (`Function::unmodelled`: inline assembly, atomic operations, fences,
 ///   `llvm.*` intrinsics with effects);
 /// - no block has two successors (`-O0` keeps the empty blocks of the log
-///   macros, so one block is not required);
+///   macros, so one block is not required), and the blocks that run from
+///   the entry to the `ret` hold `create` and then `init`;
 /// - `create` receives the class and the local that holds the parameter,
 ///   which nothing else writes and whose address does not escape;
 /// - `constructed_class` proves that `init` receives the object `create`
@@ -327,6 +343,24 @@ pub fn plain_creation(f: &Function, c: &Construction) -> Option<String> {
         .sites
         .iter()
         .position(|s| s.kind == SiteKind::Call(1))?;
+    // The only path runs create, then init, then returns.
+    let path = straight_path(held)?;
+    if !path.last().is_some_and(|b| held.return_blocks.contains(b)) {
+        return None;
+    }
+    let place = |site: usize| {
+        let block = held
+            .events
+            .iter()
+            .position(|b| b.contains(&Ev::Call(site)))?;
+        let index = held.events[block]
+            .iter()
+            .position(|e| *e == Ev::Call(site))?;
+        Some((path.iter().position(|b| *b == block)?, index))
+    };
+    if place(create_site)? >= place(init_site)? {
+        return None;
+    }
     let [Val::Global(class), Val::Var(parent)] = held.sites[create_site].args.as_slice() else {
         return None;
     };
@@ -2082,6 +2116,57 @@ define dso_local ptr @lv_p_fence(ptr noundef %0) {
   %7 = load ptr, ptr %3, align 8
   ret ptr %7
 }
+define dso_local ptr @lv_p_unreachable_calls(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  br label %20
+
+10:
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  br label %20
+
+20:
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_init_first_on_path(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  br label %30
+
+10:
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  br label %40
+
+30:
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  br label %10
+
+40:
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_init_first_in_text(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
 define dso_local ptr @lv_p_extra_call(ptr noundef %0) {
   %2 = alloca ptr, align 8
   %3 = alloca ptr, align 8
@@ -2247,23 +2332,26 @@ why = "test"
         // lifetime markers and a copy into a local.
         assert_eq!(plain("lv_p_intrinsics").as_deref(), Some("lv_a_class"));
         let rejected = [
-            "lv_p_extra_call",       // `lv_list_create` sets a flex flow
-            "lv_p_branch",           // `lv_obj_create` checks for NULL
-            "lv_p_second_create",    // a message box makes more than one object
-            "lv_p_store",            // a store through a pointer
-            "lv_p_other_parent",     // the parent is not the parameter
-            "lv_p_null_parent",      // no parent at all
-            "lv_p_other_return",     // returns a value that is not the object
-            "lv_p_escaped",          // the address of the object local escapes
-            "lv_p_parent_escaped",   // the address of the parent local escapes
-            "lv_p_two_parameters",   // more than the parent
-            "lv_p_void",             // creates nothing
-            "lv_p_asm",              // inline assembly is not modelled
-            "lv_p_memset",           // `llvm.memset` is not modelled
-            "lv_p_memcpy_store",     // `llvm.memcpy` into the object is a store
-            "lv_p_atomic",           // `atomicrmw` is not modelled
-            "lv_p_compare_exchange", // `cmpxchg` is not modelled
-            "lv_p_fence",            // `fence` is not modelled
+            "lv_p_extra_call",         // `lv_list_create` sets a flex flow
+            "lv_p_branch",             // `lv_obj_create` checks for NULL
+            "lv_p_second_create",      // a message box makes more than one object
+            "lv_p_store",              // a store through a pointer
+            "lv_p_other_parent",       // the parent is not the parameter
+            "lv_p_null_parent",        // no parent at all
+            "lv_p_other_return",       // returns a value that is not the object
+            "lv_p_escaped",            // the address of the object local escapes
+            "lv_p_parent_escaped",     // the address of the parent local escapes
+            "lv_p_two_parameters",     // more than the parent
+            "lv_p_void",               // creates nothing
+            "lv_p_asm",                // inline assembly is not modelled
+            "lv_p_memset",             // `llvm.memset` is not modelled
+            "lv_p_memcpy_store",       // `llvm.memcpy` into the object is a store
+            "lv_p_atomic",             // `atomicrmw` is not modelled
+            "lv_p_compare_exchange",   // `cmpxchg` is not modelled
+            "lv_p_fence",              // `fence` is not modelled
+            "lv_p_unreachable_calls",  // the calls sit in a block that never runs
+            "lv_p_init_first_on_path", // `init` runs before `create`
+            "lv_p_init_first_in_text", // `init` comes before `create`
         ];
         // Collect every wrong acceptance, to see which check each case needs.
         let accepted: Vec<&str> = rejected

@@ -158,6 +158,8 @@ pub struct Held {
     pub stores: Vec<(Val, Val, usize)>,
     /// Values returned (`ret ptr`).
     pub returns: Vec<Val>,
+    /// The block of each `ret ptr`, in the order of `returns`.
+    pub return_blocks: Vec<usize>,
     /// Addresses written by stores of non-pointer values (integers,
     /// bitfields) that are not locals.
     pub scalar_stores: Vec<Val>,
@@ -1180,6 +1182,7 @@ impl Reader<'_> {
         } else if let Some(rest) = inst.strip_prefix("ret ptr ") {
             let v = self.val(rest);
             self.held.returns.push(v);
+            self.held.return_blocks.push(self.blocks.len() - 1);
             return;
         } else {
             // Anything else that names a local uses its address.
