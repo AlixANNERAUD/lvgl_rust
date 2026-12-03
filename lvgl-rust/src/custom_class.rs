@@ -1,7 +1,28 @@
 //! Widget classes defined in Rust ([`custom_class!`]). A custom class adds
-//! no constructor, destructor or event callback to its base class, so the
-//! structural checks apply the rules of its nearest base class that is not
-//! a custom class (`base/structural.rs`).
+//! no constructor or event callback to its base class, so the structural
+//! checks apply the rules of its nearest base class that is not a custom
+//! class (`base/structural.rs`). A class with state adds only a destructor,
+//! which drops the state.
+//!
+//! The state of a class is stored in the object, after the instance of its
+//! base class: `instance_size` is the instance size of the base class
+//! (`lvgl_sys_obj_class_instance_size`) aligned for the state, plus the
+//! size of the state. [`CustomClass::create_with`] writes the states of the
+//! class and of its custom base classes after `lv_obj_class_create_obj`
+//! and before `lv_obj_class_init_obj`, so they are valid before a
+//! constructor or an event can reach the object. LVGL calls the destructor
+//! of each class in `lv_obj_destruct` (`lv_obj_class.c:137-156`), from
+//! `obj_delete_core` (`lv_obj_tree.c:728`), the only path that frees a
+//! constructed object: `lv_obj_delete`, `lv_obj_clean`, the deletion of a
+//! parent and `lv_deinit` (through `lv_display_delete`) all reach it.
+//!
+//! One case skips the destructors of a derived class. While the constructors
+//! of a base class run, `lv_obj_construct` sets `obj->class_p` to that base
+//! class (`lv_obj_class.c:219-230`). A raw deletion of the object at that
+//! time starts `lv_obj_destruct` at the base class, so the states of the
+//! derived classes are not dropped. Their resources leak. LVGL still frees
+//! the memory of the object. Safe code cannot delete the object then: its
+//! views are refused (`base/construction.rs`).
 //!
 //! The descriptor is a `static` [`ClassDescriptor`]. LVGL's `lv_obj_class_t`
 //! is private, with bitfields and fields that depend on `lv_conf.h`, so the
@@ -12,12 +33,13 @@
 //!
 //! [`custom_class!`]: macro@crate::custom_class
 
-use crate::{Error, Obj, ObjMut, Widget, base::gen_support, sys};
+use crate::{Error, Obj, ObjMut, Widget, base::gen_support, heap_align::HEAP_ALIGN, sys};
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::CStr,
+    marker::PhantomData,
     mem::MaybeUninit,
-    ptr,
+    ptr::{self, NonNull},
 };
 
 #[cfg(not(lvgl_rust_views_only))]
@@ -114,8 +136,10 @@ const fn flag(value: Option<bool>) -> u8 {
 /// Words of storage for a `lv_obj_class_t`: 60 bytes at most on 32-bit
 /// targets and 104 on 64-bit targets, with every optional field that
 /// `lv_conf.h` can enable (`LV_USE_OBJ_PROPERTY`,
-/// `LV_USE_OBJ_PROPERTY_NAME`). The shim refuses a smaller buffer.
-const STORAGE_WORDS: usize = 16;
+/// `LV_USE_OBJ_PROPERTY_NAME`). The shim refuses a smaller buffer. With
+/// the offset of the state, a `ClassDescriptor` is 72 bytes on 32-bit
+/// targets.
+const STORAGE_WORDS: usize = 15;
 
 /// The storage of one custom class: LVGL's class descriptor, and the
 /// class's place in the list of written descriptors. [`custom_class!`]
@@ -130,6 +154,9 @@ pub struct ClassDescriptor {
     base: Cell<*const sys::lv_obj_class_t>,
     /// The next written descriptor, null at the end of the list.
     next: Cell<*const ClassDescriptor>,
+    /// The offset of the state of the class in its objects, written with
+    /// the descriptor. Unused for a state of size 0.
+    offset: Cell<u16>,
 }
 
 // SAFETY: the token holder alone writes the descriptor and its cells (in
@@ -145,6 +172,7 @@ impl ClassDescriptor {
             storage: UnsafeCell::new(MaybeUninit::zeroed()),
             base: Cell::new(ptr::null()),
             next: Cell::new(ptr::null()),
+            offset: Cell::new(0),
         }
     }
 
@@ -155,7 +183,9 @@ impl ClassDescriptor {
 
     /// Writes the descriptor of class `C` the first time, then returns its
     /// address. A custom base class is written first: LVGL reads the
-    /// fields of every base class when it creates an object.
+    /// fields of every base class when it creates an object. Fails with
+    /// [`Error::InvalidArg`] if the instance with the state of `C` is
+    /// larger than 65,535 bytes (`instance_size` has 16 bits).
     ///
     /// # Safety
     ///
@@ -169,16 +199,33 @@ impl ClassDescriptor {
         }
         // SAFETY: caller contract.
         let base = unsafe { <C::Base as CustomBase>::ready_class()? };
+        let (offset, instance_size) = if size_of::<C::State>() == 0 {
+            // The objects take the instance size of the base class.
+            (0, 0)
+        } else {
+            // SAFETY: a written descriptor; exclusive access.
+            let base_size = unsafe { sys::lvgl_sys_obj_class_instance_size(base) } as usize;
+            let offset = base_size.next_multiple_of(align_of::<C::State>());
+            let end = offset + size_of::<C::State>();
+            let (Ok(offset), Ok(end)) = (u16::try_from(offset), u16::try_from(end)) else {
+                return Err(Error::InvalidArg);
+            };
+            (offset, u32::from(end))
+        };
         let options = C::OPTIONS;
         let descriptor = sys::lvgl_sys_obj_class_descriptor_t {
             base_class: base,
             constructor_cb: None,
-            destructor_cb: None,
+            destructor_cb: if core::mem::needs_drop::<C::State>() {
+                Some(drop_state::<C>)
+            } else {
+                None
+            },
             event_cb: None,
             name: options.name.as_ptr(),
             width_def: options.width,
             height_def: options.height,
-            instance_size: 0,
+            instance_size,
             editable: flag(options.editable),
             group_def: flag(options.group_default),
             theme_inheritable: options.theme_inheritable.into(),
@@ -195,10 +242,11 @@ impl ClassDescriptor {
         };
         if !written {
             // A descriptor larger than `STORAGE_WORDS` words: never with LVGL
-            // 9.6, whose largest is 104 bytes (64-bit targets, with every
-            // `LV_USE_OBJ_PROPERTY*` field).
+            // 9.6, whose largest is 60 bytes on 32-bit targets and 104 on
+            // 64-bit targets (with every `LV_USE_OBJ_PROPERTY*` field).
             return Err(Error::TooSmall);
         }
+        self.offset.set(offset);
         self.base.set(base);
         self.next.set(LIST.first.get());
         LIST.first.set(self);
@@ -268,6 +316,13 @@ pub(crate) fn rule_class(mut class: *const sys::lv_obj_class_t) -> *const sys::l
 /// The two calls above must create a valid object of a subclass, for
 /// which every safe method of `Self` is sound.
 pub unsafe trait CustomBase: Widget {
+    /// The states that the objects of this class carry: [`NoState`] for
+    /// [`Obj`] and the generated widgets, [`WithState`] for a custom class
+    /// with state, and the chain of its base for a custom class without
+    /// state.
+    #[doc(hidden)]
+    type Chain: StateChain;
+
     /// The class descriptor, ready for LVGL to create objects: a custom
     /// class writes its own and those of its custom base classes the first
     /// time.
@@ -282,7 +337,168 @@ pub unsafe trait CustomBase: Widget {
 }
 
 // SAFETY: `lv_obj_create` is these two calls (`lv_obj.c:370-382`).
-unsafe impl CustomBase for Obj {}
+unsafe impl CustomBase for Obj {
+    type Chain = NoState;
+}
+
+/// The values that [`CustomClass::create_with`] takes for class `C`: the
+/// state of each class with state in the chain from `C` up to [`Obj`],
+/// base classes first. `()` without state, `S` for a class with state `S`
+/// over a base without state, `(S1, S2)` for a class with state `S2` over a
+/// class with state `S1`, `((S1, S2), S3)` one level further.
+pub type StateInit<C> = <<C as CustomBase>::Chain as StateChain>::Init;
+
+/// The list of the classes with state of a custom class and its bases
+/// ([`CustomBase::Chain`]). Not for direct use.
+///
+/// # Safety
+///
+/// `write` must write the state of every class of the chain at its offset,
+/// as `create_with` expects.
+#[doc(hidden)]
+pub unsafe trait StateChain {
+    /// The values that `create_with` takes.
+    type Init;
+    /// The values for a subclass with state `S`.
+    type Then<S>;
+    /// Splits the values of a subclass into these values and its state.
+    fn split<S>(values: Self::Then<S>) -> (Self::Init, S);
+    /// Writes the states of the chain into `object`.
+    ///
+    /// # Safety
+    ///
+    /// `object` is an object of a class of this chain that
+    /// `lv_obj_class_create_obj` just allocated, whose descriptors are
+    /// written.
+    unsafe fn write(object: *mut sys::lv_obj_t, values: Self::Init);
+}
+
+/// The chain of a class without custom state. Not for direct use.
+#[doc(hidden)]
+pub enum NoState {}
+
+// SAFETY: nothing to write.
+unsafe impl StateChain for NoState {
+    type Init = ();
+    type Then<S> = S;
+    fn split<S>(values: S) -> ((), S) {
+        ((), values)
+    }
+    unsafe fn write(_: *mut sys::lv_obj_t, (): ()) {}
+}
+
+/// The chain of the custom class `C`, which has state: the chain of its
+/// base, then the state of `C`. Not for direct use.
+#[doc(hidden)]
+pub struct WithState<C>(PhantomData<fn() -> C>);
+
+type BaseChain<C> = <<C as Widget>::Base as CustomBase>::Chain;
+
+// SAFETY: writes the base states, then the state of `C` at its offset.
+unsafe impl<C: CustomClass> StateChain for WithState<C> {
+    type Init = <BaseChain<C> as StateChain>::Then<C::State>;
+    type Then<S> = (Self::Init, S);
+    fn split<S>(values: (Self::Init, S)) -> (Self::Init, S) {
+        values
+    }
+    unsafe fn write(object: *mut sys::lv_obj_t, values: Self::Init) {
+        let (base, state) = <BaseChain<C> as StateChain>::split(values);
+        // SAFETY: caller contract; an object of a subclass of `C`, so the
+        // base chain is a part of its chain.
+        unsafe {
+            <BaseChain<C> as StateChain>::write(object, base);
+            state_ptr::<C>(object).write(state);
+        }
+    }
+}
+
+/// Where the state of class `C` lies in `object`.
+///
+/// # Safety
+///
+/// `object` is an object of class `C` or of a subclass, and the descriptor
+/// of `C` is written.
+unsafe fn state_ptr<C: CustomClass>(object: *mut sys::lv_obj_t) -> *mut C::State {
+    if size_of::<C::State>() == 0 {
+        // Any aligned address holds a value of size 0.
+        return NonNull::dangling().as_ptr();
+    }
+    let offset = usize::from(C::descriptor().offset.get());
+    // SAFETY: the instance of a subclass of `C` holds the state of `C` at
+    // its offset (`ready`).
+    unsafe { object.cast::<u8>().add(offset).cast() }
+}
+
+/// LVGL's destructor of a class whose state needs a drop: drops the state
+/// in place. LVGL calls it in `lv_obj_destruct`, after the `DELETE` event
+/// and the deletion of the children, before the destructors of the base
+/// classes (a subclass's state is dropped before its base's). The registry
+/// frees the object's handle and calls the free observer later, in the
+/// OBJ_ID hook of `lv_obj_destructor` (`lv_obj.c:1562`).
+///
+/// The drop gets no access to LVGL. It runs inside a callback level, so
+/// [`Lvgl::enter`](crate::Lvgl::enter) fails there even when raw code made
+/// the deletion. A panic aborts: the function is `extern "C"`.
+unsafe extern "C" fn drop_state<C: CustomClass>(
+    _: *const sys::lv_obj_class_t,
+    object: *mut sys::lv_obj_t,
+) {
+    // SAFETY: LVGL runs this destructor in `lv_obj_destruct`, inside a
+    // deletion that the access holder (or raw code that holds LVGL) made, on
+    // its thread; the guard drops when the function returns. No other code
+    // uses `depth` meanwhile: the thread that holds LVGL access is inside
+    // the LVGL call that deletes, and code without access stores `req` and
+    // `any_req` and updates `ticks`, but never touches `depth`.
+    let _level = unsafe { crate::base::enter_destructor() };
+    // SAFETY: LVGL destroys an object of a subclass of `C` (the descriptor
+    // of `C` is in its class chain), whose state `create_with` wrote, once.
+    // No view of it exists: the object is being deleted.
+    unsafe { ptr::drop_in_place(state_ptr::<C>(object)) }
+}
+
+/// The state of a view's object (`state` of a class with state). Not for
+/// direct use.
+#[doc(hidden)]
+pub fn state_of<C>(view: &C) -> &C::State
+where
+    C: CustomClass + CustomBase<Chain = WithState<C>>,
+{
+    // The view is zero-sized: a pointer derived from it covers no byte of
+    // the object, which LVGL allocated. `addr()` reads only the address and
+    // exposes nothing. `with_exposed_provenance_mut` then relies on the
+    // provenance that was exposed when the allocation was made: LVGL's C
+    // code, and `ffi_stub.rs` under Miri (`new_object`).
+    let object = ptr::with_exposed_provenance_mut(gen_support::ptr_of(view).addr());
+    // SAFETY: a view is a live object of class `C` that is not being
+    // deleted (invariant V): its state is written and not dropped yet, and
+    // only exclusive access (no view lives then) gives `&mut` to it.
+    unsafe { &*state_ptr::<C>(object) }
+}
+
+impl<C> ObjMut<'_, C>
+where
+    C: CustomClass + CustomBase<Chain = WithState<C>>,
+{
+    /// The state of the object, with exclusive access.
+    pub fn state_mut(&mut self) -> &mut C::State {
+        // SAFETY: a live object of class `C`, not being deleted; exclusive
+        // access borrowed from `self`.
+        unsafe { &mut *state_ptr::<C>(self.as_raw()) }
+    }
+}
+
+/// Checks a state type at compile time. Not for direct use.
+#[doc(hidden)]
+pub const fn check_state<S>() {
+    assert!(
+        align_of::<S>() <= HEAP_ALIGN,
+        "the state of a custom class must not be aligned beyond LVGL's heap (a pointer)"
+    );
+    assert!(
+        size_of::<S>() <= u16::MAX as usize,
+        "the state of a custom class must fit in LVGL's 16-bit instance size"
+    );
+}
 
 /// A widget class defined in Rust by [`custom_class!`], with its typed
 /// creation. Bring it into scope to call `create` (`use
@@ -300,6 +516,15 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
     /// What the class changes from its base class.
     const OPTIONS: ClassOptions;
 
+    /// The state of each object of the class, `()` for a class declared
+    /// without state.
+    ///
+    /// It is `'static` and `Send`: the object keeps it after the session
+    /// that created it, and a later session can run on another thread (see
+    /// [`LvglAccess`](crate::LvglAccess)). It need not be `Sync`: only the
+    /// holder of the access reads it, through views that are `!Send`.
+    type State: Send + 'static;
+
     /// The storage of the class descriptor.
     #[doc(hidden)]
     fn descriptor() -> &'static ClassDescriptor;
@@ -311,19 +536,34 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
     /// structural checks ([`Error::Internal`]), [`Error::OutOfMemory`] when
     /// LVGL cannot allocate the object. The first creation writes the class
     /// descriptor ([`Error::TooSmall`] if LVGL's descriptor does not fit
-    /// the crate's storage, which LVGL 9.6 never does).
+    /// the crate's storage, which LVGL 9.6 never does;
+    /// [`Error::InvalidArg`] if the instance with the state is larger than
+    /// LVGL's limit of 65,535 bytes).
+    ///
+    /// `states` holds the state of each class with state, from the first
+    /// one under [`Obj`] to this class ([`StateInit`]). They are written
+    /// into the object between the two calls, before any constructor or
+    /// event can reach it. When `create_with` fails, it drops them before
+    /// it returns.
     ///
     /// The new object is lent as a view borrowing the parent's `ObjMut`;
     /// exclusive calls on it go through a handle once that borrow ends.
-    fn create<'p, P: Widget>(parent: &'p mut ObjMut<'_, P>) -> Result<&'p Self, Error> {
+    fn create_with<'p, P: Widget>(
+        parent: &'p mut ObjMut<'_, P>,
+        states: StateInit<Self>,
+    ) -> Result<&'p Self, Error> {
         gen_support::check_create(parent.as_raw())?;
         // SAFETY: exclusive access through the parent's `ObjMut`.
         let class = unsafe { <Self as CustomBase>::ready_class()? };
         // SAFETY: a written descriptor whose base classes are written too;
         // exclusive access. `lv_obj_create` makes the same two calls.
+        // `lv_obj_class_create_obj` only allocates the object (zeroed) and
+        // adds it to the parent's children: nothing reads the states
+        // before they are written.
         let object = unsafe {
             let object = sys::lv_obj_class_create_obj(class, parent.as_raw());
             if !object.is_null() {
+                <Self::Chain as StateChain>::write(object, states);
                 sys::lv_obj_class_init_obj(object);
             }
             object
@@ -333,17 +573,47 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
         unsafe { gen_support::created(object) }
     }
 
+    /// Creates an object of a class whose chain has no state, as
+    /// [`create_with`](CustomClass::create_with). A class with state has
+    /// its own `create(parent, state)`.
+    fn create<'p, P: Widget>(parent: &'p mut ObjMut<'_, P>) -> Result<&'p Self, Error>
+    where
+        Self: CustomBase<Chain = NoState>,
+    {
+        Self::create_with(parent, ())
+    }
+
     /// Creates an object of the class and takes ownership of it.
+    ///
+    /// When [`create_with`](CustomClass::create_with) fails, it drops the
+    /// states. When the ownership fails after the creation (for example
+    /// [`Error::RegistryFull`], the registry has no free slot), the object
+    /// and its states stay alive in the tree: nothing drops them. Deleting or
+    /// cleaning its parent drops them. To avoid this, create the object with
+    /// `create_with` and call `own()` on the view when a slot is free.
     #[cfg(not(lvgl_rust_views_only))]
-    fn create_owned<P: Widget>(parent: &mut ObjMut<'_, P>) -> Result<Owned<Self>, Error> {
-        crate::WidgetExt::own(Self::create(parent)?)
+    fn create_owned_with<P: Widget>(
+        parent: &mut ObjMut<'_, P>,
+        states: StateInit<Self>,
+    ) -> Result<Owned<Self>, Error> {
+        crate::WidgetExt::own(Self::create_with(parent, states)?)
+    }
+
+    /// Creates an object of a class whose chain has no state and takes
+    /// ownership of it.
+    #[cfg(not(lvgl_rust_views_only))]
+    fn create_owned<P: Widget>(parent: &mut ObjMut<'_, P>) -> Result<Owned<Self>, Error>
+    where
+        Self: CustomBase<Chain = NoState>,
+    {
+        Self::create_owned_with(parent, ())
     }
 }
 
 /// Defines a widget class in Rust: a view type that dereferences to its
 /// base class, a class descriptor that the crate owns, typed creation
-/// ([`CustomClass::create`], `create_owned`) and typed handles
-/// (`Handle<Battery>`).
+/// ([`CustomClass::create`], `create_owned`), typed handles
+/// (`Handle<Battery>`) and, optionally, a state in each object.
 ///
 /// ```no_run
 /// use lvgl_rust::{ClassOptions, CustomClass, Error, Obj, ObjMut, custom_class, enums::State};
@@ -366,27 +636,106 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 /// }
 /// ```
 ///
+/// A class with state gives each object a value of the state type, written
+/// at the creation and dropped with the object:
+///
+/// ```no_run
+/// use core::cell::Cell;
+/// use lvgl_rust::{ClassOptions, Error, Obj, ObjMut, custom_class};
+///
+/// /// The charge of a battery, in percent.
+/// pub struct Level {
+///     percent: Cell<u8>,
+/// }
+///
+/// custom_class! {
+///     /// A battery indicator with its charge.
+///     pub struct Gauge: Obj { state: Level } = ClassOptions::new(c"gauge");
+/// }
+///
+/// fn add_gauge(parent: &mut ObjMut<'_, Obj>) -> Result<u8, Error> {
+///     let gauge: &Gauge = Gauge::create(parent, Level { percent: Cell::new(80) })?;
+///     // Shared access: change the state through `Cell` and similar types.
+///     gauge.state().percent.set(75);
+///     Ok(gauge.state().percent.get())
+/// }
+/// ```
+///
 /// With handles, `Handle<Battery>` is typed and `Battery` can be a component
 /// root (`documentation/how-to-guides/define-a-custom-class.md`).
 ///
 /// The syntax is `$(#[attribute])* $visibility struct Name: Base =
-/// options;`, where `Base` is a [`CustomBase`] ([`Obj`], another custom
-/// class, or a generated widget whose creation the audit proved plain, such
-/// as `Arc` or `TextArea`) and `options` a constant [`ClassOptions`] expression. The macro
-/// implements [`Widget`], [`CustomBase`], [`CustomClass`],
+/// options;`, or `$(#[attribute])* $visibility struct Name: Base { state:
+/// State } = options;` for a class with state, where `Base` is a
+/// [`CustomBase`] ([`Obj`], another custom class, or a generated widget
+/// whose creation the audit proved plain, such as `Arc` or `TextArea`),
+/// `options` a constant [`ClassOptions`] expression and `State` a `Send +
+/// 'static` type aligned at most to a pointer (LVGL's heap alignment). The
+/// macro implements [`Widget`], [`CustomBase`], [`CustomClass`],
 /// `Deref<Target = Base>` and [`IsA`](crate::IsA) of `Name` and of every
 /// class that `Base` is.
+///
+/// A class with state also gets inherent functions: `create(parent,
+/// states)` and `create_owned(parent, states)`, which call
+/// [`CustomClass::create_with`] and `create_owned_with` (`states` is a
+/// [`StateInit`]: the state alone over a base without state), and
+/// `state(&self) -> &State`. `ObjMut::state_mut` gives `&mut State` with
+/// exclusive access. A class without state over a class with state has no
+/// `create(parent)`: use `create_with`, whose values are those of the base.
 ///
 /// Objects of the class are objects of the base class: every method of the
 /// base class works on them, and the structural checks apply the rules of
 /// the base class. Methods written in safe Rust on `Name` are sound. Raw
-/// code must not create objects of the class itself: the descriptor is
-/// written at the first [`CustomClass::create`].
+/// code must not create objects of the class itself, nor of a raw class
+/// derived from a class with state: the descriptor is written at the first
+/// [`CustomClass::create_with`], which also writes the states that the
+/// destructor drops.
 #[macro_export]
 macro_rules! custom_class {
     (
         $(#[$attribute:meta])*
+        $visibility:vis struct $name:ident : $base:ty { state: $state:ty $(,)? } = $options:expr ;
+    ) => {
+        $crate::custom_class! {
+            @class [$(#[$attribute])*] $visibility $name, $base, $options, $state,
+            $crate::WithState<$name>
+        }
+
+        const _: () = $crate::check_custom_class_state::<$state>();
+
+        impl $name {
+            /// Creates an object of the class with its state (and the states
+            /// of its custom base classes, base classes first), as
+            /// `CustomClass::create_with`.
+            #[allow(dead_code)]
+            $visibility fn create<'p, P: $crate::Widget>(
+                parent: &'p mut $crate::ObjMut<'_, P>,
+                states: $crate::StateInit<Self>,
+            ) -> ::core::result::Result<&'p Self, $crate::Error> {
+                <Self as $crate::CustomClass>::create_with(parent, states)
+            }
+
+            $crate::__custom_class_create_owned!($visibility);
+
+            /// The state of the object.
+            #[allow(dead_code)]
+            $visibility fn state(&self) -> &$state {
+                $crate::custom_class_state(self)
+            }
+        }
+    };
+    (
+        $(#[$attribute:meta])*
         $visibility:vis struct $name:ident : $base:ty = $options:expr ;
+    ) => {
+        $crate::custom_class! {
+            @class [$(#[$attribute])*] $visibility $name, $base, $options, (),
+            <$base as $crate::CustomBase>::Chain
+        }
+    };
+    (
+        @class [$(#[$attribute:meta])*] $visibility:vis $name:ident, $base:ty, $options:expr,
+        $state:ty, $chain:ty
     ) => {
         $(#[$attribute])*
         #[repr(transparent)]
@@ -413,9 +762,12 @@ macro_rules! custom_class {
             }
         }
 
-        // SAFETY: the two creation calls are what `CustomClass::create`
-        // makes; the class adds no callback to its base.
+        // SAFETY: the two creation calls are what `CustomClass::create_with`
+        // makes; the class adds no callback to its base but the destructor
+        // of its state. The chain is `WithState<Self>` for a class with
+        // state, the base's otherwise.
         unsafe impl $crate::CustomBase for $name {
+            type Chain = $chain;
             unsafe fn ready_class()
             -> ::core::result::Result<*const $crate::sys::lv_obj_class_t, $crate::Error> {
                 // SAFETY: caller contract; the descriptor of this class.
@@ -427,6 +779,7 @@ macro_rules! custom_class {
         // `ready_class` above.
         unsafe impl $crate::CustomClass for $name {
             const OPTIONS: $crate::ClassOptions = $options;
+            type State = $state;
             fn descriptor() -> &'static $crate::ClassDescriptor {
                 static DESCRIPTOR: $crate::ClassDescriptor = $crate::ClassDescriptor::new();
                 &DESCRIPTOR
@@ -438,4 +791,33 @@ macro_rules! custom_class {
         // SAFETY: the descriptor's base class is the base's descriptor.
         unsafe impl<B: $crate::Widget> $crate::IsA<B> for $name where $base: $crate::IsA<B> {}
     };
+}
+
+/// The `create_owned` of a class with state ([`custom_class!`]), with
+/// handles only. Not for direct use.
+///
+/// [`custom_class!`]: macro@crate::custom_class
+#[cfg(not(lvgl_rust_views_only))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __custom_class_create_owned {
+    ($visibility:vis) => {
+        /// Creates an object of the class with its states, as `create`, and
+        /// takes ownership of it.
+        #[allow(dead_code)]
+        $visibility fn create_owned<P: $crate::Widget>(
+            parent: &mut $crate::ObjMut<'_, P>,
+            states: $crate::StateInit<Self>,
+        ) -> ::core::result::Result<$crate::Owned<Self>, $crate::Error> {
+            <Self as $crate::CustomClass>::create_owned_with(parent, states)
+        }
+    };
+}
+
+/// Without handles, a class has no `create_owned`.
+#[cfg(lvgl_rust_views_only)]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __custom_class_create_owned {
+    ($visibility:vis) => {};
 }

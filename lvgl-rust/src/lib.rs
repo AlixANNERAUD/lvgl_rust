@@ -66,7 +66,6 @@ mod group;
 #[cfg(feature = "heap")]
 mod heap;
 mod image;
-#[cfg(any(feature = "heap", feature = "allocator"))]
 mod heap_align {
     /// What every allocator LVGL uses guarantees: the builtin TLSF aligns
     /// to a pointer (`lv_tlsf.c`), C `malloc` to at least that, and an
@@ -207,8 +206,11 @@ pub use component::Component;
 #[cfg(feature = "debug-counters")]
 pub use counters::DebugCounters;
 #[doc(hidden)]
-pub use custom_class::ClassDescriptor;
-pub use custom_class::{ClassOptions, CustomBase, CustomClass};
+pub use custom_class::{
+    ClassDescriptor, NoState, StateChain, WithState, check_state as check_custom_class_state,
+    state_of as custom_class_state,
+};
+pub use custom_class::{ClassOptions, CustomBase, CustomClass, StateInit};
 pub use display::{
     Display, DisplayCell, DisplayFormat, DrawBuffers, Flush, FlushDone, FlushRequest, RenderMode,
     Rotation,

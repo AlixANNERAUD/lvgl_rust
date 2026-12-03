@@ -16,12 +16,32 @@ error[E0277]: the trait bound `MsgBox: CustomBase` is not satisfied
             Chart
             Checkbox
           and $N others
+  = note: this error originates in the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the trait bound `MsgBox: CustomBase` is not satisfied
+ --> tests/compile-fail/custom_class_message_box_base.rs:6:1
+  |
+6 | / custom_class! {
+7 | |     struct Dialog: MsgBox = ClassOptions::new(c"dialog");
+8 | | }
+  | |_^ the trait `CustomBase` is not implemented for `MsgBox`
+  |
+  = help: the following other types implement trait `CustomBase`:
+            Animimg
+            Arclabel
+            Bar
+            ButtonMatrix
+            Calendar
+            Canvas
+            Chart
+            Checkbox
+          and $N others
 note: required by a bound in `CustomClass`
  --> src/custom_class.rs
   |
   | pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
   |                                                ^^^^^^^^^^ required by this bound in `CustomClass`
-  = note: this error originates in the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `$crate::custom_class` which comes from the expansion of the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `MsgBox: CustomBase` is not satisfied
  --> tests/compile-fail/custom_class_message_box_base.rs:6:1
@@ -49,7 +69,7 @@ note: required by a bound in `lvgl_rust::CustomClass::descriptor`
 ...
   |     fn descriptor() -> &'static ClassDescriptor;
   |        ---------- required by a bound in this associated function
-  = note: this error originates in the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `$crate::custom_class` which comes from the expansion of the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the trait bound `MsgBox: CustomBase` is not satisfied
  --> tests/compile-fail/custom_class_message_box_base.rs:6:1
@@ -77,4 +97,4 @@ note: required by a bound in `lvgl_rust::CustomClass::descriptor`
 ...
   |     fn descriptor() -> &'static ClassDescriptor;
   |        ---------- required by a bound in this associated function
-  = note: this error originates in the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this error originates in the macro `$crate::custom_class` which comes from the expansion of the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -145,7 +145,9 @@ pub fn emit(classifier: &Classifier, plans: &BTreeMap<String, Plan>) -> String {
             // SAFETY: the access audit proved that the creation function
             // makes an object of its own class with `lv_obj_class_create_obj`
             // and `lv_obj_class_init_obj` and does nothing else.
-            unsafe impl crate::CustomBase for #ty {}
+            unsafe impl crate::CustomBase for #ty {
+                type Chain = crate::NoState;
+            }
         }
     });
     let objmut_impls = by_objmut.iter().map(|(class, items)| {

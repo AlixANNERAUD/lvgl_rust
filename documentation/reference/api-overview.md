@@ -231,22 +231,27 @@ borrowing the parent's `ObjMut`; exclusive calls on it go through a handle
 | `TileView::create(parent)` | Hand-written: replaces LVGL's scroll-end handler with a checked one (see [Widget-specific checks](#widget-specific-checks)). | `Internal`, `OutOfMemory` |
 | `Lvgl::create_screen(&mut self)` | A screen (no parent): `Owned<Obj>` with handles, `ObjMut<Obj>` in views-only mode. | `OutOfMemory`, `RegistryFull` |
 | `Lvgl::screen_active_mut(&mut self) -> Option<ObjMut<Obj>>` | Exclusive access to the active screen, to create objects on it. | — |
-| `CustomClass::create(parent)`, `CustomClass::create_owned(parent)` (handles) | An object of a custom class (below). | as for `<Widget>::create`, plus `TooSmall` at the first creation if LVGL's class descriptor does not fit the crate's storage (never with LVGL 9.6) |
+| `CustomClass::create(parent)`, `CustomClass::create_owned(parent)` (handles), `create_with(parent, states)`, `create_owned_with(parent, states)` (if ownership fails after the creation, the object and its states stay in the tree) | An object of a custom class (below). | as for `<Widget>::create`, plus `TooSmall` at the first creation if LVGL's class descriptor does not fit the crate's storage (never with LVGL 9.6), and `InvalidArg` if the instance with the state is larger than 65,535 bytes |
 
 ### Custom classes
 
 A custom class is a class descriptor that the crate owns, with a view
 type, typed creation and typed handles
 ([Define a custom class](../how-to-guides/define-a-custom-class.md)). It
-adds no callback and no instance data to its base class: its objects are
-objects of the base class, and the structural checks apply the rules of
-the nearest base class that is not a custom class.
+adds no constructor and no event callback to its base class: its objects
+are objects of the base class, and the structural checks apply the rules
+of the nearest base class that is not a custom class. A class with state
+adds the state to each object, after the instance of the base class, and
+a destructor that drops it.
 
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |
-| `custom_class! { $(#[attribute])* $visibility struct Name: Base = options; }` | Defines `Name`: a zero-sized `#[repr(transparent)]` view type that dereferences to `Base`, with `Widget`, `CustomBase`, `CustomClass`, and `IsA` of itself and of every class `Base` is. `Base` must be a `CustomBase`: `Obj`, a custom class or a generated widget with a plain creation. | - | One `static` descriptor per class: 16 words (64 B on 32-bit targets) and two pointers, in `.bss` |
+| `custom_class! { $(#[attribute])* $visibility struct Name: Base = options; }` | Defines `Name`: a zero-sized `#[repr(transparent)]` view type that dereferences to `Base`, with `Widget`, `CustomBase`, `CustomClass`, and `IsA` of itself and of every class `Base` is. `Base` must be a `CustomBase`: `Obj`, a custom class or a generated widget with a plain creation. | - | One `static` descriptor per class: 72 B on 32-bit targets (15 words for LVGL's descriptor, the offset of the state and two pointers), in `.bss` |
+| `custom_class! { $(#[attribute])* $visibility struct Name: Base { state: State } = options; }` | As above, with a `State` in each object (`Send + 'static`, aligned to at most a pointer, else the class does not compile). Adds the inherent `Name::create(parent, states: StateInit<Name>)`, `Name::create_owned(parent, states)` (handles) and `Name::state(&self) -> &State`. The state is written before the constructors run and dropped in place by the class destructor, inside LVGL's deletion, on each deletion path (`lv_deinit` included) except a raw deletion while the constructors of a base class run, which skips it (the state leaks), with no access to LVGL; a panic there aborts. | `create`: exclusive; `state`: shared | the state in each object, after the base instance aligned for it |
+| `ObjMut<'_, Name>::state_mut(&mut self) -> &mut State` | The state of a class with state. | exclusive | - |
+| `type StateInit<C>` | The values `create_with` takes: `()` without state, `S` for a class with state `S` over a base without state, `(S1, S2)` for state `S2` over a class with state `S1`, and so on, base first. | - | - |
 | `ClassOptions` | `const fn new(name: &'static CStr)`, then `width(i32)`, `height(i32)` (0 takes the base's), `editable(bool)`, `group_default(bool)`, `theme_inheritable(bool)` (default true), `name()`. | - | - |
-| `unsafe trait CustomClass` | Implemented by `custom_class!`: `const OPTIONS: ClassOptions`, `create`, `create_owned`. The first creation writes the descriptor (`lvgl_sys_obj_class_init`); `Name::class()` is its address before that too, for class checks. | exclusive (`create`) | - |
+| `unsafe trait CustomClass` | Implemented by `custom_class!`: `const OPTIONS: ClassOptions`, `type State` (`()` without state), `create_with`, `create_owned_with`, and `create` and `create_owned` for a class whose chain has no state. The first creation writes the descriptor (`lvgl_sys_obj_class_init`); `Name::class()` is its address before that too, for class checks. When creation fails, the states are dropped before it returns. | exclusive (`create`) | - |
 | `unsafe trait CustomBase` | A class a custom class can derive from: creating a subclass with `lv_obj_class_create_obj` and `lv_obj_class_init_obj` does what its own creation does. Implemented for `Obj`, every custom class, and the generated widgets whose `plain_create` marker in `access.toml` names their class and whose creation is neither deprecated nor `manual` in `classes.toml` (27 in LVGL 9.6; not, for example, `MsgBox`, `TileView`, `List`, `Menu` or `Win`). The exclusive methods of a widget base are on `ObjMut<'_, Widget>` (`into_base`). | - | - |
 
 ## Screens
