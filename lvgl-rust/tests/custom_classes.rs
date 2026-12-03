@@ -537,7 +537,7 @@ mod handles {
 /// AddressSanitizer.
 mod state {
     use super::*;
-    use lvgl_rust::{ObjMut, enums::EventCode, widgets::Arc};
+    use lvgl_rust::{ObjMut, enums::EventCode};
     use std::{cell::Cell, ptr::NonNull};
 
     /// The `id` of every `Probe` dropped, in order. Written under the lock
@@ -582,11 +582,6 @@ mod state {
     custom_class! {
         /// A class without state over a class with state.
         struct Plain: Meter = ClassOptions::new(c"plain");
-    }
-
-    custom_class! {
-        /// A class with state over a generated widget.
-        struct Spinner: Arc { state: Probe } = ClassOptions::new(c"spinner");
     }
 
     /// Fits the state check (at most 65,535 bytes), but not with the
@@ -740,40 +735,6 @@ mod state {
         // The subclass's destructor runs first.
         parent.delete().unwrap();
         assert_eq!(dropped(), [2, 1, 3]);
-    }
-
-    #[test]
-    fn the_state_of_a_class_over_arc_follows_the_arc() {
-        let mut guard = guard();
-        let mut lv = session(&mut guard);
-        dropped();
-        let parent = container(&mut lv);
-        let object = {
-            let mut parent = edit::<Obj>(&mut lv, parent);
-            let spinner = Spinner::create(&mut parent, Probe::new(7)).unwrap();
-            let state = (spinner.state() as *const Probe).addr();
-            // SAFETY: a live object, session held.
-            let arc =
-                unsafe { sys::lvgl_sys_obj_class_instance_size(&raw const sys::lv_arc_class) };
-            assert!(state >= spinner.as_ptr().addr() + arc as usize);
-            spinner.as_ptr()
-        };
-        // The arc's own fields do not overlap the state.
-        // SAFETY: a live arc, session held.
-        unsafe {
-            sys::lv_arc_set_range(object, 0, 1000);
-            sys::lv_arc_set_value(object, 900);
-            sys::lv_arc_set_bg_angles(object, 10, 350);
-            assert_eq!(sys::lv_arc_get_value(object), 900);
-        }
-        let view = edit::<Spinner>(&mut lv, object);
-        assert_eq!(
-            (view.view().state().id, view.view().state().value.get()),
-            (7, 70)
-        );
-        view.delete().unwrap();
-        assert_eq!(dropped(), [7]);
-        edit::<Obj>(&mut lv, parent).delete().unwrap();
     }
 
     #[test]

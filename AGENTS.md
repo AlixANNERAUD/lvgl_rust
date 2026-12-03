@@ -247,8 +247,8 @@ What the suites cover:
   indexed parts), `Keyboard` (`set_textarea` with a handle of a custom
   class) and `Table` (the constructor's cell). Handles and ownership do
   not run views-only. The `state` module: classes with state over
-  `Obj`, over a class with state (both states, offsets, drop order) and
-  over `Arc` (the state after the arc's instance), the state seen at
+  `Obj` and over a class with state (both states, offsets, drop order),
+  the state seen at
   `CHILD_CREATED`, `state_mut`, the drop on delete, clean, the deletion
   of an ancestor and a dropped `Owned`, and the drop of the states when
   `create` fails (an instance over 65,535 B, a closed parent). The drop

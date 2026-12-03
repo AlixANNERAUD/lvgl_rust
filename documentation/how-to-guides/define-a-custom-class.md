@@ -114,8 +114,8 @@ objects of its base class.
 
 `lvgl-rust/tests/custom_classes.rs` creates custom classes, a subclass of
 a custom class and a component with a custom root. Its `state` module
-checks classes with state over `Obj`, over another class with state and
-over `Arc`, and the drop of the state on each deletion path. It also checks theme
+checks classes with state over `Obj` and over another class with state,
+and the drop of the state on each deletion path. It also checks theme
 inheritance, the refusals inside closed widgets and that a subclass that
 raw code defines over a custom class stays external. Classes over `Arc`,
 `TextArea`, `Roller`, `TabView`, `Keyboard` and `Table` check the widget
