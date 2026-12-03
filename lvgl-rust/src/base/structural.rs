@@ -3,6 +3,16 @@
 //!
 //! - Display layers cannot be deleted, owned or reparented:
 //!   `lv_display_delete` deletes them again through stored pointers.
+//! - The system layer belongs to LVGL and the host. LVGL keeps pointers to
+//!   its children (the cursor of a pointer device, the labels of the
+//!   monitors) and raw code may keep more, and nothing tells those apart
+//!   from other children. Its children cannot be deleted, owned, moved or
+//!   reordered, the layer cannot be cleaned, and safe code creates no direct
+//!   child in it and moves none into it: a child it could add would be one
+//!   it could never delete. (LVGL can still add one: the list of a dropdown
+//!   on an overlay inside the layer.) Deeper objects are the application's.
+//!   The top and bottom layers have no such children (a message box backdrop
+//!   is deleted with its box) and stay open.
 //! - Widgets keep pointers to some of their children (a textarea's label, a
 //!   menu's pages) and find others by index (a tabview's pages). The part
 //!   tables of `classes.toml` (generated into `COMPOSITES`) list them; parts
@@ -37,13 +47,42 @@ use crate::generated::MAX_PARTS;
 use crate::{Error, ScreenAnim};
 use core::ptr;
 
-/// Whether `o` is one of a display's layers (bottom, top, system).
-fn is_layer(o: *mut lv_obj_t) -> bool {
+/// Index of the system layer in `ffi::display_layers`.
+const SYSTEM_LAYER: usize = 2;
+
+/// Which layer of a display `o` is (an index into `ffi::display_layers`: bottom,
+/// top, system). Not generic and not inlined, so the walk is compiled once.
+#[inline(never)]
+fn layer_index(o: *mut lv_obj_t) -> Option<usize> {
     // SAFETY (whole function): token held, `o` is a live object.
     if !unsafe { ffi::obj_parent(o) }.is_null() {
-        return false;
+        return None;
     }
-    any_display(|d| unsafe { ffi::display_layers(d) }.contains(&o))
+    let mut found = None;
+    any_display(|d| {
+        found = unsafe { ffi::display_layers(d) }
+            .iter()
+            .position(|&l| l == o);
+        found.is_some()
+    });
+    found
+}
+
+/// Whether `o` is one of a display's layers (bottom, top, system).
+fn is_layer(o: *mut lv_obj_t) -> bool {
+    layer_index(o).is_some()
+}
+
+/// Whether `o` is the system layer of a display.
+fn is_system_layer(o: *mut lv_obj_t) -> bool {
+    layer_index(o) == Some(SYSTEM_LAYER)
+}
+
+/// Whether `o` is a direct child of a system layer: the objects LVGL
+/// points to sit exactly there.
+fn is_system_child(o: *mut lv_obj_t) -> bool {
+    let p = parent(o);
+    !p.is_null() && is_system_layer(p)
 }
 
 /// Whether LVGL holds `o` as a loading or previous screen.
@@ -275,19 +314,22 @@ fn indexed_reach(o: *mut lv_obj_t) -> Option<(u32, u8)> {
 
 /// Whether deleting, owning or moving `x` would break a widget: `x` is a
 /// part or contains one, LVGL finds `x` by index, or a widget above `x` is
-/// not in the tables, or the subtree contains a host-owned object.
+/// not in the tables, or the subtree contains a host-owned object; or `x`
+/// is a child of the system layer.
 fn is_protected(x: *mut lv_obj_t) -> bool {
-    contains_external(x)
+    is_system_child(x)
+        || contains_external(x)
         || !known_from(parent(x))
         || any_part_above(x, &mut |part, _| distance(part, x).is_some())
         || indexed_reach(x).is_some_and(|(d, depth)| (1..=depth as u32).contains(&d))
 }
 
 /// Whether `p` can receive a new child without shifting an index LVGL uses:
-/// not a closed or indexed widget, and not a part (or within the indexed
-/// levels of a part) whose children LVGL counts.
+/// not a closed or indexed widget, not a part (or within the indexed
+/// levels of a part) whose children LVGL counts, and not a system layer.
 fn accepts_children(p: *mut lv_obj_t) -> bool {
-    known_from(p)
+    !is_system_layer(p)
+        && known_from(p)
         && !composites(p).any(|c| c.closed || c.indexed.iter().any(|&d| d > 0))
         && !indexed_reach(p).is_some_and(|(d, depth)| d < depth as u32)
 }
@@ -319,6 +361,9 @@ pub(crate) fn check_clean(o: *mut lv_obj_t) -> Result<(), Error> {
     // Its own parts would go; so would a part of a widget above it, the
     // children of an indexed part, or an unknown widget's internals. A
     // plain part's children (a message box's content) are the application's.
+    if is_system_layer(o) {
+        return Err(Error::Internal);
+    }
     let has_parts = composites(o).any(|c| parts_of(o, c).1 > 0);
     let contains_part = any_part_above(o, &mut |part, _| part != o && distance(part, o).is_some());
     let counted = indexed_reach(o).is_some_and(|(d, depth)| d < depth as u32);

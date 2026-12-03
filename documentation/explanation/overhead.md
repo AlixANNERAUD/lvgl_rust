@@ -128,8 +128,8 @@ LVGL:
 | `riscv32imc-unknown-none-elf` | 16 handle slots | 6322 B | 267136 B | 2.4 % |
 | `riscv32imc-unknown-none-elf` | views only | 3672 B | 264004 B | 1.4 % |
 
-The crate's code is held under a budget per target (5120 B and 3072 B on
-thumbv6m, 6400 B and 3728 B on riscv32imc, with and without handles),
+The crate's code is held under a budget per target (5184 B and 3072 B on
+thumbv6m, 6464 B and 3728 B on riscv32imc, with and without handles),
 checked in CI by
 `mise run size-gate`. A change that needs more raises the budget in the
 same change, with the reason. Generated wrappers are `#[inline]`: a

@@ -355,8 +355,9 @@ pub trait WidgetExt: Widget + private::Sealed {
 
     /// Takes ownership: the object is deleted when the [`Owned`] is dropped.
     /// Fails with [`Error::AlreadyOwned`] for an object that has an owner,
-    /// [`Error::Internal`] for objects LVGL manages (display layers), and as
-    /// [`handle`](WidgetExt::handle) when it needs a slot.
+    /// [`Error::Internal`] for objects LVGL manages (display layers, children
+    /// of the system layer), and as [`handle`](WidgetExt::handle) when it
+    /// needs a slot.
     fn own(&self) -> Result<Owned<Self>, Error>
     where
         Self: Sized;

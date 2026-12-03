@@ -131,12 +131,12 @@ whose class is managed by the embedding host.
 
 | Returned by | Condition |
 | --- | --- |
-| `ObjMut::delete`, `Obj::delete_later` | The object is a display layer, a part of a widget or contains one, an object a widget finds by index, or inside a widget class the part tables do not list. |
-| `ObjMut::clean`, `Obj::clean_later` | The object has parts, contains a part of a widget above it, has children a widget counts, or is inside an unknown widget. |
+| `ObjMut::delete`, `Obj::delete_later` | The object is a display layer or a direct child of the system layer, a part of a widget or contains one, an object a widget finds by index, or inside a widget class the part tables do not list. |
+| `ObjMut::clean`, `Obj::clean_later` | The object is a system layer, has parts, contains a part of a widget above it, has children a widget counts, or is inside an unknown widget. |
 | `Owned::delete` | As for `delete`, for an object raw code moved there (safe code cannot): the object is released, alive and unowned, as a refused drop is. |
 | `WidgetExt::own`, `create_owned` | As for `delete`. |
-| `ObjMut::set_parent`, `set_parent_to`, `move_to_index` | The object is a layer, protected as for `delete`, or pinned (a calendar header); or the new parent does not accept children (a closed or indexed widget, a part whose children are counted). |
-| `Obj::create`, `<Widget>::create`, `TileView::create` | The parent does not accept children (for example a tile view: use `add_tile`). |
+| `ObjMut::set_parent`, `set_parent_to`, `move_to_index` | The object is a layer, protected as for `delete`, or pinned (a calendar header); or the new parent does not accept children (a closed or indexed widget, a part whose children are counted, a system layer). |
+| `Obj::create`, `<Widget>::create`, `TileView::create` | The parent does not accept children (for example a tile view: use `add_tile`, or a system layer). |
 | `ObjMut::load_screen`, `Lvgl::load_screen` | The object is a display layer; or `auto_delete` is set and the active, loading or previous screen holds host-owned objects. |
 | `ObjMut<MsgBox>::close` | As for `delete`, for the object LVGL deletes: the box, or the backdrop it made on the top layer for a box without a parent. A host-owned object anywhere inside refuses the call, and nothing is deleted. |
 | `Label::set_text_static` | The label belongs to a textarea. |

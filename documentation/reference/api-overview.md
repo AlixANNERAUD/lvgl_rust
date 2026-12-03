@@ -136,7 +136,7 @@ to shared, its method moves to the view.
 | `into_base::<B>(self) -> ObjMut<'s, B>` | The same object as a base class (`W: IsA<B>`); takes `self`. | — |
 | `delete(self)` | Deletes the object and its children. | `Internal`, `Busy` |
 | `ObjMut<MsgBox>::close(self)` | Closes the message box: deletes it, or the backdrop LVGL made for a box without a parent, with the checks of `delete` on the object LVGL deletes. The generated close button (`lv_msgbox_add_close_button`) stays in `sys`: its click handler deletes the box from inside LVGL, without these checks. | `Internal`, `Busy` |
-| `clean(&mut self)` | Deletes the children. | `Internal` |
+| `clean(&mut self)` | Deletes the children. A system layer cannot be cleaned. | `Internal` |
 | `move_to_index(&mut self, index: i32)` | Moves the object among its siblings (negative: from the end; out of range: no change). | `InvalidArg` (a screen), `Internal` |
 | `set_parent(&mut self, parent: Handle<Obj>)` (handles) | Moves the object under `parent`. | `Dead`, `InvalidArg` (a cycle or a screen), `Internal` |
 | `set_parent_to(&mut self, select)` | Moves the object under the parent `select` chooses. | `Dead` (none chosen), `InvalidArg`, `Internal` |
@@ -155,6 +155,12 @@ to shared, its method moves to the view.
 Structural rules, checked before LVGL is called (`base/structural.rs`):
 
 - Display layers cannot be deleted, owned or reparented (`Internal`).
+- The system layer belongs to LVGL and the host. LVGL keeps pointers to its
+  children (the cursor of a pointer device, the labels of the monitors).
+  Its direct children cannot be deleted, owned, moved or reordered, the
+  layer cannot be cleaned, safe code creates no direct child in it and no
+  object can be moved into it (`Internal`). Objects deeper in the tree are
+  the application's. The top and bottom layers stay open.
 - Widgets keep pointers to some of their children and find others by
   index. The part tables of `lvgl-rust-gen/tables/lvgl-9.6/classes.toml`
   list them. A part, or an ancestor of one, cannot be deleted, owned or
@@ -451,7 +457,7 @@ Drivers get no token: they cannot touch objects.
 | `Display::create(&mut Lvgl, &'static DisplayCell<D>, driver, width, height, buffers, mode)` | The first display becomes the default one. `AlreadyOwned` (cell or buffer in use, or both buffers the same), `InvalidArg` (zero size, above `LV_COORD_MAX`, or a buffer too small for `mode`: one line in partial mode, the screen otherwise), `OutOfMemory`. | exclusive | `Display` 8 B |
 | `Display::create_boxed(&mut Lvgl, driver, width, height, buffers, mode)` (`heap`) | The driver and the crate's state in one LVGL heap block instead of a cell, freed when the display is deleted. | exclusive | LVGL heap block |
 | `set_default(&self, &mut Lvgl)`, `resolution(&self, &Lvgl) -> (u32, u32)` | Default display; resolution after rotation. | exclusive / shared | — |
-| `screen_active(&self, &'a Lvgl) -> Option<&'a Obj>`, `layer_top`, `layer_bottom` | Views of the active screen and of the top and bottom layers of this display. `Lvgl::screen_active` covers the default display only. `screen_active` gives `None` when the display has no active screen. All three give `None` while an ancestor is being deleted (inside callbacks). A layer cannot be deleted, owned or reparented. There is no getter for the system layer: LVGL keeps pointers to its children (the cursor of an input device, the labels of the monitors). | shared | - |
+| `screen_active(&self, &'a Lvgl) -> Option<&'a Obj>`, `layer_top`, `layer_bottom` | Views of the active screen and of the top and bottom layers of this display. `Lvgl::screen_active` covers the default display only. `screen_active` gives `None` when the display has no active screen. All three give `None` while an ancestor is being deleted (inside callbacks). A layer cannot be deleted, owned or reparented. There is no `Display` getter for the system layer. `Lvgl::layer_sys` gives a view of the system layer of the default display: safe code reads it, and the structural checks refuse every change of its children (see above). | shared | - |
 | `set_resolution(&self, &mut Lvgl, w, h)`, `set_rotation`, `set_color_format(DisplayFormat)`, `set_render_mode(RenderMode)` | Check that the draw buffers hold what LVGL will render (a row in partial mode, the screen in full and direct modes): `TooSmall` otherwise; `InvalidArg` for sizes that would wrap LVGL's 32-bit size arithmetic (and zero sizes). | exclusive | — |
 | `set_tile_count(&self, &mut Lvgl, count)` | `InvalidArg` outside `1..=255` or above the draw buffer size in bytes. | exclusive | — |
 | `try_delete(self, &mut Lvgl) -> Result<(), (Display, Error)>` | Deletes the display, its screens and objects, drops the driver, releases the cell or frees the block and the buffers. `Busy` (giving the display back) while a flush is pending. | exclusive | — |

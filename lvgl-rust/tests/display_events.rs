@@ -378,3 +378,58 @@ fn screen_checks_the_parameter_a_raw_sender_passes() {
     second.try_delete(&mut lv).map_err(|e| e.1).unwrap();
     first.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
+
+/// What a handler could do with the object it got as the screen: the result
+/// of `clean_later` on it, and of `delete_later` on its first child.
+#[cfg(not(lvgl_rust_views_only))]
+type Refusals = (Result<(), Error>, Option<Result<(), Error>>);
+
+#[cfg(not(lvgl_rust_views_only))]
+static REFUSALS: Mutex<Vec<Refusals>> = Mutex::new(Vec::new());
+
+#[cfg(not(lvgl_rust_views_only))]
+fn try_to_delete_under_the_screen(event: &DisplayEvent<'_>) {
+    if let Some(screen) = event.screen() {
+        let child = screen.child(0).map(|child| child.delete_later());
+        REFUSALS.lock().unwrap().push((screen.clean_later(), child));
+    }
+}
+
+/// A raw sender can pass the system layer as the screen, since `disp->screens`
+/// holds the layers (created at `lv_display.c:156-159`). The handler gets a view of it, and the
+/// structural checks refuse to delete or clean what LVGL points to.
+#[test]
+#[cfg(not(lvgl_rust_views_only))]
+fn the_system_layer_a_raw_sender_passes_cannot_be_cleaned_or_emptied() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let first = display(&mut lv, &CELL_A, &BUFFER_A);
+    let _sub = first
+        .on(&mut lv, Code::SCREEN_LOADED, try_to_delete_under_the_screen)
+        .unwrap();
+    // SAFETY: under the token, a live display. A label stands for a monitor
+    // label (`lv_sysmon.c:107`): a child of the system layer.
+    let (layer, label) = unsafe {
+        let layer = sys::lv_display_get_layer_sys(first.as_ptr());
+        (layer, sys::lv_label_create(layer))
+    };
+    // Outside handlers, lvgl-rust learns that the raw label is complete; a
+    // handler would not see it as a child before.
+    assert!(lv.layer_sys().is_some());
+    // SAFETY: as above; the parameter is a live object of the display.
+    unsafe {
+        sys::lv_display_send_event(
+            first.as_ptr(),
+            sys::lv_event_code_t_LV_EVENT_SCREEN_LOADED,
+            layer.cast(),
+        )
+    };
+    assert_eq!(
+        std::mem::take(&mut *REFUSALS.lock().unwrap()),
+        [(Err(Error::Internal), Some(Err(Error::Internal)))]
+    );
+    // SAFETY: under the token, a live object.
+    assert_eq!(unsafe { sys::lv_obj_get_child_count(layer) }, 1);
+    unsafe { sys::lv_obj_delete(label) };
+    first.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
