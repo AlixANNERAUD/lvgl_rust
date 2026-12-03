@@ -657,16 +657,31 @@ soundness:
 `access.toml` when `plain_creation` (`graph.rs`) proves from the LLVM IR
 that it takes the parent as its only parameter and does only
 `obj = lv_obj_class_create_obj(&class, parent); lv_obj_class_init_obj(obj);
-return obj;`: exactly two calls, no indirect call, no store through a
-pointer, no branch with two successors (empty blocks of the log macros are
-allowed), the parent read from the local that holds the parameter, and the
-object returned unchanged. It is what `CustomClass::create` makes, so only
-a widget with this marker can be a base for `CustomBase`. The marker says
-what the C function does, not that the widget is a good base: the crate's
-wrapper of the creation (`TileView::create`) may add checks, and the
-composite rules of `classes.toml` still apply. The generator does not read
-the field yet. A function the audit cannot prove stays without the marker;
-never write it by hand.
+return obj;`. The guarantee: exactly these two calls, in this order on the
+single path from the entry block to the `ret`; no other call, no indirect
+call, no store through a pointer, no atomic instruction, no fence, no inline
+assembly and no `llvm.*` intrinsic with an effect (`Function::unmodelled`;
+lifetime markers, debug information and `llvm.memcpy` and `llvm.memmove`
+are allowed, and the copies count as stores); no block with two
+successors (the empty blocks of the log macros are allowed); the parent
+read from the local that holds the parameter; and the object returned
+unchanged. The audit computes the marker on `lvgl-rust/conf` only. There
+`LV_USE_LOG` is 0, so the blocks of the log macros are empty. With
+`LV_USE_LOG 1` the C functions also log (`lv_log_add`, and
+`LV_LOG_DEPRECATED`, which expands to `LV_LOG_WARN_ONCE`, in the menu, the
+list and the window): a custom class skips that logging, which is
+acceptable.
+
+The marker is what `CustomClass::create` makes, so only a widget with this
+marker can implement `CustomBase`. It says what the C function does, not
+that the widget is a good base: the composite rules of `classes.toml` still
+apply. A creation function that `classes.toml` lists as `manual` (the tile
+view: `TileView::create` installs a wrapper around LVGL's scroll handler)
+never implements `CustomBase`, even with the marker. The generator does not
+read the field yet. The pull request that reads it must require that
+`plain_create` equals the class that `classes.toml` gives the widget. A
+function that the audit cannot prove stays without the marker; never write
+the marker by hand.
 
 ### Event codes (`events.toml`)
 
