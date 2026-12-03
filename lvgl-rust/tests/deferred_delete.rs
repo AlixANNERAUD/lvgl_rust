@@ -99,19 +99,18 @@ fn record(freed: lvgl_rust::Freed) {
 }
 
 /// The OBJ_ID hooks of a views-only host (feature `host-object-ids`): the
-/// free hook, and the assign hook for the crate.
+/// free hook, and no assign function of its own: the crate logs each
+/// construction, then calls `lvgl_rust_host_assign_id`.
 #[cfg(lvgl_rust_host_hooks)]
 mod hooks {
     use super::*;
     use core::ffi::{c_char, c_int, c_void};
 
     #[unsafe(no_mangle)]
-    unsafe extern "C" fn lv_obj_assign_id(
-        class: *const sys::lv_obj_class_t,
-        object: *mut sys::lv_obj_t,
+    unsafe extern "C" fn lvgl_rust_host_assign_id(
+        _: *const sys::lv_obj_class_t,
+        _: *mut sys::lv_obj_t,
     ) {
-        // SAFETY: called by LVGL, at the start of a construction.
-        unsafe { lvgl_rust::construction_started(class, object) };
     }
 
     #[unsafe(no_mangle)]

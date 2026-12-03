@@ -101,7 +101,7 @@ fn init_raw() -> Result<(), Error> {
         // After `lv_init`, which zeroes LVGL's globals.
         ffi::set_tick_cb(crate_tick_cb);
     }
-    #[cfg(all(not(lvgl_rust_host_hooks), not(lvgl_rust_docs)))]
+    #[cfg(not(lvgl_rust_docs))]
     super::hook::keep();
     hdr.init.store(1, Ordering::SeqCst);
     Ok(())

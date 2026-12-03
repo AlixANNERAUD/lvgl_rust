@@ -1,15 +1,18 @@
 //! Views-only mode with a host that owns LVGL's object `id` field.
 //!
 //! In views-only mode (`LVGL_RUST_HANDLE_SLOTS=0`) with the `host-object-ids`
-//! feature the crate defines no OBJ_ID hooks: the host defines the five
-//! `lv_obj_*_id` functions (`lv_conf.h` sets `LV_USE_OBJ_ID 1` and
-//! `LV_USE_OBJ_ID_BUILTIN 0`, as for every build). This host keeps a sorted
+//! feature the crate defines `lv_obj_assign_id` only, and it logs each
+//! construction before it calls the host's `lvgl_rust_host_assign_id`. The
+//! host defines that function and the four other hooks `lv_obj_free_id`,
+//! `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`
+//! (`lv_conf.h` sets `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`, as for
+//! every build). This host keeps a sorted
 //! `(id, pointer)` table of its own objects, removes entries by pointer in
 //! `lv_obj_free_id`, and routes every write of the field through one function.
 //! The test proves the premise of that design: the free hook runs once for
 //! every object, on every deletion path, while the object's `id` is still
-//! readable. The assign hook passes each construction on to the crate, so
-//! that handlers never see an object whose constructors still run.
+//! readable. The host cannot skip the construction log: the crate runs it
+//! before the host's function.
 #![cfg(lvgl_rust_host_hooks)]
 
 use core::ffi::{c_char, c_int, c_void};
@@ -67,13 +70,13 @@ fn set_id(object: *mut sys::lv_obj_t, id: u32) {
     }
 }
 
+/// Called by the crate's `lv_obj_assign_id`. This host gives ids lazily, with
+/// `set_id`: nothing to do at the start of a construction.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn lv_obj_assign_id(
-    class: *const sys::lv_obj_class_t,
-    object: *mut sys::lv_obj_t,
+unsafe extern "C" fn lvgl_rust_host_assign_id(
+    _: *const sys::lv_obj_class_t,
+    _: *mut sys::lv_obj_t,
 ) {
-    // SAFETY: called by LVGL, at the start of a construction.
-    unsafe { lvgl_rust::construction_started(class, object) };
 }
 
 /// The targets of the `CHILD_CREATED` events the screen saw.

@@ -745,8 +745,7 @@ impl Display {
     /// The top layer of this display (`lv_display_get_layer_top`): an
     /// object above the screens that stays when a screen is loaded. It
     /// cannot be deleted, owned or reparented. `None` inside callbacks
-    /// while the display is being deleted or the constructors of the layer
-    /// may still run.
+    /// while the display is being deleted.
     ///
     /// This type has no getter for the system layer: LVGL keeps pointers to
     /// its children (the cursor of an input device, the labels of the

@@ -16,7 +16,7 @@ pub(crate) mod drain;
 mod free_observer;
 #[cfg(not(lvgl_rust_views_only))]
 pub(crate) mod handle;
-#[cfg(all(not(lvgl_rust_host_hooks), not(lvgl_rust_docs)))]
+#[cfg(not(lvgl_rust_docs))]
 mod hook;
 mod objmut;
 pub(crate) mod post;
@@ -26,8 +26,6 @@ pub(crate) mod structural;
 pub(crate) mod sync;
 mod view;
 
-#[cfg(lvgl_rust_host_hooks)]
-pub use construction::construction_started;
 #[cfg(feature = "deferred-delete")]
 pub use deferred_delete::{DeferredClass, DeferredLink};
 #[cfg(lvgl_rust_free_observer)]

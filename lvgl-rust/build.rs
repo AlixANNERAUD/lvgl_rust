@@ -200,8 +200,8 @@ fn callback_depth(raw: Option<&str>) -> Result<u32, String> {
 /// The crate needs LVGL's OBJ_ID hooks in both modes. They tell it which
 /// objects are under construction (`base/construction.rs`), and with handles
 /// they track the objects too. LVGL must call them and must not define its
-/// own. `host_hooks` is views-only mode with the application defining the
-/// five hooks.
+/// own. `host_hooks` is views-only mode with the application defining four
+/// of the hooks and `lvgl_rust_host_assign_id`.
 fn check_obj_id(bindings: &str, host_hooks: bool) -> Option<String> {
     let expected = [
         ("LV_USE_OBJ_ID", 1),
@@ -215,9 +215,10 @@ fn check_obj_id(bindings: &str, host_hooks: bool) -> Option<String> {
         return None;
     }
     let who = if host_hooks {
-        "The application then defines lv_obj_assign_id (it calls \
-         lvgl_rust::construction_started with its two arguments), lv_obj_free_id, \
-         lv_obj_set_id, lv_obj_id_compare and lv_obj_stringify_id, because the \
+        "lvgl-rust defines lv_obj_assign_id and calls the application's \
+         lvgl_rust_host_assign_id (same arguments, no result). The application \
+         defines lvgl_rust_host_assign_id, lv_obj_free_id, lv_obj_set_id, \
+         lv_obj_id_compare and lv_obj_stringify_id, because the \
          `host-object-ids` feature is enabled."
     } else {
         "lvgl-rust then defines lv_obj_assign_id, lv_obj_free_id, lv_obj_set_id, \
