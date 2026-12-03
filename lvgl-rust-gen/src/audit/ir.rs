@@ -177,6 +177,13 @@ pub struct Function {
     pub event_params: Vec<usize>,
     /// The translation unit (`widgets/dropdown/lv_dropdown`).
     pub unit: String,
+    /// Instructions with an effect that the model does not follow: inline
+    /// assembly, atomic operations, fences, indirect or call-site branches
+    /// and `llvm.*` intrinsics other than debug information, lifetime
+    /// markers and the copies of `llvm.memcpy` and `llvm.memmove` (the
+    /// held-region facts count those as stores). A function with an entry
+    /// here may do more than its `calls`, `indirect` and `held` say.
+    pub unmodelled: Vec<String>,
     pub held: Held,
 }
 
@@ -731,6 +738,9 @@ impl Reader<'_> {
     }
 
     fn instruction(&mut self, line: &str, f: &mut Function) {
+        if let Some(effect) = unmodelled_effect(line) {
+            f.unmodelled.push(effect);
+        }
         let before = (f.calls.len(), f.indirect.len(), self.switch.is_some());
         self.graph_instruction(line, f);
         if block_label(line).is_some() {
@@ -1470,6 +1480,45 @@ fn block_label(line: &str) -> Option<String> {
     (valid && (rest.is_empty() || rest.starts_with(';'))).then(|| label.to_owned())
 }
 
+/// What `line` does that the model of `Function` leaves out (see
+/// `Function::unmodelled`): the name of the instruction or intrinsic.
+fn unmodelled_effect(line: &str) -> Option<String> {
+    let inst = match line.split_once(" = ") {
+        Some((def, inst)) if def.starts_with('%') => inst.trim(),
+        _ => line,
+    };
+    for prefix in [
+        "atomicrmw ",
+        "cmpxchg ",
+        "fence ",
+        "callbr ",
+        "indirectbr ",
+        "load atomic ",
+        "store atomic ",
+        "load volatile ",
+        "store volatile ",
+    ] {
+        if inst.starts_with(prefix) {
+            return Some(prefix.trim_end().to_owned());
+        }
+    }
+    let after = &inst[find_call(inst)?..];
+    // The assembly string comes right after the keyword and may hold any
+    // character, so look for the keyword before the first quote.
+    let head = after.split('"').next().unwrap_or(after);
+    if head.split_whitespace().any(|token| token == "asm") {
+        return Some("inline asm".to_owned());
+    }
+    let Some(open) = callee_paren(after) else {
+        return Some("call without a callee".to_owned());
+    };
+    let callee = after[..open].rsplit(' ').next().unwrap_or("");
+    let name = callee.strip_prefix('@').map(unquote)?;
+    let modelled = ["llvm.dbg.", "llvm.lifetime.", "llvm.memcpy", "llvm.memmove"];
+    (name.starts_with("llvm.") && !modelled.iter().any(|m| name.starts_with(m)))
+        .then(|| name.to_owned())
+}
+
 fn find_call(line: &str) -> Option<usize> {
     for marker in ["call ", "invoke "] {
         if let Some(i) = line.find(marker) {
@@ -1673,5 +1722,43 @@ define internal void @close_cb(ptr noundef %0) #0 {
             m.global_slots
                 .contains(&("_lv_obj_class_t.1".into(), "lv_msgbox_constructor".into()))
         );
+    }
+
+    #[test]
+    fn finds_the_effects_that_the_model_leaves_out() {
+        let effect = |line: &str| unmodelled_effect(line);
+        for line in [
+            "call void asm sideeffect \"cpsid i\", \"~{memory}\"()",
+            "%5 = call i32 asm \"mrs $0, ipsr\", \"=r\"()",
+            "call void @llvm.memset.p0.i64(ptr align 8 %6, i8 0, i64 8, i1 false)",
+            "call void @llvm.trap()",
+            "%9 = atomicrmw add ptr %8, i32 1 seq_cst, align 4",
+            "%9 = cmpxchg ptr %8, i32 0, i32 1 seq_cst seq_cst, align 4",
+            "fence seq_cst",
+            "%9 = load atomic i32, ptr %8 seq_cst, align 4",
+            "store volatile i32 1, ptr %8, align 4",
+            "callbr void asm \"\", \"!i\"() to label %1 [label %2]",
+            "indirectbr ptr %4, [label %1, label %2]",
+        ] {
+            assert!(effect(line).is_some(), "{line}");
+        }
+        assert_eq!(effect("fence seq_cst").as_deref(), Some("fence"));
+        assert_eq!(
+            effect("call void @llvm.trap()").as_deref(),
+            Some("llvm.trap")
+        );
+        for line in [
+            "call void @llvm.lifetime.start.p0(i64 8, ptr %3)",
+            "call void @llvm.dbg.declare(metadata ptr %3, metadata !1, metadata !DIExpression())",
+            "call void @llvm.memcpy.p0.p0.i64(ptr align 8 %3, ptr align 8 %4, i64 8, i1 false)",
+            "call void @llvm.memmove.p0.p0.i64(ptr align 8 %3, ptr align 8 %4, i64 8, i1 false)",
+            "%5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)",
+            "call void %4(ptr noundef %0)",
+            "%5 = load ptr, ptr %3, align 8",
+            "store ptr %0, ptr %2, align 8",
+            "ret ptr %7",
+        ] {
+            assert_eq!(effect(line), None, "{line}");
+        }
     }
 }

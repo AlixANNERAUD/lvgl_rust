@@ -279,7 +279,7 @@ fn constructed_class(f: &Function, c: &Construction, site: usize) -> Option<Stri
 /// `obj = create(@class, parent); init(obj); return obj;`. The audit
 /// records the class as `plain_create` in `access.toml`: the creation of
 /// such a widget is the same as `CustomClass::create` makes for a class of
-/// the application, so the widget can be a base for custom classes.
+/// the application, so the widget can implement `CustomBase`.
 ///
 /// All of the following must hold, otherwise the function does more than
 /// create (an extra call, a store, a check that returns early):
@@ -287,6 +287,9 @@ fn constructed_class(f: &Function, c: &Construction, site: usize) -> Option<Stri
 /// - its calls are exactly `create` then `init`, with no indirect call, no
 ///   store through a pointer, no store of a function address and no
 ///   function address that escapes;
+/// - it has no instruction that the model does not follow
+///   (`Function::unmodelled`: inline assembly, atomic operations, fences,
+///   `llvm.*` intrinsics with effects);
 /// - no block has two successors (`-O0` keeps the empty blocks of the log
 ///   macros, so one block is not required);
 /// - `create` receives the class and the local that holds the parameter,
@@ -295,7 +298,11 @@ fn constructed_class(f: &Function, c: &Construction, site: usize) -> Option<Stri
 ///   returned;
 /// - the function returns only that object.
 pub fn plain_creation(f: &Function, c: &Construction) -> Option<String> {
-    if f.signature != "ptr(ptr)" || !f.indirect.is_empty() || !f.stores.is_empty() {
+    if f.signature != "ptr(ptr)"
+        || !f.indirect.is_empty()
+        || !f.stores.is_empty()
+        || !f.unmodelled.is_empty()
+    {
         return None;
     }
     let [create_call, init_call] = f.calls.as_slice() else {
@@ -1977,6 +1984,104 @@ define dso_local ptr @lv_p_arc(ptr noundef %0) {
   %7 = load ptr, ptr %3, align 8
   ret ptr %7
 }
+define dso_local ptr @lv_p_intrinsics(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  call void @llvm.lifetime.start.p0(i64 8, ptr %8)
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %8, ptr align 8 %3, i64 8, i1 false)
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  call void @llvm.lifetime.end.p0(i64 8, ptr %8)
+  ret ptr %7
+}
+define dso_local ptr @lv_p_asm(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  call void asm sideeffect "cpsid i (disable)", "~{memory}"()
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_memset(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6a = load ptr, ptr %3, align 8
+  call void @llvm.memset.p0.i64(ptr align 8 %6a, i8 0, i64 8, i1 false)
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_memcpy_store(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %7, ptr align 8 %8, i64 8, i1 false)
+  ret ptr %7
+}
+define dso_local ptr @lv_p_atomic(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %9 = atomicrmw add ptr %8, i32 1 seq_cst, align 4
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_compare_exchange(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %9 = cmpxchg ptr %8, i32 0, i32 1 seq_cst seq_cst, align 4
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_fence(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  fence seq_cst
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
 define dso_local ptr @lv_p_extra_call(ptr noundef %0) {
   %2 = alloca ptr, align 8
   %3 = alloca ptr, align 8
@@ -2138,21 +2243,34 @@ why = "test"
         let plain = |name: &str| plain_creation(&m.functions[name], c);
         // The shape of `lv_arc_create` at `-O0`, with its empty blocks.
         assert_eq!(plain("lv_p_arc").as_deref(), Some("lv_a_class"));
-        for rejected in [
-            "lv_p_extra_call",     // `lv_list_create` sets a flex flow
-            "lv_p_branch",         // `lv_obj_create` checks for NULL
-            "lv_p_second_create",  // a message box makes more than one object
-            "lv_p_store",          // a store through a pointer
-            "lv_p_other_parent",   // the parent is not the parameter
-            "lv_p_null_parent",    // no parent at all
-            "lv_p_other_return",   // returns a value that is not the object
-            "lv_p_escaped",        // the address of the object local escapes
-            "lv_p_parent_escaped", // the address of the parent local escapes
-            "lv_p_two_parameters", // more than the parent
-            "lv_p_void",           // creates nothing
-        ] {
-            assert_eq!(plain(rejected), None, "{rejected}");
-        }
+        // The effects of the model that a creation function may keep:
+        // lifetime markers and a copy into a local.
+        assert_eq!(plain("lv_p_intrinsics").as_deref(), Some("lv_a_class"));
+        let rejected = [
+            "lv_p_extra_call",       // `lv_list_create` sets a flex flow
+            "lv_p_branch",           // `lv_obj_create` checks for NULL
+            "lv_p_second_create",    // a message box makes more than one object
+            "lv_p_store",            // a store through a pointer
+            "lv_p_other_parent",     // the parent is not the parameter
+            "lv_p_null_parent",      // no parent at all
+            "lv_p_other_return",     // returns a value that is not the object
+            "lv_p_escaped",          // the address of the object local escapes
+            "lv_p_parent_escaped",   // the address of the parent local escapes
+            "lv_p_two_parameters",   // more than the parent
+            "lv_p_void",             // creates nothing
+            "lv_p_asm",              // inline assembly is not modelled
+            "lv_p_memset",           // `llvm.memset` is not modelled
+            "lv_p_memcpy_store",     // `llvm.memcpy` into the object is a store
+            "lv_p_atomic",           // `atomicrmw` is not modelled
+            "lv_p_compare_exchange", // `cmpxchg` is not modelled
+            "lv_p_fence",            // `fence` is not modelled
+        ];
+        // Collect every wrong acceptance, to see which check each case needs.
+        let accepted: Vec<&str> = rejected
+            .into_iter()
+            .filter(|name| plain(name).is_some())
+            .collect();
+        assert!(accepted.is_empty(), "accepted: {accepted:?}");
     }
 
     #[test]
