@@ -230,18 +230,20 @@ static LIST: List = List {
     first: Cell::new(ptr::null()),
 };
 
-/// The base class of `class` if it is a written custom class. Under the
-/// token.
-pub(crate) fn base_of(class: *const sys::lv_obj_class_t) -> Option<*const sys::lv_obj_class_t> {
+/// `class`, or for a written custom class the nearest base class that is
+/// not one. Under the token.
+pub(crate) fn rule_class(mut class: *const sys::lv_obj_class_t) -> *const sys::lv_obj_class_t {
     let mut next = LIST.first.get();
     // SAFETY: the list holds only `'static` descriptors.
     while let Some(descriptor) = unsafe { next.as_ref() } {
-        if descriptor.class() == class {
-            return Some(descriptor.base.get());
-        }
         next = descriptor.next.get();
+        if descriptor.class() == class {
+            // Base classes are written before their subclasses, so they
+            // come later in the list.
+            class = descriptor.base.get();
+        }
     }
-    None
+    class
 }
 
 /// A class that a custom class can derive from: creating an object of a

@@ -187,14 +187,11 @@ fn external_policy(class: *const ffi::lv_obj_class_t) -> ExternalClassPolicy {
 /// The class whose rules apply to `o`: its own, or for a custom class
 /// (`custom_class!`) the nearest base class that is not one. A custom class
 /// adds no callback and no pointer that LVGL keeps: its objects are objects
-/// of that base class.
+/// of that base class. Not inlined, so the walk is compiled once.
+#[inline(never)]
 fn rule_class(o: *mut lv_obj_t) -> *const ffi::lv_obj_class_t {
     // SAFETY: token held, `o` is a live object.
-    let mut class = unsafe { ffi::obj_class_of(o) };
-    while let Some(base) = crate::custom_class::base_of(class) {
-        class = base;
-    }
-    class
+    crate::custom_class::rule_class(unsafe { ffi::obj_class_of(o) })
 }
 
 fn is_external(o: *mut lv_obj_t) -> bool {
