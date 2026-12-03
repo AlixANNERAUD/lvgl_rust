@@ -260,15 +260,16 @@ What the suites cover:
   `an_over_aligned_state_after_a_small_state_starts_at_a_rounded_offset`
   (an instance that is not a multiple of `HEAP_ALIGN`) and
   `an_over_aligned_state_over_arc_stays_clear_of_the_arc` (`lv_arc_*`
-  calls leave the state alone). All but the chain tests create other
+  calls leave the state alone). All but the two chain tests create other
   objects between the creations, which vary the address modulo the
-  alignment. Under LVGL's built-in heap
-  (`sys::LV_USE_STDLIB_MALLOC == sys::LV_STDLIB_BUILTIN`) each of them
-  asserts that at least one object has padding before its state; under the
-  C library `malloc` of `test-asan`, which usually aligns blocks to 16, the
-  assertion is skipped, and so it is for a `u64` where its alignment is at
-  most a pointer. The drop at `lv_deinit` is in `lifecycle.rs`. `mise
-  run test-asan` runs both.
+  alignment, and call `check_paddings`: under LVGL's built-in heap
+  (`sys::LV_USE_STDLIB_MALLOC == sys::LV_STDLIB_BUILTIN`) it asserts that
+  at least one object has padding before its state, and none more than
+  the slack. Under another heap (the C library `malloc` of `test-asan`,
+  which usually aligns blocks to 16, or `LV_STDLIB_CUSTOM` of
+  `test-allocator`) the assertion is skipped. It does not apply to a
+  `u64` whose alignment is at most a pointer. The drop at `lv_deinit` is
+  in `lifecycle.rs`. `mise run test-asan` runs both.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).

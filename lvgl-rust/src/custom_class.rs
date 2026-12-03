@@ -218,9 +218,10 @@ impl ClassDescriptor {
             // SAFETY: a written descriptor; exclusive access.
             let base_size = unsafe { sys::lvgl_sys_obj_class_instance_size(base) } as usize;
             let offset = region_start::<C::State>(base_size);
-            // `base_size` is at most 65,535 (16 bits), so the sum cannot
-            // overflow on a 32-bit target either; the check costs nothing.
-            let end = offset.checked_add(region_size::<C::State>());
+            // Both sums are checked: on a 16-bit target, a region of up to
+            // 65,535 bytes after a base instance of up to 65,535 bytes does
+            // not fit a `usize`.
+            let end = region_size::<C::State>().and_then(|size| offset.checked_add(size));
             let (Ok(offset), Some(Ok(end))) = (u16::try_from(offset), end.map(u16::try_from))
             else {
                 return Err(Error::InvalidArg);
@@ -465,8 +466,9 @@ const fn region_start<S>(base_size: usize) -> usize {
 }
 
 /// The bytes of the region of the state `S`: the slack and the state.
-const fn region_size<S>() -> usize {
-    slack::<S>() + size_of::<S>()
+/// `None` if the sum does not fit a `usize` (a 16-bit target).
+const fn region_size<S>() -> Option<usize> {
+    slack::<S>().checked_add(size_of::<S>())
 }
 
 /// Where the state of class `C` lies in `object`.
