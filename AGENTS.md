@@ -47,6 +47,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-sys/tests/common/mod.rs` | Shared helpers for the integration tests. |
 | `lvgl-rust-sys/tests/fixtures/font_incremental/` | Package used by the incremental rebuild test. |
 | `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), the log of objects under construction (`construction.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
+| `lvgl-rust/src/custom_class.rs` | Custom classes: `custom_class!`, `ClassOptions`, `CustomClass` (typed `create`), `CustomBase`, the `ClassDescriptor` statics and the list of written descriptors that the structural checks read. |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
 | `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
@@ -231,6 +232,12 @@ What the suites cover:
   (`free-observer`) modules: `find_handle`, `into_raw`/`from_raw`, and the
   observer seeing every tracked object freed. `test-safe` runs the
   observer with the fixed registry.
+- `lvgl-rust/tests/custom_classes.rs`: `custom_class!` classes over `Obj`
+  and over another custom class (created first, so `ready` writes the
+  custom base first): the options reach LVGL (size, editable and group
+  flags, instance size), class checks, the rules of `Obj` for their
+  children and for deletion, typed handles, and a component with a custom
+  root. The handle tests do not run views-only.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -329,8 +336,11 @@ What the suites cover:
   closure, an event or screen kept past the handler, an exclusive call, a
   `stop_processing`, a `stop_bubbling`, an `EventCode` given for a
   `DisplayEventCode`, a boxed closure borrowing a local), `Owned`,
-  `Handle` and `StaticRx` misuse, non-`'static` retained data. Ignored by
-  plain `cargo test` (rustc's messages change between versions); `mise run
+  `Handle` and `StaticRx` misuse, non-`'static` retained data, a custom
+  class over a base that is not a `CustomBase`
+  (`custom_class_unsupported_base`) or upcast to a class that is not its
+  base (`custom_class_upcast_to_unrelated`). Ignored by plain `cargo test`
+  (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
   with `TRYBUILD=overwrite mise run test-compile-fail` and check that every
@@ -338,7 +348,8 @@ What the suites cover:
   enforced by types gets a case here.
 - `lvgl-rust/size-gate/gate.sh`: links firmware for thumbv6m and riscv32imc
   (16 slots and views-only) and checks the crate's symbols: registry size and
-  `.bss` placement, the construction log (36 B, in every mode), no `.data`,
+  `.bss` placement, the construction log (36 B, in every mode), the head
+  of the custom class list (4 B, in every mode), no `.data`,
   no `core::fmt` or panic code, the OBJ_ID hooks (defined in every mode),
   and a code budget per target (set in the `size-gate` task). Raise a
   budget only in the change that needs it, and say why. The task also
@@ -817,6 +828,17 @@ review the `access.toml` and `events.toml` diffs.
   to the screens loaded later (a shared call: the screen's list is not the
   one LVGL walks, and `Obj::on` returns `Busy` otherwise). Do not add a
   display-level child event.
+- **Custom classes.** `custom_class!` writes no callback into the
+  descriptor (`lvgl_sys_obj_class_init`), so an object of a custom class
+  is an object of its base class, and `structural.rs` (`rule_class`)
+  applies the rules of the nearest base that is not a custom class. A
+  base must implement `CustomBase`: `CustomClass::create` makes only
+  `lv_obj_class_create_obj` and `lv_obj_class_init_obj`, which is not
+  what `lv_msgbox_create` or `TileView::create` do. Before implementing
+  `CustomBase` for a generated widget, read its `lv_<widget>_create` and
+  the crate's wrappers of it. The descriptor is written at the first
+  creation, under exclusive access, custom bases first; until then only
+  its address is used.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

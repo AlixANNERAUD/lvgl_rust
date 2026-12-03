@@ -296,7 +296,11 @@ lazily created ones count. The checks then decide:
 | set parent, move to index | as for delete, or the (new) parent is a closed or indexed widget or a system layer; for set parent, also when the object is pinned |
 | create | the parent is closed or indexed (a new child would shift or be cast), or a system layer |
 
-LVGL classes inherit their built-in part rules. A class defined by the host
+LVGL classes inherit their built-in part rules. A custom class
+(`custom_class!`) adds no callback and no pointer that LVGL keeps, so its
+objects get the rules of the nearest base class that is not a custom
+class: the checks find that class through the list of descriptors the
+crate wrote. A class defined by the host
 is identified by its exact descriptor, even if it subclasses an LVGL
 widget. The default external class policy protects the object and its
 children. A host may mark a class `ChildrenOnly` to allow structural edits

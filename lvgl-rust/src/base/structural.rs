@@ -23,8 +23,9 @@
 //!   children only from its own API, and a pinned one (a calendar header,
 //!   whose handlers read its parent as the calendar) never changes parent.
 //!   External class descriptors are protected by default. An embedding
-//!   host can allow structural edits to their children. Refusals are
-//!   `Internal`.
+//!   host can allow structural edits to their children. A custom class
+//!   (`custom_class!`) follows the rules of its nearest base class that is
+//!   not one. Refusals are `Internal`.
 //! - A screen being loaded, or the previous one during an animated load,
 //!   cannot be deleted yet (`Busy`): LVGL keeps pointers to both. The
 //!   previous screen cannot be loaded either: with `auto_delete`, LVGL
@@ -183,9 +184,18 @@ fn external_policy(class: *const ffi::lv_obj_class_t) -> ExternalClassPolicy {
     policy
 }
 
-fn is_external(o: *mut lv_obj_t) -> bool {
+/// The class whose rules apply to `o`: its own, or for a custom class
+/// (`custom_class!`) the nearest base class that is not one. A custom class
+/// adds no callback and no pointer that LVGL keeps: its objects are objects
+/// of that base class. Not inlined, so the walk is compiled once.
+#[inline(never)]
+fn rule_class(o: *mut lv_obj_t) -> *const ffi::lv_obj_class_t {
     // SAFETY: token held, `o` is a live object.
-    !is_builtin(unsafe { ffi::obj_class_of(o) })
+    crate::custom_class::rule_class(unsafe { ffi::obj_class_of(o) })
+}
+
+fn is_external(o: *mut lv_obj_t) -> bool {
+    !is_builtin(rule_class(o))
 }
 
 fn contains_external(o: *mut lv_obj_t) -> bool {
@@ -271,8 +281,7 @@ fn any_part_above(o: *mut lv_obj_t, f: &mut dyn FnMut(*mut lv_obj_t, u8) -> bool
 /// A plain object, a widget the part tables describe, or one of their
 /// parts (a message box's content has its own class).
 fn is_container(o: *mut lv_obj_t) -> bool {
-    // SAFETY: token held, `o` is a live object.
-    let class = unsafe { ffi::obj_class_of(o) };
+    let class = rule_class(o);
     if class == ffi::obj_class() {
         return true;
     }

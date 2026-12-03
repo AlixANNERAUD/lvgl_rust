@@ -182,6 +182,8 @@ to a power of two, 0 for views only) and P is `LVGL_RUST_POST_SLOTS`
 | --- | --- | --- |
 | Handle registry | 8·N + 24 B of `.bss` (280 B for N = 32); 8 B in views-only mode | `base/registry.rs`, checked by the size gate |
 | Construction log | 36 B of `.bss`, in every mode | `base/construction.rs`, checked by the size gate |
+| Custom class list | 4 B of `.bss`, in every mode | `custom_class.rs`, checked by the size gate |
+| Each custom class (`custom_class!`) | 72 B of `.bss`: 16 words for the class descriptor and 2 pointers | `custom_class.rs` |
 | `post` queue | 8·P + 4 B of `.bss` (36 B for P = 4); none for P = 0 | `base/post.rs`, checked by the size gate |
 | Debug counters (feature `debug-counters`) | 8 B of `.bss` | `counters.rs`, checked by the size gate |
 | Deferred-free list (feature `heap`) | 4 B of `.bss` | `base/deferred.rs` |

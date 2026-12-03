@@ -98,8 +98,10 @@ it off on targets without an allocator, or when a fixed bound is known:
 handles, ownership, deferred deletion, timers and groups. On the measured
 firmware it removes about two fifths of the crate's code (5150 B to 3038 B on
 `thumbv6m`, 6440 B to 3718 B on `riscv32imc`) and its registry takes 8 B.
-It still needs the OBJ_ID hooks (4 bytes in every LVGL object) and logs
-the objects under construction (36 B of `.bss`). See step 6 of
+It still needs the OBJ_ID hooks (4 bytes in every LVGL object), logs
+the objects under construction (36 B of `.bss`) and keeps the head of the
+custom class list (4 B of `.bss`, and 72 B for each class that
+`custom_class!` defines). See step 6 of
 [Configure LVGL](configure-lvgl.md) for the configuration it needs.
 
 ### 5. Size the `post` queue

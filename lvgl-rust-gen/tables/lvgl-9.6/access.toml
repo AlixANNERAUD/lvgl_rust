@@ -6445,6 +6445,12 @@ access = "shared"
 [fn.lvgl_sys_menu_part]
 access = "shared"
 
+[fn.lvgl_sys_obj_class_init]
+access = "shared"
+
+[fn.lvgl_sys_obj_class_instance_size]
+access = "shared"
+
 [fn.lvgl_sys_obj_events_traversing]
 access = "shared"
 

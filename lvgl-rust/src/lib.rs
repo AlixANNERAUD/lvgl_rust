@@ -54,6 +54,7 @@ mod chart;
 #[cfg(not(lvgl_rust_views_only))]
 mod component;
 mod counters;
+mod custom_class;
 mod display;
 mod display_event;
 mod error;
@@ -205,6 +206,9 @@ pub use chart::ChartSeries;
 pub use component::Component;
 #[cfg(feature = "debug-counters")]
 pub use counters::DebugCounters;
+#[doc(hidden)]
+pub use custom_class::ClassDescriptor;
+pub use custom_class::{ClassOptions, CustomBase, CustomClass};
 pub use display::{
     Display, DisplayCell, DisplayFormat, DrawBuffers, Flush, FlushDone, FlushRequest, RenderMode,
     Rotation,

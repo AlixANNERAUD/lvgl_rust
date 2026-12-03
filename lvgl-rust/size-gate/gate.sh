@@ -11,7 +11,8 @@
 # LVGL_RUST_POST_SLOTS, default 4), plus the 8 bytes of counters with
 # `debug-counters` (and nothing else from them without it), plus the chain
 # head with `deferred-delete` (a pointer and a flag, 5 to 8 bytes, and none
-# without it), plus the construction log (36 bytes, with every N);
+# without it), plus the construction log (36 bytes, with every N), plus the
+# head of the list of custom class descriptors (one pointer, with every N);
 # the crate has no .data; no core::fmt or panic code is linked; the five
 # OBJ_ID hooks are defined with every N (views-only mode too); the crate's
 # code fits the budget. The C toolchain comes from the `size-gate` mise task.
@@ -106,10 +107,17 @@ expected_log=36
 [ -n "$construction" ] || fail "construction log not found"
 log_size=$((16#$(awk '{print $2}' <<<"$construction")))
 [ "$log_size" = "$expected_log" ] || fail "construction log is $log_size B, expected $expected_log B"
-expected_bss=$((expected_reg + expected_post + expected_counters + expected_chain + expected_log))
+# The head of the list of written custom class descriptors: one pointer.
+# The structural checks read it in every mode.
+classes=$(grep -E ' lvgl_rust::custom_class::LIST$' <<<"$symbols" || true)
+expected_classes=4
+[ -n "$classes" ] || fail "custom class list not found"
+classes_size=$((16#$(awk '{print $2}' <<<"$classes")))
+[ "$classes_size" = "$expected_classes" ] || fail "custom class list is $classes_size B, expected $expected_classes B"
+expected_bss=$((expected_reg + expected_post + expected_counters + expected_chain + expected_log + expected_classes))
 bss=0
 while read -r _ size _ _; do bss=$((bss + 16#$size)); done < <(awk '$3 ~ /^[bB]$/' <<<"$crate")
-[ "$bss" = "$expected_bss" ] || fail "crate .bss is $bss B, expected $expected_bss B (registry $expected_reg, post queue $expected_post, counters $expected_counters, chain $expected_chain, construction log $expected_log)"
+[ "$bss" = "$expected_bss" ] || fail "crate .bss is $bss B, expected $expected_bss B (registry $expected_reg, post queue $expected_post, counters $expected_counters, chain $expected_chain, construction log $expected_log, custom class list $expected_classes)"
 
 panics=$("$nm" -C "$elf" | grep -E 'core::fmt|core::panicking|unwrap_failed' || true)
 [ -z "$panics" ] || fail "formatting or panic code linked: $panics"

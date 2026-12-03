@@ -89,16 +89,20 @@ Why each cost is small:
 | --- | --- |
 | Handle registry | 8·N + 24 B of `.bss` (280 B for the default N = 32); 8 B in views-only mode |
 | Construction log | 36 B of `.bss`, in every mode (`base/construction.rs`) |
+| Custom class list | 4 B of `.bss`, in every mode (`custom_class.rs`) |
+| Each custom class (`custom_class!`) | 72 B of `.bss`: 16 words for the class descriptor and 2 pointers |
 | `post` queue | 8·P + 4 B of `.bss` (36 B for the default P = 4) |
 | Debug counters (feature `debug-counters`) | 8 B of `.bss` |
 | Deferred-free list (feature `heap`) | 4 B of `.bss` |
 | `.data` | none |
 
 The size gate builds firmware for `thumbv6m-none-eabi` and
-`riscv32imc-unknown-none-elf` and checks the registry, the construction log, the `post` queue
-and the debug counters exactly, along with the absence of `.data`, so
-they cannot drift unnoticed. Its firmware does not enable `heap`, so the
-deferred-free list is not part of that check.
+`riscv32imc-unknown-none-elf` and checks the registry, the construction
+log, the custom class list, the `post` queue and the debug counters
+exactly, along with the absence of `.data`, so they cannot drift
+unnoticed. Its firmware enables no `heap` and defines no custom class,
+so the deferred-free list and the class descriptors are not part of
+that check.
 
 ### Per-object and per-item costs
 
@@ -129,7 +133,7 @@ LVGL:
 | `riscv32imc-unknown-none-elf` | views only | 3718 B | 264052 B | 1.4 % |
 
 The crate's code is held under a budget per target (5184 B and 3072 B on
-thumbv6m, 6464 B and 3728 B on riscv32imc, with and without handles),
+thumbv6m, 6496 B and 3776 B on riscv32imc, with and without handles),
 checked in CI by
 `mise run size-gate`. A change that needs more raises the budget in the
 same change, with the reason. Generated wrappers are `#[inline]`: a

@@ -231,6 +231,23 @@ borrowing the parent's `ObjMut`; exclusive calls on it go through a handle
 | `TileView::create(parent)` | Hand-written: replaces LVGL's scroll-end handler with a checked one (see [Widget-specific checks](#widget-specific-checks)). | `Internal`, `OutOfMemory` |
 | `Lvgl::create_screen(&mut self)` | A screen (no parent): `Owned<Obj>` with handles, `ObjMut<Obj>` in views-only mode. | `OutOfMemory`, `RegistryFull` |
 | `Lvgl::screen_active_mut(&mut self) -> Option<ObjMut<Obj>>` | Exclusive access to the active screen, to create objects on it. | — |
+| `CustomClass::create(parent)`, `CustomClass::create_owned(parent)` (handles) | An object of a custom class (below). | as for `<Widget>::create`, plus `TooSmall` at the first creation if LVGL's class descriptor does not fit the crate's storage (never with LVGL 9.6) |
+
+### Custom classes
+
+A custom class is a class descriptor that the crate owns, with a view
+type, typed creation and typed handles
+([Define a custom class](../how-to-guides/define-a-custom-class.md)). It
+adds no callback and no instance data to its base class: its objects are
+objects of the base class, and the structural checks apply the rules of
+the nearest base class that is not a custom class.
+
+| Item | What it is | Access | Cost |
+| --- | --- | --- | --- |
+| `custom_class! { $(#[attribute])* $visibility struct Name: Base = options; }` | Defines `Name`: a zero-sized `#[repr(transparent)]` view type that dereferences to `Base`, with `Widget`, `CustomBase`, `CustomClass`, and `IsA` of itself and of every class `Base` is. `Base` must be a `CustomBase`. | - | One `static` descriptor per class: 16 words (64 B on 32-bit targets) and two pointers, in `.bss` |
+| `ClassOptions` | `const fn new(name: &'static CStr)`, then `width(i32)`, `height(i32)` (0 takes the base's), `editable(bool)`, `group_default(bool)`, `theme_inheritable(bool)` (default true), `name()`. | - | - |
+| `unsafe trait CustomClass` | Implemented by `custom_class!`: `const OPTIONS: ClassOptions`, `create`, `create_owned`. The first creation writes the descriptor (`lvgl_sys_obj_class_init`); `Name::class()` is its address before that too, for class checks. | exclusive (`create`) | - |
+| `unsafe trait CustomBase` | A class a custom class can derive from: creating a subclass with `lv_obj_class_create_obj` and `lv_obj_class_init_obj` does what its own creation does. `Obj` and every custom class. | - | - |
 
 ## Screens
 
@@ -646,7 +663,9 @@ than 4 bytes or borrowed given to `on_with`, an exclusive call or object
 access from a handler, a cloned `Owned` or `StaticRx`, an `Owned` used
 after `delete`, a handle to the wrong class, borrowed text kept across a
 setter, non-`'static` text for `set_text_static`, a deleting code sent
-with shared access, and the parent used while a child's view lives.
+with shared access, the parent used while a child's view lives, a custom
+class over a base that is not a `CustomBase`, and the upcast of a custom
+class to a class it does not derive from.
 
 ## Raw access
 

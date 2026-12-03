@@ -1,0 +1,29 @@
+error[E0277]: the trait bound `Obj: IsA<Label>` is not satisfied
+  --> tests/compile-fail/custom_class_upcast_to_unrelated.rs:10:12
+   |
+10 |     handle.upcast::<Label>()
+   |            ^^^^^^ the trait `IsA<Label>` is not implemented for `Obj`
+   |
+help: the trait `IsA<Label>` is not implemented for `Obj`
+      but trait `IsA<Obj>` is implemented for it
+  --> src/base/view.rs
+   |
+   | unsafe impl IsA<Obj> for Obj {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: for that trait implementation, expected `Obj`, found `Label`
+note: required for `Battery` to implement `IsA<Label>`
+  --> tests/compile-fail/custom_class_upcast_to_unrelated.rs:5:1
+   |
+ 5 | / custom_class! {
+ 6 | |     struct Battery: Obj = ClassOptions::new(c"battery");
+ 7 | | }
+   | |_^ unsatisfied trait bound introduced here
+note: required by a bound in `Handle::<W>::upcast`
+  --> src/base/handle.rs
+   |
+   |     pub fn upcast<B: Widget>(self) -> Handle<B>
+   |            ------ required by a bound in this associated function
+   |     where
+   |         W: IsA<B>,
+   |            ^^^^^^ required by this bound in `Handle::<W>::upcast`
+   = note: this error originates in the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)

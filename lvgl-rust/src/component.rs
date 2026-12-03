@@ -15,6 +15,10 @@ use crate::{Error, Handle, Lvgl, Widget};
 ///   part's handle gives its own `ObjMut` ([`Handle::get_mut`]) once the
 ///   parent's borrow ends.
 ///
+/// The root can be an object of a custom class
+/// ([`custom_class!`](macro@crate::custom_class)), which gives the component a
+/// typed root of its own (`Handle<Battery>`).
+///
 /// Handlers have shared access only: a handler that builds a component
 /// posts the build with [`Lvgl::post`], which runs it with exclusive access
 /// at the next drain.
