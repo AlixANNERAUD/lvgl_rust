@@ -90,9 +90,9 @@ one.
 One pointer per object of a participating class (the link), four per
 class (the `DeferredClass`, 16 B on 32-bit targets), and a chain head of
 a pointer and a flag in the crate's `.bss` (5 B on 32-bit targets once
-LLVM splits it, 8 B otherwise). Code: about 420 to 500 B on Cortex-M
-(`thumbv6m`, `thumbv7em`) and 580 to 660 B on `riscv32imc`, measured by
-the size gate ([Cargo features](../reference/features.md)).
+LLVM splits it, 8 B otherwise). Code: about 410 to 480 B on `thumbv6m`
+and 580 to 660 B on `riscv32imc`, measured by the size gate
+([Overhead measurements](../reference/overhead.md)).
 
 Queues are first in, first out: a request appends at the end. Inside the
 critical section, a drain counts each queue once, and removing an object
