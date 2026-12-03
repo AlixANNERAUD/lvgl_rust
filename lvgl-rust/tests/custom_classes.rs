@@ -650,6 +650,33 @@ mod state {
         pub struct Timed: Obj { state: Stamp } = ClassOptions::new(c"timed");
     }
 
+    /// A state of one byte: the instance of its class is not a multiple of
+    /// `HEAP_ALIGN`.
+    pub struct Marker {
+        id: Cell<u8>,
+    }
+
+    impl Drop for Marker {
+        fn drop(&mut self) {
+            DROPPED.lock().unwrap().push(u32::from(self.id.get()));
+        }
+    }
+
+    custom_class! {
+        /// A class with a state of one byte over `Obj`.
+        pub struct Small: Obj { state: Marker } = ClassOptions::new(c"small");
+    }
+
+    custom_class! {
+        /// An over-aligned state after a state of one byte.
+        pub struct Mixed: Small { state: Wide } = ClassOptions::new(c"mixed");
+    }
+
+    custom_class! {
+        /// An over-aligned state over a generated widget.
+        pub struct Ring: Arc { state: Wide } = ClassOptions::new(c"ring");
+    }
+
     /// Fits the state check (at most 65,535 bytes), but not with the
     /// instance of `Obj` before it. (An instance that fits but that LVGL's
     /// heap cannot hold would stop in `LV_ASSERT_MALLOC`, which loops.)
@@ -894,6 +921,71 @@ mod state {
         unsafe { sys::lvgl_sys_obj_class_instance_size(Obj::class()) as usize }
     }
 
+    /// Whether the heap of this build is LVGL's built-in allocator (TLSF),
+    /// read from the bindings (`LV_USE_STDLIB_MALLOC`). It aligns blocks to
+    /// a pointer only (4 bytes on 32-bit targets, 8 on 64-bit ones), so the
+    /// address of an object varies modulo 16 and an over-aligned state needs
+    /// padding. The C library `malloc` (`mise run test-asan`) usually aligns
+    /// to 16 on a 64-bit host: the padding is then always 0.
+    fn heap_aligns_to_a_pointer_only() -> bool {
+        sys::LV_USE_STDLIB_MALLOC == sys::LV_STDLIB_BUILTIN
+    }
+
+    /// Creates objects of other sizes after `index`, so that the next block
+    /// of an over-aligned class starts at another address modulo its
+    /// alignment.
+    fn shift_the_heap(parent: &mut ObjMut<'_, Obj>, index: usize) {
+        match index % 4 {
+            0 => {
+                Obj::create(parent).unwrap();
+            }
+            1 => {
+                Arc::create(parent).unwrap();
+            }
+            2 => {
+                Small::create(parent, Marker { id: Cell::new(0) }).unwrap();
+                Obj::create(parent).unwrap();
+            }
+            _ => {}
+        }
+    }
+
+    /// Checks the paddings (bytes between the start of the region of the
+    /// state and the state) that a test measured for a state aligned to
+    /// `align`: at most the slack, and under the built-in heap not all
+    /// zero. A state aligned at most to a pointer has no padding, and the
+    /// C library heap may align every block to 16: the assertion does not
+    /// apply there, and the test says so.
+    fn check_paddings(paddings: &[usize], align: usize) {
+        let slack = align.saturating_sub(size_of::<usize>());
+        assert!(paddings.iter().all(|&padding| padding <= slack));
+        if slack == 0 {
+            eprintln!("no padding to test: alignment {align} <= pointer size");
+        } else if heap_aligns_to_a_pointer_only() {
+            assert!(
+                paddings.iter().any(|&padding| padding != 0),
+                "alignment {align}: every state sat at the start of its region {paddings:?}"
+            );
+        } else {
+            eprintln!("padding assertion skipped: the heap is not LVGL's built-in allocator");
+        }
+    }
+
+    /// Asserts that a state at `address` with `len` bytes lies in the
+    /// instance of `class` of `object`, after the first `after` bytes.
+    fn assert_inside(
+        object: *mut sys::lv_obj_t,
+        class: *const sys::lv_obj_class_t,
+        address: usize,
+        len: usize,
+        after: usize,
+    ) {
+        // SAFETY: a class written by a creation.
+        let instance = unsafe { sys::lvgl_sys_obj_class_instance_size(class) } as usize;
+        assert!(address >= object.addr() + after);
+        assert!(address + len <= object.addr() + instance);
+    }
+
     #[test]
     fn an_over_aligned_state_is_aligned_inside_the_instance() {
         assert!(align_of::<Wide>() > size_of::<usize>());
@@ -902,28 +994,42 @@ mod state {
         dropped();
         let parent = container(&mut lv);
         let mut objects = Vec::new();
-        // Objects of other sizes between the creations move the next block
-        // by 8 bytes: both residues modulo 16 occur.
-        for id in 1..=6 {
+        let mut paddings = Vec::new();
+        // Objects of other sizes between the creations move the next block:
+        // the residues of the addresses modulo 16 differ.
+        for id in 1..=16 {
             let mut parent = edit::<Obj>(&mut lv, parent);
             let aligned = Aligned::create(&mut parent, Wide::new(id)).unwrap();
             let state = aligned.state();
             let address = state as *const Wide as usize;
             let object = aligned.as_ptr();
             assert_eq!(address % align_of::<Wide>(), 0, "object {id}");
+            // The region starts after the instance of `Obj`, rounded to a
+            // pointer, and holds the slack before the state.
+            let region = object.addr() + obj_size().next_multiple_of(size_of::<usize>());
+            assert!(address >= region);
+            assert_inside(
+                object,
+                Aligned::class(),
+                address,
+                size_of::<Wide>(),
+                obj_size(),
+            );
+            assert_eq!((state.probe.id, state.tail.get()), (id, 1));
             // SAFETY: a written class.
             let instance =
                 unsafe { sys::lvgl_sys_obj_class_instance_size(Aligned::class()) } as usize;
-            // After the instance of the base class, inside the block.
-            assert!(address >= object.addr() + obj_size());
-            assert!(address + size_of::<Wide>() <= object.addr() + instance);
-            assert_eq!((state.probe.id, state.tail.get()), (id, 1));
-            // The slack is the 8 bytes (heap alignment of 8) or 12 (4) that
-            // the alignment needs at most.
-            assert!(instance - obj_size() - size_of::<Wide>() == 16 - size_of::<usize>());
+            assert_eq!(
+                instance,
+                region - object.addr()
+                    + (align_of::<Wide>() - size_of::<usize>())
+                    + size_of::<Wide>()
+            );
+            paddings.push(address - region);
             objects.push(object);
-            Obj::create(&mut parent).unwrap();
+            shift_the_heap(&mut parent, id as usize);
         }
+        check_paddings(&paddings, align_of::<Wide>());
         for &object in &objects {
             let before = bytes_outside(
                 object,
@@ -951,8 +1057,9 @@ mod state {
         edit::<Obj>(&mut lv, parent).delete().unwrap();
         // Each state is dropped once, with the id that `state_mut` changed.
         let mut ids = dropped();
+        ids.retain(|&id| id != 0);
         ids.sort_unstable();
-        assert_eq!(ids, [101, 102, 103, 104, 105, 106]);
+        assert_eq!(ids, (101..=116).collect::<Vec<_>>());
     }
 
     /// The address of the state of the `Aligned` object at `object`.
@@ -967,7 +1074,8 @@ mod state {
         let mut lv = session(&mut guard);
         dropped();
         let parent = container(&mut lv);
-        for id in 1..=4 {
+        let mut paddings = Vec::new();
+        for id in 1..=16 {
             let mut parent = edit::<Obj>(&mut lv, parent);
             let timed = Timed::create(
                 &mut parent,
@@ -980,17 +1088,201 @@ mod state {
             let state = timed.state();
             let address = state as *const Stamp as usize;
             assert_eq!(address % align_of::<u64>(), 0);
-            assert!(address >= timed.as_ptr().addr() + obj_size());
-            // SAFETY: a written class.
-            let instance = unsafe { sys::lvgl_sys_obj_class_instance_size(Timed::class()) };
-            assert!(address + size_of::<Stamp>() <= timed.as_ptr().addr() + instance as usize);
+            assert_inside(
+                timed.as_ptr(),
+                Timed::class(),
+                address,
+                size_of::<Stamp>(),
+                obj_size(),
+            );
             assert_eq!(state.micros.get(), u64::from(id) << 40);
-            Obj::create(&mut parent).unwrap();
+            if align_of::<u64>() > size_of::<usize>() {
+                let region =
+                    timed.as_ptr().addr() + obj_size().next_multiple_of(size_of::<usize>());
+                paddings.push(address - region);
+            } else {
+                // A state aligned at most to a pointer sits at the offset
+                // aligned for it: no region and no padding to measure.
+                assert_eq!(
+                    address,
+                    timed.as_ptr().addr() + obj_size().next_multiple_of(align_of::<u64>())
+                );
+            }
+            shift_the_heap(&mut parent, id as usize);
         }
+        // On a 64-bit target `u64` is aligned to the pointer size: no
+        // padding exists and the check says so. On wasm32 and other 32-bit
+        // targets it is aligned to 8, more than LVGL's heap (4).
+        check_paddings(&paddings, align_of::<u64>());
         edit::<Obj>(&mut lv, parent).delete().unwrap();
         let mut ids = dropped();
+        ids.retain(|&id| id != 0);
         ids.sort_unstable();
-        assert_eq!(ids, [1, 2, 3, 4]);
+        assert_eq!(ids, (1..=16).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn an_over_aligned_state_after_a_small_state_starts_at_a_rounded_offset() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        let pointer = size_of::<usize>();
+        // The instance of `Small` is `Obj` and one byte: not a multiple of
+        // `HEAP_ALIGN`, so the region of `Mixed` starts at the next multiple.
+        let small = obj_size() + size_of::<Marker>();
+        assert_ne!(small % pointer, 0);
+        let region = small.next_multiple_of(pointer);
+        let mut paddings = Vec::new();
+        for id in 1..=16u8 {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let mixed = Mixed::create(
+                &mut parent,
+                (
+                    Marker {
+                        id: Cell::new(100 + id),
+                    },
+                    Wide::new(u32::from(id)),
+                ),
+            )
+            .unwrap();
+            let object = mixed.as_ptr();
+            let first = {
+                let base: &Small = mixed;
+                base.state() as *const Marker as usize
+            };
+            let second = mixed.state() as *const Wide as usize;
+            // The first state sits right after `Obj`.
+            assert_eq!(first, object.addr() + obj_size());
+            assert_eq!(second % align_of::<Wide>(), 0);
+            // The second region starts at the rounded size of `Small`.
+            assert!(second >= object.addr() + region);
+            assert_inside(object, Mixed::class(), second, size_of::<Wide>(), small);
+            // SAFETY: written classes.
+            let (small_size, mixed_size) = unsafe {
+                (
+                    sys::lvgl_sys_obj_class_instance_size(Small::class()) as usize,
+                    sys::lvgl_sys_obj_class_instance_size(Mixed::class()) as usize,
+                )
+            };
+            assert_eq!(small_size, small);
+            assert_eq!(
+                mixed_size,
+                region + (align_of::<Wide>() - pointer) + size_of::<Wide>()
+            );
+            assert_eq!(mixed.state().probe.id, u32::from(id));
+            assert_eq!(mixed.state().tail.get(), 1);
+            let base: &Small = mixed;
+            assert_eq!(base.state().id.get(), 100 + id);
+            paddings.push(second - (object.addr() + region));
+            shift_the_heap(&mut parent, usize::from(id));
+        }
+        check_paddings(&paddings, align_of::<Wide>());
+        // One drop each, the subclass first.
+        let last = {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            Mixed::create(&mut parent, (Marker { id: Cell::new(200) }, Wide::new(99)))
+                .unwrap()
+                .as_ptr()
+        };
+        dropped();
+        edit::<Mixed>(&mut lv, last).delete().unwrap();
+        assert_eq!(dropped(), [99, 200]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        // The 16 other objects drop their two states each (the fillers of
+        // `shift_the_heap` drop a marker with id 0).
+        let mut ids = dropped();
+        ids.retain(|&id| id != 0);
+        ids.sort_unstable();
+        let expected: Vec<u32> = (1..=16).chain(101..=116).collect();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn an_over_aligned_state_over_arc_stays_clear_of_the_arc() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        // SAFETY: the class of `Arc` is always written.
+        let arc =
+            unsafe { sys::lvgl_sys_obj_class_instance_size(&raw const sys::lv_arc_class) } as usize;
+        let pointer = size_of::<usize>();
+        let region = arc.next_multiple_of(pointer);
+        let mut paddings = Vec::new();
+        let mut objects = Vec::new();
+        for id in 1..=16 {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let ring = Ring::create(&mut parent, Wide::new(id)).unwrap();
+            let object = ring.as_ptr();
+            let address = ring.state() as *const Wide as usize;
+            assert_eq!(address % align_of::<Wide>(), 0);
+            assert!(address >= object.addr() + region);
+            assert_inside(object, Ring::class(), address, size_of::<Wide>(), arc);
+            // SAFETY: a written class.
+            let instance = unsafe { sys::lvgl_sys_obj_class_instance_size(Ring::class()) } as usize;
+            assert_eq!(
+                instance,
+                region + (align_of::<Wide>() - pointer) + size_of::<Wide>()
+            );
+            paddings.push(address - (object.addr() + region));
+            objects.push(object);
+            shift_the_heap(&mut parent, id as usize);
+        }
+        check_paddings(&paddings, align_of::<Wide>());
+        for (index, &object) in objects.iter().enumerate() {
+            let id = index as u32 + 1;
+            // The arc's own setters and getters leave the state alone, and
+            // the state's changes leave the arc alone.
+            // SAFETY: a live arc, session held.
+            unsafe {
+                sys::lv_arc_set_range(object, 0, 1000);
+                sys::lv_arc_set_value(object, 900);
+                sys::lv_arc_set_bg_angles(object, 10, 350);
+                sys::lv_arc_set_rotation(object, 45);
+                sys::lv_arc_set_mode(object, sys::lv_arc_mode_t_LV_ARC_MODE_REVERSE);
+            }
+            let mut view = edit::<Ring>(&mut lv, object);
+            assert_eq!(
+                (
+                    view.view().state().probe.id,
+                    view.view().state().probe.value.get(),
+                    view.view().state().tail.get()
+                ),
+                (id, id * 10, 1)
+            );
+            let state = view.state_mut();
+            state.tail.set(0xff);
+            state.probe.value.set(u32::MAX);
+            // SAFETY: as above.
+            unsafe {
+                assert_eq!(sys::lv_arc_get_value(object), 900);
+                assert_eq!(sys::lv_arc_get_min_value(object), 0);
+                assert_eq!(sys::lv_arc_get_max_value(object), 1000);
+                assert_eq!(sys::lv_arc_get_rotation(object), 45);
+                assert_eq!(sys::lv_arc_get_bg_angle_start(object), 10);
+                assert_eq!(sys::lv_arc_get_bg_angle_end(object), 350);
+                assert_eq!(
+                    sys::lv_arc_get_mode(object),
+                    sys::lv_arc_mode_t_LV_ARC_MODE_REVERSE
+                );
+            }
+            let state = view.view().state();
+            assert_eq!(
+                (state.probe.id, state.probe.value.get(), state.tail.get()),
+                (id, u32::MAX, 0xff)
+            );
+        }
+        assert!(dropped().is_empty());
+        // One drop each.
+        let last = objects[0];
+        edit::<Ring>(&mut lv, last).delete().unwrap();
+        assert_eq!(dropped(), [1]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        let mut ids = dropped();
+        ids.retain(|&id| id != 0);
+        ids.sort_unstable();
+        assert_eq!(ids, (2..=16).collect::<Vec<_>>());
     }
 
     #[test]
