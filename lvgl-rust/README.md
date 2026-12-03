@@ -196,10 +196,10 @@ the [build configuration reference](https://github.com/AlixANNERAUD/lvgl_rust/bl
 
 | Operation | lvgl-rust | Raw C call |
 | --- | ---: | ---: |
-| Shared setter through a view | 1.8 ns | 1.8 ns |
-| Resolve a handle, then a shared setter | 3.6 ns | 1.8 ns |
-| Event to a handler without captures | 18.3 ns | 16.4 ns |
-| Create and delete an object | 1301.0 ns | 1133.3 ns |
+| Shared setter through a view | 2.0 ns | 2.0 ns |
+| Resolve a handle, then a shared setter | 4.2 ns | 2.0 ns |
+| Event to a handler without captures | 19.2 ns | 17.0 ns |
+| Create and delete an object | 1522.6 ns | 1363.6 ns |
 
 Host medians, release profile, on the machine the page was generated on
 (a virtualised aarch64 host): compare the two columns, not absolute times
