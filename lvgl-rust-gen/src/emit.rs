@@ -456,7 +456,16 @@ fn emit_events(classifier: &Classifier) -> TokenStream {
 fn emit_method(classifier: &Classifier, m: &Method) -> TokenStream {
     let c_fn = Ident::new(&m.c_name, Span::call_site());
     let name = Ident::new(&m.name, Span::call_site());
-    let doc = doc_attrs(&doc_text(&m.doc, &m.c_name));
+    let mut doc = doc_text(&m.doc, &m.c_name);
+    // A view method can run in a callback, where `getter_view` refuses
+    // objects being deleted or under construction.
+    if m.shape == Shape::View && matches!(m.ret, RetPlan::View(_)) {
+        doc.push_str(
+            "\n\n Inside callbacks, also `None` while the returned object or an ancestor \
+             is being\n deleted, or while its constructors may still run.",
+        );
+    }
+    let doc = doc_attrs(&doc);
 
     if let Shape::Create { exclusive } = m.shape {
         return emit_create(classifier, m, exclusive, &c_fn, &doc);

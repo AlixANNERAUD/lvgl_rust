@@ -285,13 +285,17 @@ impl Obj {
         ok.then(|| unsafe { view(self.as_ptr()) })
     }
 
-    /// The child at `index` (negative: from the end).
+    /// The child at `index` (negative: from the end). Inside callbacks,
+    /// also `None` while the child is being deleted or while its
+    /// constructors may still run.
     pub fn child(&self, index: i32) -> Option<&Obj> {
         // SAFETY: live object (V).
         getter_view(unsafe { ffi::obj_child(self.as_ptr(), index) })
     }
 
-    /// The parent, `None` for a screen or a layer.
+    /// The parent, `None` for a screen or a layer. Inside callbacks, also
+    /// `None` while the parent is being deleted or while its constructors
+    /// may still run (a constructor that creates parts).
     pub fn parent(&self) -> Option<&Obj> {
         // SAFETY: live object (V).
         getter_view(unsafe { ffi::obj_parent(self.as_ptr()) })
