@@ -136,7 +136,7 @@ whose class is managed by the embedding host.
 | `Owned::delete` | As for `delete`, for an object raw code moved there (safe code cannot): the object is released, alive and unowned, as a refused drop is. |
 | `WidgetExt::own`, `create_owned` | As for `delete`. |
 | `ObjMut::set_parent`, `set_parent_to`, `move_to_index` | The object is a layer, protected as for `delete`, or pinned (a calendar header); or the new parent does not accept children (a closed or indexed widget, a part whose children are counted, a system layer). |
-| `Obj::create`, `<Widget>::create`, `TileView::create` | The parent does not accept children (for example a tile view: use `add_tile`, or a system layer). |
+| `Obj::create`, `<Widget>::create`, `TileView::create`, `CustomClass::create` | The parent does not accept children (for example a tile view: use `add_tile`, or a system layer). |
 | `ObjMut::load_screen`, `Lvgl::load_screen` | The object is a display layer; or `auto_delete` is set and the active, loading or previous screen holds host-owned objects. |
 | `ObjMut<MsgBox>::close` | As for `delete`, for the object LVGL deletes: the box, or the backdrop it made on the top layer for a box without a parent. A host-owned object anywhere inside refuses the call, and nothing is deleted. |
 | `Label::set_text_static` | The label belongs to a textarea. |
@@ -177,6 +177,7 @@ without deleting it keeps it claimed.
 | `*_into` getters (`Label::get_text_into`, `Table::get_cell_value_into`, ...) | The text does not fit in the buffer with its NUL. |
 | `Display::set_resolution`, `set_rotation`, `set_color_format`, `set_render_mode` | The draw buffers cannot hold what LVGL would then render: a row in partial mode, the whole screen in full and direct modes. |
 | `InputScope::start`, `InputScope::start_owned` | More devices are selected than the `InputScopeCell` holds. |
+| `CustomClass::create`, `CustomClass::create_owned` | At the first creation of an object of the class: LVGL's class descriptor (`lv_obj_class_t`) is larger than the crate's storage for it. Never with LVGL 9.6, whatever `lv_conf.h` enables. |
 
 ## Untracked
 

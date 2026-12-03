@@ -4,6 +4,9 @@ Objects that use a host-defined class descriptor keep their raw owner.
 Enable `external-class-policy` to export a policy hook if safe code should
 edit that class's children. See the
 [structural rules](../explanation/object-lifetime.md#structural-checks).
+A class with no callback and no instance data can become a custom class
+instead, which safe code creates, keeps and deletes
+([Define a custom class](define-a-custom-class.md)).
 
 This guide moves an application written against `lvgl-rust-sys` to
 lvgl-rust one module at a time. lvgl-rust builds on `lvgl-rust-sys` and

@@ -17,6 +17,8 @@
 //! Each written descriptor joins a list that the structural checks read
 //! to find its base class. The token holder alone reads and writes the
 //! list, like the construction log.
+//!
+//! [`custom_class!`]: macro@crate::custom_class
 
 use crate::{Error, Obj, ObjMut, Widget, base::gen_support, sys};
 use core::{
@@ -40,6 +42,8 @@ use crate::Owned;
 ///     .height(24)
 ///     .group_default(true);
 /// ```
+///
+/// [`custom_class!`]: macro@crate::custom_class
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClassOptions {
     name: &'static CStr,
@@ -128,6 +132,8 @@ const STORAGE_WORDS: usize = 16;
 /// The storage of one custom class: LVGL's class descriptor, and the
 /// class's place in the list of written descriptors. [`custom_class!`]
 /// declares one per class, in a `static`. Not for direct use.
+///
+/// [`custom_class!`]: macro@crate::custom_class
 #[doc(hidden)]
 pub struct ClassDescriptor {
     /// The `lv_obj_class_t`, written once by `lvgl_sys_obj_class_init`.
@@ -200,8 +206,9 @@ impl ClassDescriptor {
             )
         };
         if !written {
-            // A descriptor larger than `STORAGE_WORDS` words: not with LVGL
-            // 9.6 (`custom_class_descriptor_fits` checks it).
+            // A descriptor larger than `STORAGE_WORDS` words: never with LVGL
+            // 9.6, whose largest is 104 bytes (64-bit targets, with every
+            // `LV_USE_OBJ_PROPERTY*` field).
             return Err(Error::TooSmall);
         }
         self.base.set(base);
@@ -278,6 +285,8 @@ unsafe impl CustomBase for Obj {}
 /// the address of [`descriptor`](CustomClass::descriptor), a descriptor
 /// that no other class uses, and `CustomBase::ready_class` must write it
 /// with `ClassDescriptor::ready::<Self>`.
+///
+/// [`custom_class!`]: macro@crate::custom_class
 pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
     /// What the class changes from its base class.
     const OPTIONS: ClassOptions;

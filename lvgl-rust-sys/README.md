@@ -200,6 +200,8 @@ state that LVGL keeps in private structures:
 | `lvgl_sys_keyboard_forget_textarea` | Make a keyboard forget its textarea without touching it, for a textarea being deleted (with `LV_USE_KEYBOARD`). |
 | `lvgl_sys_display_reshape_buffers` | Give every draw buffer of a display the shape of the next refresh after a change of resolution, rotation, color format or render mode; false if a buffer is too small. |
 | `lvgl_sys_image_cache_drop` | Drop cached decodes of an image source (`lv_image_cache_drop`). |
+| `lvgl_sys_obj_class_init`, `lvgl_sys_obj_class_dsc_t` | Write a class descriptor (`lv_obj_class_t`, private, with bitfields) into caller storage from plain fields; false, with nothing written, if the storage is too small or misaligned or a value does not fit. |
+| `lvgl_sys_obj_class_instance_size` | The instance size of a class: its own, or that of the nearest base class that sets one. |
 | `lvgl_sys_menu_part` | Cached parts of a menu, without the deprecation log of the menu getters; sidebar parts are NULL once the sidebar is removed (with `LV_USE_MENU`). |
 
 ## Fonts
