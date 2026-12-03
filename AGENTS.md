@@ -653,6 +653,21 @@ soundness:
   stays exclusive, and any other deleting path still makes it consume;
 - `exceptions` holds hand decisions (pure functions), with a reason.
 
+`plain_create = "<class global>"` marks an `lv_<widget>_create` function in
+`access.toml` when `plain_creation` (`graph.rs`) proves from the LLVM IR
+that it takes the parent as its only parameter and does only
+`obj = lv_obj_class_create_obj(&class, parent); lv_obj_class_init_obj(obj);
+return obj;`: exactly two calls, no indirect call, no store through a
+pointer, no branch with two successors (empty blocks of the log macros are
+allowed), the parent read from the local that holds the parameter, and the
+object returned unchanged. It is what `CustomClass::create` makes, so only
+a widget with this marker can be a base for `CustomBase`. The marker says
+what the C function does, not that the widget is a good base: the crate's
+wrapper of the creation (`TileView::create`) may add checks, and the
+composite rules of `classes.toml` still apply. The generator does not read
+the field yet. A function the audit cannot prove stays without the marker;
+never write it by hand.
+
 ### Event codes (`events.toml`)
 
 One `[code.LV_EVENT_X]` per code of `lv_event_code_t` in this
