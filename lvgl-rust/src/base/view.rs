@@ -122,7 +122,6 @@ pub(crate) unsafe fn in_deletion(mut o: *mut lv_obj_t) -> bool {
 /// exclusive call runs while the view lives).
 pub(crate) unsafe fn created<'a, W: Widget>(p: *mut lv_obj_t) -> Result<&'a W, Error> {
     // The create call has returned: every construction has finished.
-    #[cfg(lvgl_rust_construction)]
     super::construction::settle();
     if p.is_null() {
         return Err(Error::OutOfMemory);
@@ -140,11 +139,9 @@ pub(crate) fn getter_view<'a>(p: *mut lv_obj_t) -> Option<&'a Obj> {
     }
     if reg().hdr.depth.get() == 0 {
         // No LVGL call runs: every construction has finished.
-        #[cfg(lvgl_rust_construction)]
         super::construction::settle();
     } else {
         // SAFETY: LVGL returned a live object, under the token.
-        #[cfg(lvgl_rust_construction)]
         if unsafe { super::construction::under_construction(p) } {
             return None;
         }

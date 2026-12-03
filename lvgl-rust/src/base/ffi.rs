@@ -93,24 +93,24 @@ pub(crate) unsafe fn obj_is_deleting(obj: *const lv_obj_t) -> bool {
     unsafe { sys::lvgl_sys_obj_is_deleting(obj) }
 }
 
-#[cfg(all(not(lvgl_rust_views_only), not(lvgl_rust_docs)))]
+#[cfg(not(lvgl_rust_docs))]
 pub(crate) unsafe fn obj_id(obj: *const lv_obj_t) -> usize {
     unsafe { sys::lv_obj_get_id(obj) as usize }
 }
 
 /// Writes `obj->id` without running the OBJ_ID hooks.
-#[cfg(all(not(lvgl_rust_views_only), not(lvgl_rust_docs)))]
+#[cfg(not(lvgl_rust_docs))]
 pub(crate) unsafe fn obj_set_id(obj: *mut lv_obj_t, id: usize) {
     unsafe { sys::lvgl_sys_obj_set_id_raw(obj, core::ptr::without_provenance_mut(id)) }
 }
 
 // docs.rs builds the bindings with OBJ_ID off: these functions do not exist.
-#[cfg(all(not(lvgl_rust_views_only), lvgl_rust_docs))]
+#[cfg(lvgl_rust_docs)]
 pub(crate) unsafe fn obj_id(_: *const lv_obj_t) -> usize {
     0
 }
 
-#[cfg(all(not(lvgl_rust_views_only), lvgl_rust_docs))]
+#[cfg(lvgl_rust_docs)]
 pub(crate) unsafe fn obj_set_id(_: *mut lv_obj_t, _: usize) {}
 
 pub(crate) unsafe fn screen_active() -> *mut lv_obj_t {

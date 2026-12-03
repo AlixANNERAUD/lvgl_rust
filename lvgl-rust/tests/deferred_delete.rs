@@ -6,8 +6,8 @@
 //! `mise run test-deferred-delete`).
 //!
 //! With the registry and `free-observer`, the free observer sees what the
-//! drain deletes. In views-only mode this test is the host of the OBJ_ID
-//! hooks, and its `lv_obj_free_id` sees it.
+//! drain deletes. In views-only mode with `host-object-ids` this test is the
+//! host of the OBJ_ID hooks, and its `lv_obj_free_id` sees it.
 
 use core::{
     mem::{MaybeUninit, offset_of, size_of},
@@ -98,9 +98,9 @@ fn record(freed: lvgl_rust::Freed) {
     FREED.lock().unwrap().push(freed.object() as usize);
 }
 
-/// The OBJ_ID hooks of a views-only host (`lvgl-rust/conf` sets
-/// `LV_USE_OBJ_ID_BUILTIN 0`): the free hook, and the assign hook for the crate.
-#[cfg(lvgl_rust_views_only)]
+/// The OBJ_ID hooks of a views-only host (feature `host-object-ids`): the
+/// free hook, and the assign hook for the crate.
+#[cfg(lvgl_rust_host_hooks)]
 mod hooks {
     use super::*;
     use core::ffi::{c_char, c_int, c_void};
@@ -184,7 +184,7 @@ fn host_objects_are_deleted_at_the_next_drain() {
     assert_eq!(children(screen), 0);
     #[cfg(lvgl_rust_free_observer)]
     assert_eq!(FREED.lock().unwrap().len(), 1, "the tracked object inside");
-    #[cfg(lvgl_rust_views_only)]
+    #[cfg(lvgl_rust_host_hooks)]
     assert!(
         freed(first),
         "the host's free hook sees the drain's deletion"

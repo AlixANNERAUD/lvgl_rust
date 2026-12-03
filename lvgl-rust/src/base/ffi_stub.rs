@@ -62,7 +62,7 @@ fn new_object(parent: *mut Object, class: *const lv_obj_class_t) -> *mut Object 
         unsafe { (*parent).children.push(object) };
     }
     // LVGL runs `lv_obj_assign_id` at the end of the root constructor.
-    #[cfg(not(lvgl_rust_views_only))]
+    #[cfg(not(lvgl_rust_host_hooks))]
     unsafe {
         super::hook::lv_obj_assign_id(class, object.cast())
     };

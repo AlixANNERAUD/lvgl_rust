@@ -1,9 +1,18 @@
 //! LVGL's OBJ_ID hooks (`LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`,
-//! `LV_USE_OBJ_ID_BUILTIN 0`). `obj->id` holds the object's slot index + 1
-//! (0: untracked). `lv_obj_free_id` runs at the end of every object's
-//! destructor, whatever the deletion path, and keeps the registry in sync.
+//! `LV_USE_OBJ_ID_BUILTIN 0`). With handles, `obj->id` holds the object's
+//! slot index + 1 (0: untracked). `lv_obj_free_id` runs at the end of every
+//! object's destructor, whatever the deletion path, and keeps the registry
+//! in sync.
+//!
+//! Views-only mode has no registry. The hooks then only log constructions
+//! (`lv_obj_assign_id`) and leave `obj->id` to LVGL's callers: raw code may
+//! write it with `lv_obj_set_id`, and the crate never reads it. The
+//! `host-object-ids` feature leaves the five hooks to the application
+//! (cfg `lvgl_rust_host_hooks`: this module is not compiled).
 
-use super::{ffi, registry::reg};
+use super::ffi;
+#[cfg(not(lvgl_rust_views_only))]
+use super::registry::reg;
 use core::ffi::{c_char, c_int, c_void};
 use lvgl_rust_sys::{lv_obj_class_t, lv_obj_t};
 
@@ -17,26 +26,38 @@ pub(crate) unsafe extern "C" fn lv_obj_assign_id(class: *const lv_obj_class_t, o
 
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn lv_obj_free_id(obj: *mut lv_obj_t) {
-    if obj.is_null() {
-        return;
+    #[cfg(not(lvgl_rust_views_only))]
+    if !obj.is_null() {
+        // SAFETY: LVGL passes the object being destroyed.
+        let id = unsafe { ffi::obj_id(obj) };
+        reg().on_free(obj, id);
     }
-    // SAFETY: LVGL passes the object being destroyed.
-    let id = unsafe { ffi::obj_id(obj) };
-    reg().on_free(obj, id);
+    // Without handles, nothing is tracked: nothing to release.
+    #[cfg(lvgl_rust_views_only)]
+    let _ = obj;
 }
 
-/// Only the registry sets ids: `NULL` untracks the object, as the builtin
-/// frees the old id first; other values are ignored.
+/// With handles, only the registry sets ids: `NULL` untracks the object, as
+/// the builtin frees the old id first; other values are ignored. Without
+/// handles, nothing reads the id: the value is stored as the builtin does.
 #[unsafe(no_mangle)]
 pub(crate) unsafe extern "C" fn lv_obj_set_id(obj: *mut lv_obj_t, id: *mut c_void) {
-    debug_assert!(id.is_null(), "lv_obj_set_id is reserved to lvgl-rust");
-    if obj.is_null() || !id.is_null() {
-        return;
+    #[cfg(not(lvgl_rust_views_only))]
+    {
+        debug_assert!(id.is_null(), "lv_obj_set_id is reserved to lvgl-rust");
+        if obj.is_null() || !id.is_null() {
+            return;
+        }
+        // SAFETY: LVGL API contract: `obj` is a live object.
+        unsafe {
+            lv_obj_free_id(obj);
+            ffi::obj_set_id(obj, 0);
+        }
     }
-    // SAFETY: LVGL API contract: `obj` is a live object.
-    unsafe {
-        lv_obj_free_id(obj);
-        ffi::obj_set_id(obj, 0);
+    #[cfg(lvgl_rust_views_only)]
+    if !obj.is_null() {
+        // SAFETY: LVGL API contract: `obj` is a live object.
+        unsafe { ffi::obj_set_id(obj, id.addr()) };
     }
 }
 

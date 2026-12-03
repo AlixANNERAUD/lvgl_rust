@@ -107,13 +107,16 @@ impl<'a> GroupView<'a> {
     /// The object at `index` in the group, or `None` past the end
     /// (`lv_group_get_obj_by_index`). LVGL walks the list and compares a
     /// counter with `index`, so no value reads outside it
-    /// (`lv_group.c:397-410`).
+    /// (`lv_group.c:397-410`). Inside callbacks, `None` also for an object
+    /// that is being deleted or whose constructors may still run.
     pub fn obj_at(self, index: u32) -> Option<&'a Obj> {
         // SAFETY: as above.
         getter_view(unsafe { sys::lv_group_get_obj_by_index(self.as_ptr(), index) })
     }
 
-    /// The focused object, if any (`lv_group_get_focused`).
+    /// The focused object, if any (`lv_group_get_focused`). Inside
+    /// callbacks, `None` also for an object that is being deleted or whose
+    /// constructors may still run.
     pub fn focused(self) -> Option<&'a Obj> {
         // SAFETY: shared access; a live group (`lv_group.c:359-365`).
         getter_view(unsafe { sys::lv_group_get_focused(self.as_ptr()) })
@@ -237,7 +240,8 @@ impl Handle<Group> {
         Ok(())
     }
 
-    /// The focused object.
+    /// The focused object. Inside callbacks, `None` also for an object that
+    /// is being deleted or whose constructors may still run.
     pub fn focused(self, lv: &Lvgl) -> Result<Option<&Obj>, Error> {
         let _ = lv;
         // SAFETY: shared access; a live group.

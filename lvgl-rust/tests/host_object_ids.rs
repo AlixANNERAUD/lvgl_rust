@@ -1,15 +1,16 @@
 //! Views-only mode with a host that owns LVGL's object `id` field.
 //!
-//! In views-only mode (`LVGL_RUST_HANDLE_SLOTS=0`) the crate defines no OBJ_ID
-//! hooks: `LV_USE_OBJ_ID 1` with `LV_USE_OBJ_ID_BUILTIN 0` makes the host
-//! define the five `lv_obj_*_id` functions. This host keeps a sorted
+//! In views-only mode (`LVGL_RUST_HANDLE_SLOTS=0`) with the `host-object-ids`
+//! feature the crate defines no OBJ_ID hooks: the host defines the five
+//! `lv_obj_*_id` functions (`lv_conf.h` sets `LV_USE_OBJ_ID 1` and
+//! `LV_USE_OBJ_ID_BUILTIN 0`, as for every build). This host keeps a sorted
 //! `(id, pointer)` table of its own objects, removes entries by pointer in
 //! `lv_obj_free_id`, and routes every write of the field through one function.
 //! The test proves the premise of that design: the free hook runs once for
 //! every object, on every deletion path, while the object's `id` is still
 //! readable. The assign hook passes each construction on to the crate, so
 //! that handlers never see an object whose constructors still run.
-#![cfg(lvgl_rust_views_only)]
+#![cfg(lvgl_rust_host_hooks)]
 
 use core::ffi::{c_char, c_int, c_void};
 use lvgl_rust::{Lvgl, LvglAccess, Obj, enums::EventCode, sys, widgets::TextArea};

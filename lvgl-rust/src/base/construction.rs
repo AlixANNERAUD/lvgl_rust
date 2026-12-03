@@ -121,7 +121,7 @@ pub(crate) unsafe fn under_construction(o: *mut lv_obj_t) -> bool {
 ///
 /// Call it only from `lv_obj_assign_id`, which LVGL calls inside a call of
 /// the session holder.
-#[cfg(lvgl_rust_views_only)]
+#[cfg(lvgl_rust_host_hooks)]
 pub unsafe fn construction_started(class: *const lv_obj_class_t, object: *mut lv_obj_t) {
     started(class, object);
 }

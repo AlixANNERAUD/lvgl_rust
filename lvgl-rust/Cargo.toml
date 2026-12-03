@@ -39,12 +39,16 @@ growable-registry = []
 # No effect in views-only mode.
 free-observer = []
 # No handle registry: borrowed views only, the same as
-# `LVGL_RUST_HANDLE_SLOTS=0` but chosen from `Cargo.toml`. The crate then
-# defines no OBJ_ID hooks, and `LV_USE_OBJ_ID 1` with
-# `LV_USE_OBJ_ID_BUILTIN 0` needs the host to define them (the host owns
-# the object `id` field). Not additive: one dependent enabling it removes
+# `LVGL_RUST_HANDLE_SLOTS=0` but chosen from `Cargo.toml`. The crate still
+# needs the OBJ_ID hooks (`LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`,
+# `LV_USE_OBJ_ID_BUILTIN 0`) and defines them, to know which objects are
+# under construction. Not additive: one dependent enabling it removes
 # handles for the whole build.
 views-only = []
+# Views-only mode with the application defining the five OBJ_ID hooks (it
+# owns the object `id` field). Its `lv_obj_assign_id` must call
+# `construction_started`. No effect with handles.
+host-object-ids = []
 # A host-provided, link-time class policy for raw LVGL extensions.
 external-class-policy = []
 # `DeferredClass`: objects of host classes queued for deletion without a
@@ -83,7 +87,7 @@ required-features = ["external-class-policy"]
 
 [[test]]
 name = "host_object_ids"
-required-features = ["views-only"]
+required-features = ["views-only", "host-object-ids"]
 
 [[test]]
 name = "deferred_delete"

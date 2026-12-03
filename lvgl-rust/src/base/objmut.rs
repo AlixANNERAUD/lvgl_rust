@@ -37,7 +37,6 @@ impl<W: Widget> ObjMut<'_, W> {
     pub(crate) unsafe fn new(p: NonNull<lv_obj_t>) -> Self {
         // Exclusive access exists only at depth 0, where every construction
         // has finished.
-        #[cfg(lvgl_rust_construction)]
         super::construction::settle();
         Self {
             p,
@@ -167,7 +166,9 @@ impl Lvgl {
         self.edit(|lv| lv.screen_active())
     }
 
-    /// The active screen of the default display.
+    /// The active screen of the default display. `None` without one, and
+    /// inside callbacks while the screen or an ancestor is being deleted
+    /// or the constructors of the screen may still run.
     pub fn screen_active(&self) -> Option<&Obj> {
         // SAFETY: shared access.
         getter_view(unsafe { ffi::screen_active() })

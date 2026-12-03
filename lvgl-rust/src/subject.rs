@@ -25,7 +25,8 @@ impl<'cb> ObserverCtx<'cb> {
     }
 
     /// The object of an observer made with `observe_obj` (`None` for
-    /// `observe`, or while the object is being deleted).
+    /// `observe`, while the object is being deleted, or while its
+    /// constructors may still run).
     pub fn target(&self) -> Option<&'cb Obj> {
         // SAFETY: a live observer during its callback.
         getter_view(unsafe { sys::lv_observer_get_target_obj(self.observer.as_ptr()) })
