@@ -35,8 +35,10 @@ pub struct Method {
 pub enum Shape {
     /// `lv_<w>_create(parent)`: `W::create` and `W::create_owned`, through
     /// the parent's `ObjMut` when the table says exclusive, through a view
-    /// of it when it says shared.
-    Create { exclusive: bool },
+    /// of it when it says shared. `custom_base` is true when the audit
+    /// proved the C function plain (`plain_create` of `access.toml`): the
+    /// widget then implements `CustomBase`.
+    Create { exclusive: bool, custom_base: bool },
     /// Shared call on a view: `&self`.
     View,
     /// Exclusive call on an object: `ObjMut<'_, W>`, `self` if it consumes.
@@ -276,14 +278,29 @@ impl<'a> Classifier<'a> {
                 Err(why) => return Plan::Raw(format!("return: {why}")),
             }
         };
+        // The marker is trusted only when it names the class of the
+        // widget (`Tables::validate` refuses a table where it does not).
+        // `manual` functions never get here, and the creation is generated
+        // (not raw, not consuming, not deprecated).
+        let custom_base = create
+            && !entry.consumes
+            && class
+                .as_deref()
+                .is_some_and(|c| entry.plain_create.as_deref() == Some(&format!("lv_{c}_class")));
         let shape = match (entry.access, &class) {
-            (Access::Shared, _) if create => Shape::Create { exclusive: false },
+            (Access::Shared, _) if create => Shape::Create {
+                exclusive: false,
+                custom_base,
+            },
             // The parent's `ObjMut` lives on after the call: a creation
             // that may delete its receiver would leave it dangling.
             (Access::Exclusive, _) if create && entry.consumes => {
                 return Plan::Raw("creation may delete its parent (consumes)".into());
             }
-            (Access::Exclusive, _) if create => Shape::Create { exclusive: true },
+            (Access::Exclusive, _) if create => Shape::Create {
+                exclusive: true,
+                custom_base,
+            },
             (Access::Pure | Access::Isr, _) if create => {
                 return Plan::Raw("pure function creating an object".into());
             }

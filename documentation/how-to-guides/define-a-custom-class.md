@@ -15,7 +15,9 @@ instance data of its own: its objects are objects of its base class.
 
 - lvgl-rust with handles for `create_owned` and typed handles (views-only
   mode has `create` and class checks only).
-- A base class: `Obj` or another custom class.
+- A base class: `Obj`, another custom class, or a generated widget whose
+  creation function the access audit proved plain (see
+  [Choose the base class](#choose-the-base-class)).
 
 ## Steps
 
@@ -88,15 +90,71 @@ instance data of its own: its objects are objects of its base class.
 `lvgl-rust/tests/custom_classes.rs` creates custom classes, a subclass of
 a custom class and a component with a custom root. It also checks theme
 inheritance, the refusals inside closed widgets and that a subclass that
-raw code defines over a custom class stays external.
+raw code defines over a custom class stays external. Classes over `Arc`,
+`TextArea`, `Roller`, `TabView`, `Keyboard` and `Table` check the widget
+bases.
+
+## Choose the base class
+
+A base must implement `CustomBase`. These types do:
+
+- `Obj` and every custom class.
+- Every generated widget whose `lv_<widget>_create` function the access
+  audit proved to be `lv_obj_class_create_obj` and `lv_obj_class_init_obj`
+  and nothing else. The audit writes `plain_create` for each of them in
+  `lvgl-rust-gen/tables/lvgl-9.6/access.toml`, and the generator
+  implements `CustomBase` for the widget. In LVGL 9.6 these are
+  `Animimg`, `Arc`, `Arclabel`, `Bar`, `Button`, `ButtonMatrix`,
+  `Calendar`, `Canvas`, `Chart`, `Checkbox`, `Dropdown`, `Image`,
+  `ImageButton`, `Keyboard`, `Label`, `Led`, `Line`, `Roller`, `Scale`,
+  `Slider`, `SpanGroup`, `Spinbox`, `Spinner`, `Switch`, `Table`,
+  `TabView` and `TextArea`.
+
+No other widget is a base. `lv_msgbox_create` also creates the content
+part of the message box. `TileView::create` wraps the scroll handler of
+the tile view. `List`, `Menu` and `Win` have deprecated creation
+functions, so they have no wrapper, and `lv_list_create` also sets the
+flex flow of the list. A class over any other widget does not compile.
+
+A class over a widget has the methods of the widget through `Deref`:
+
+```rust
+use lvgl_rust::{ClassOptions, custom_class, widgets::Arc};
+
+custom_class! {
+    /// A dial.
+    pub struct Gauge: Arc = ClassOptions::new(c"gauge");
+}
+```
+
+`Gauge` takes the default size and the theme of `Arc`, and `Gauge::create`
+makes an arc. The structural checks use the rules of the widget: the
+parts that the widget holds stay protected, a closed widget (`Roller`)
+accepts no child, and an indexed widget (`TabView`) accepts no child
+except through its own functions.
 
 ## Pitfalls
 
-- **Only `CustomBase` classes are bases.** `Obj` and custom classes are.
-  The creation of some widgets does more than `lv_obj_class_create_obj`
-  and `lv_obj_class_init_obj`: the message box creates its content part,
-  and lvgl-rust wraps the tile view's scroll handler. A class over such a
-  widget does not compile.
+- **Only `CustomBase` classes are bases.** `Obj`, custom classes and
+  the widgets listed above are. The creation of other widgets does more
+  than `lv_obj_class_create_obj` and `lv_obj_class_init_obj`: the message
+  box creates its content part, and lvgl-rust wraps the tile view's scroll
+  handler. A class over such a widget does not compile.
+- **Exclusive methods of a widget need `into_base`.** The exclusive
+  methods of a widget are on `ObjMut<'_, Widget>`, not on
+  `ObjMut<'_, Gauge>`. Call `into_base::<Arc>()` first (it consumes the
+  `ObjMut`, and a handle gives a new one). Methods that take `&self` work
+  on `&Gauge` through `Deref`.
+- **Children that LVGL adds later do not take a theme style of the
+  base.** A theme compares the exact class (`lv_obj_check_type`) of the
+  parent of such a child. The pages and the buttons that `add_tab` makes
+  in a custom tab view, and the header of a custom calendar, have a
+  custom class as parent and get no tab view or calendar style. The
+  object itself is styled (`theme_inheritable`). Style those children
+  yourself.
+- **LVGL's logging is skipped.** The audit reads `lvgl-rust/conf`, where
+  `LV_USE_LOG` is 0. With `LV_USE_LOG 1` most C creation functions also
+  log (`LV_LOG_INFO`); `CustomClass::create` does not.
 - **A custom class cannot be a screen.** `create` needs the `ObjMut` of
   a parent, and no `create_screen` exists for a custom class. Create the
   screen with `Lvgl::create_screen`, then objects of the class on it.

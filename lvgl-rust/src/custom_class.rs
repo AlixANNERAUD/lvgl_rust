@@ -236,13 +236,32 @@ pub(crate) fn rule_class(mut class: *const sys::lv_obj_class_t) -> *const sys::l
 
 /// A class that a custom class can derive from: creating an object of a
 /// subclass with `lv_obj_class_create_obj` and `lv_obj_class_init_obj`
-/// does what the creation of an object of this class does. Implemented for
-/// [`Obj`] and for every custom class.
+/// does what the creation of an object of this class does.
 ///
-/// The creation functions of some widgets do more: the message box creates
-/// its content part in `lv_msgbox_create` (`lv_msgbox.c:127-134`), and
+/// Implemented for:
+///
+/// - [`Obj`] (`lv_obj_create` is these two calls, `lv_obj.c:370-382`);
+/// - every custom class;
+/// - every generated widget whose `lv_<widget>_create` the access audit
+///   proved to be these two calls and nothing else (the `plain_create`
+///   marker of `access.toml`, `plain_creation` in the audit). The
+///   generator implements the trait for each of them, and fails the build
+///   if the marker names a class other than the widget's.
+///
+/// The creation functions of other widgets do more: the message box creates
+/// its content part in `lv_msgbox_create` (`lv_msgbox.c:126-133`), and
 /// lvgl-rust wraps the tile view's scroll handler in `TileView::create`. A
-/// subclass created with the two calls would miss those steps.
+/// subclass created with the two calls would miss those steps, so these
+/// widgets are not a `CustomBase`.
+///
+/// The audit measures `lvgl-rust/conf`, where `LV_USE_LOG` is 0. With
+/// `LV_USE_LOG 1` most of these C creation functions also log
+/// (`LV_LOG_INFO`). `CustomClass::create` skips that logging.
+///
+/// A plain creation says what the C function does, not that the widget is
+/// a good base. The structural checks still apply its rules (the closed,
+/// pinned and indexed widgets of `classes.toml`), and the widget's own
+/// parts stay protected.
 ///
 /// # Safety
 ///
@@ -351,8 +370,9 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 /// root (`documentation/how-to-guides/define-a-custom-class.md`).
 ///
 /// The syntax is `$(#[attribute])* $visibility struct Name: Base =
-/// options;`, where `Base` is a [`CustomBase`] ([`Obj`] or another custom
-/// class) and `options` a constant [`ClassOptions`] expression. The macro
+/// options;`, where `Base` is a [`CustomBase`] ([`Obj`], another custom
+/// class, or a generated widget whose creation the audit proved plain, such
+/// as `Arc` or `TextArea`) and `options` a constant [`ClassOptions`] expression. The macro
 /// implements [`Widget`], [`CustomBase`], [`CustomClass`],
 /// `Deref<Target = Base>` and [`IsA`](crate::IsA) of `Name` and of every
 /// class that `Base` is.

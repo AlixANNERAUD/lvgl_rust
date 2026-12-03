@@ -240,8 +240,13 @@ What the suites cover:
   deletion, ownership and moves (also of `Charger` over `Gauge`), a raw
   subclass of a custom class (external: delete, own, move refused, its
   custom parent kept), `create` refused in a tile view and a roller,
-  typed handles, and a component with a custom root. Handles and
-  ownership do not run views-only.
+  typed handles, and a component with a custom root. Classes over
+  generated widgets: `Arc` (theme, default size, class checks, `Deref`
+  and `into_base`, and a class over a custom class over it), `TextArea`
+  (label part kept, no clean), `Roller` (closed), `TabView` (`add_tab`,
+  indexed parts), `Keyboard` (`set_textarea` with a handle of a custom
+  class) and `Table` (the constructor's cell). Handles and ownership do
+  not run views-only.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -341,8 +346,9 @@ What the suites cover:
   `stop_processing`, a `stop_bubbling`, an `EventCode` given for a
   `DisplayEventCode`, a boxed closure borrowing a local), `Owned`,
   `Handle` and `StaticRx` misuse, non-`'static` retained data, a custom
-  class over a base that is not a `CustomBase`
-  (`custom_class_unsupported_base`) or upcast to a class that is not its
+  class over a base that is not a `CustomBase` (`TileView`:
+  `custom_class_unsupported_base`, `MsgBox`:
+  `custom_class_message_box_base`) or upcast to a class that is not its
   base (`custom_class_upcast_to_unrelated`). Ignored by plain `cargo test`
   (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
@@ -578,6 +584,10 @@ cfgs mirror the `LV_USE_*` values for hand-written code.
   `HANDLER_RESTRICTED` (`query_handler_allowed`, `query.rs`) and
   `QueryCode`, the codes restricted handlers (`Obj::on_query`) take.
   None has a public constructor.
+- A widget whose `lv_<w>_create` entry has `plain_create` (the audit's proof,
+  below) gets `unsafe impl CustomBase` at the top level of `gen.rs`
+  (`emit.rs`), unless `classes.toml` lists the function as `manual`. A marker
+  other than `lv_<w>_class` fails the build (`Tables::validate`).
 - Table errors always fail the build. Entries for functions missing from a
   build's bindings warn (they may be disabled by that `lv_conf.h`) unless
   `universe.txt` lists them; `LVGL_RUST_GEN_STRICT=1`, set for every mise
@@ -677,11 +687,12 @@ marker can implement `CustomBase`. It says what the C function does, not
 that the widget is a good base: the composite rules of `classes.toml` still
 apply. A creation function that `classes.toml` lists as `manual` (the tile
 view: `TileView::create` installs a wrapper around LVGL's scroll handler)
-never implements `CustomBase`, even with the marker. The generator does not
-read the field yet. The pull request that reads it must require that
-`plain_create` equals the class that `classes.toml` gives the widget. A
-function that the audit cannot prove stays without the marker; never write
-the marker by hand.
+never implements `CustomBase`, even with the marker. The generator reads the
+field (`Shape::Create { custom_base }` in `classify.rs`, the impl in
+`emit.rs`) and implements `CustomBase` for the widget when the marker equals
+`lv_<widget>_class`; `Tables::validate` fails the build when it names another
+class. A function that the audit cannot prove stays without the marker; never
+write the marker by hand.
 
 ### Event codes (`events.toml`)
 
@@ -868,11 +879,20 @@ review the `access.toml` and `events.toml` diffs.
   applies the rules of the nearest base that is not a custom class. A
   base must implement `CustomBase`: `CustomClass::create` makes only
   `lv_obj_class_create_obj` and `lv_obj_class_init_obj`, which is not
-  what `lv_msgbox_create` or `TileView::create` do. Before implementing
-  `CustomBase` for a generated widget, read its `lv_<widget>_create` and
-  the crate's wrappers of it. The descriptor is written at the first
-  creation, under exclusive access, custom bases first; until then only
-  its address is used.
+  what `lv_msgbox_create` or `TileView::create` do. The generator
+  implements `CustomBase` for each generated widget whose `access.toml`
+  entry has `plain_create` (27 with LVGL 9.6): never write the impl by
+  hand, and never add a widget to the list without the audit's proof. A
+  class over a widget inherits the composite rules of `classes.toml` and
+  the theme only for the object itself: children that LVGL adds later
+  (tab view pages and buttons, calendar headers) have a custom class as
+  parent, and themes compare the exact class (`lv_obj_check_type`), so
+  they lose the base-specific styles. The exclusive methods of the
+  widget are on `ObjMut<'_, Widget>` (`into_base`). The audit reads
+  `lvgl-rust/conf` (`LV_USE_LOG 0`): with logging on, most of these C
+  creation functions also log, which `CustomClass::create` skips. The
+  descriptor is written at the first creation, under exclusive access,
+  custom bases first; until then only its address is used.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

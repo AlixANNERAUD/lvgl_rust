@@ -137,6 +137,30 @@ really is the object's own text, a literal, or static text it was given.
 For labels, hand-written setters also accept a `&str` and integers
 without `core::fmt`.
 
+## Widgets as bases of custom classes
+
+The audit marks a creation function `plain_create = "lv_<widget>_class"`
+in `access.toml` when it proves that the C function makes one object of
+its own class with `lv_obj_class_create_obj` and `lv_obj_class_init_obj`
+and does nothing else. `CustomClass::create` makes the same two calls. The
+generator therefore implements `CustomBase` for the widget, which lets
+`custom_class!` derive a class from it.
+
+The generator does not trust the marker alone. It implements `CustomBase`
+only if all of these hold:
+
+- the marker names the class of the widget (`lv_<widget>_class` for
+  `lv_<widget>_create`); another name fails the build;
+- `classes.toml` does not list the creation function as `manual` (the tile
+  view installs a handler around the two calls);
+- the creation function is generated: not raw, not consuming and not
+  deprecated.
+
+The marker says what the C function does. It does not say that the widget
+is a good base: the rules of `classes.toml` (parts, closed, pinned,
+indexed) still apply to the objects of the custom class. See
+[Define a custom class](../how-to-guides/define-a-custom-class.md).
+
 ## Errors at build time
 
 Table errors (an unknown function, a parameter that no longer exists, an

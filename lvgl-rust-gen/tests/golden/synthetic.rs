@@ -480,6 +480,7 @@ impl crate::widgets::Textarea {
             })
     }
 }
+unsafe impl crate::CustomBase for crate::widgets::Bar {}
 impl crate::ObjMut<'_, crate::widgets::Bar> {
     /// `lv_bar_select`.
     #[inline]

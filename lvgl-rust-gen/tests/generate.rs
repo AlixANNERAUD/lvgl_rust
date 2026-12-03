@@ -156,6 +156,7 @@ access = "shared"
 access = "shared"
 [fn.lv_bar_create]
 access = "exclusive"
+plain_create = "lv_bar_class"
 [fn.lv_bar_set_value]
 access = "shared"
 [fn.lv_bar_set_segment]
@@ -664,4 +665,53 @@ fn shipped_tables_parse() {
     let tables = Tables::load(&dir).unwrap();
     assert!(tables.universe.contains("lv_obj_create"));
     assert!(tables.access.functions.contains_key("lv_label_set_text"));
+}
+
+/// Only the bar has the marker: the slider and the label stay without
+/// `CustomBase`, whatever their access.
+#[test]
+fn custom_base_is_implemented_for_plain_creations_only() {
+    let (bindings, headers) = inputs();
+    let tables = load(ACCESS, CLASSES, OVERRIDES).unwrap();
+    let output = generate_from(&bindings, &headers, &tables, true).unwrap();
+    assert_eq!(
+        output.code.matches("crate::CustomBase for").count(),
+        1,
+        "{}",
+        output.code
+    );
+    assert!(
+        output
+            .code
+            .contains("unsafe impl crate::CustomBase for crate::widgets::Bar {}")
+    );
+}
+
+#[test]
+fn a_manual_create_is_never_a_custom_base() {
+    // The tile view: its create installs a handler around the two calls.
+    let classes = CLASSES.replace("manual = []", "manual = [\"lv_bar_create\"]");
+    assert_ne!(classes, CLASSES);
+    let (bindings, headers) = inputs();
+    let tables = load(ACCESS, &classes, OVERRIDES).unwrap();
+    let output = generate_from(&bindings, &headers, &tables, true).unwrap();
+    assert!(!output.code.contains("crate::CustomBase for"));
+}
+
+#[test]
+fn a_marker_naming_another_class_fails_the_build() {
+    let access = ACCESS.replace(
+        "plain_create = \"lv_bar_class\"",
+        "plain_create = \"lv_slider_class\"",
+    );
+    assert_ne!(access, ACCESS);
+    let (bindings, headers) = inputs();
+    let tables = load(&access, CLASSES, OVERRIDES).unwrap();
+    // Not strict: a mismatched marker fails every build.
+    let error = generate_from(&bindings, &headers, &tables, false).unwrap_err();
+    let message = error.to_string();
+    assert!(
+        message.contains("lv_bar_create") && message.contains("plain_create"),
+        "{message}"
+    );
 }
