@@ -269,6 +269,9 @@ leave it holding freed memory:
 
 - a display keeps pointers to its three layers and deletes them again in
   `lv_display_delete`;
+- LVGL keeps pointers to children of the system layer: the cursor of a
+  pointer device (`lv_indev.c:465`, read at `785-787`) and the labels of
+  the performance and memory monitors (`lv_sysmon.c:107`);
 - widgets keep pointers to some of their children (a textarea's label, a
   message box's header, title, footer and content) and find others by
   index (a tab view's tab bar buttons and pages, a roller's label as
@@ -287,10 +290,10 @@ lazily created ones count. The checks then decide:
 
 | Operation | Refused when |
 | --- | --- |
-| delete, own | the object is a display layer, is or contains a part, is found by index, or sits inside a widget class the tables do not describe |
-| clean | the object has parts, contains a part of a widget above it, or its children are counted by index |
-| set parent, move to index | as for delete, or the (new) parent is a closed or indexed widget; for set parent, also when the object is pinned |
-| create | the parent is closed or indexed (a new child would shift or be cast) |
+| delete, own | the object is a display layer or a child of the system layer, is or contains a part, is found by index, or sits inside a widget class the tables do not describe |
+| clean | the object is a system layer, has parts, contains a part of a widget above it, or its children are counted by index |
+| set parent, move to index | as for delete, or the (new) parent is a closed or indexed widget or a system layer; for set parent, also when the object is pinned |
+| create | the parent is closed or indexed (a new child would shift or be cast), or a system layer |
 
 LVGL classes inherit their built-in part rules. A class defined by the host
 is identified by its exact descriptor, even if it subclasses an LVGL
@@ -298,6 +301,38 @@ widget. The default external class policy protects the object and its
 children. A host may mark a class `ChildrenOnly` to allow structural edits
 to its content. Deleting, cleaning, owning or moving an ancestor still
 checks the affected subtree for host-owned objects.
+
+### The system layer
+
+The system layer is the topmost layer of a display, above the screens and
+the top layer. LVGL puts the cursor of a pointer device there
+(`lv_indev_set_cursor` moves the object, then stores the pointer) and the
+labels of the performance and memory monitors. Raw code can keep pointers
+to more of its children, for example a driver that creates its own cursor.
+Nothing in an object tells which children LVGL or raw code points to, so
+the rule covers all of them:
+
+- a direct child of the system layer cannot be deleted, owned, moved or
+  reordered (it could be the cursor, which LVGL positions at every
+  pointer read);
+- the system layer cannot be cleaned;
+- no child is created in it and no object is moved into it. Such a child
+  could never be deleted again, since it looks like the others;
+- objects deeper in the tree are the application's, because LVGL points
+  only to direct children (the cursor object itself can have children).
+
+Every safe route to the layer reaches the same checks: `Lvgl::layer_sys`,
+`Obj::get_screen` of an object under it, and the `screen` of a display
+event whose sender passed it. For that reason the rule sits in the
+structural checks and no getter is removed. The top and bottom layers stay
+open: the only object LVGL holds there is the backdrop of a message box,
+which `close` and the deletion of the box remove together.
+
+A host that wants overlays above everything can create them in the top
+layer. `DeferredClass` deletions skip this rule, as they skip the part
+tables: the host vouches for its objects (see
+[Delete host objects later](../how-to-guides/delete-host-objects-later.md)),
+so it must not queue the object that a device uses as its cursor.
 
 ### Message boxes
 

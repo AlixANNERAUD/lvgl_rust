@@ -264,7 +264,17 @@ What the suites cover:
   after the display was deleted, in another cell reuse and on another
   display (`Dead`), and `screen()` against parameters a raw sender passes
   (a screen of another display, a deleted screen, garbage, NULL, a layer).
-  Raw calls create and load the screens, so it also runs views-only.
+  Raw calls create and load the screens, so it also runs views-only. A
+  raw sender that passes the system layer gets a view of it, and a
+  handler's `delete_later` and `clean_later` on it and its child are
+  refused (not views-only: the checks need handles).
+- `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
+  The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
+  label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
+  configuration) are children of the layer that safe code cannot delete,
+  own, move or reorder; the layer cannot be cleaned, deleted, given a
+  child or an object. Also through `get_screen` of a deeper object, whose
+  own descendants stay editable, and the top and bottom layers stay open.
 - `lvgl-rust/tests/created_widgets.rs`: the `tracker` module of
   `documentation/how-to-guides/track-created-widgets.md` (keep the two in
   step): `CHILD_CREATED` handlers on the active screen and the layers
@@ -761,6 +771,21 @@ review the `access.toml` and `events.toml` diffs.
   leaked safely): a thread-local would carry it into restricted handlers,
   which is why `LvglAccess` forbids `'static` guards. Change the tiers
   through `audit.toml` and `mise run audit`, never by hand.
+- **The system layer.** LVGL keeps pointers to its direct children (the
+  cursor of a pointer device, `lv_indev.c:465`, `785-787`; the monitor
+  labels, `lv_sysmon.c:107`) and raw code may keep more. Nothing tells
+  them from other children, so `structural.rs` (`is_system_child`,
+  `is_system_layer`) refuses to delete, own, move or reorder every direct
+  child, to clean the layer, to create in it and to move into it
+  (`accepts_children`). Deeper objects stay editable: LVGL points only to
+  direct children. It is a rule of the code, not a `classes.toml` entry.
+  Keep it in every route that reaches the layer (`Lvgl::layer_sys`,
+  `Obj::get_screen`, `DisplayEvent::screen`) by leaving it in the checks,
+  never in one getter. The top and bottom layers stay open: LVGL holds no
+  pointer to their children, except a message box backdrop, which goes
+  with its box. `check_host_delete` (the host queues of `deferred-delete`)
+  does not apply it: the host vouches for its objects. The rule costs
+  about 80 bytes of code on thumbv6m (see the size gate budgets).
 - **Display handlers.** `Display::on`, `on_with` and `on_boxed`
   (`display_event.rs`) take `&mut Lvgl`, since LVGL may be sending to the
   display's list, and a `DisplayEventCode` that has no constructor from an

@@ -57,7 +57,7 @@ which runs it against LVGL.
   screen is loaded. LVGL keeps pointers to the children of the system layer
   (`lv_indev.c:465`, `785-787`: the cursor of an input device; `lv_sysmon.c:107`:
   the labels of the performance and memory monitors), so lvgl-rust gives
-  no view of it on a `Display`.
+  no view of it on a `Display` and refuses to change its children.
 
 ## Steps
 
@@ -310,9 +310,10 @@ layers and their handlers.
   stops the bubbling every time.
 - **The system layer.** The observer does not cover it. LVGL puts the cursor
   of an input device and the labels of its monitors there and keeps
-  pointers to them, so a safe view of that layer would let your code delete
-  or clean away objects that LVGL still uses. Widgets that raw code or LVGL
-  creates in the system layer are not reported.
+  pointers to them, so the structural checks refuse to delete, move or
+  clean them and to create children in that layer (`Lvgl::layer_sys` is a
+  read-only view). `Display` has no getter for it. Widgets that raw code or
+  LVGL creates in the system layer are not reported.
 - **The user flag.** `observe` skips a screen or layer whose user flag bit
   `OBSERVED` is set, and it returns `Ok` without a warning. The flag does
   not say who set it. If a component sets that bit on a screen, or if two

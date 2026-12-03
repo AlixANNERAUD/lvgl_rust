@@ -65,7 +65,9 @@ and LVGL's OBJ_ID free hook, which the free observer and a host id table
 rely on) run as for any deletion. A screen being loaded is queued again
 for the next drain; a display layer is refused (counted in `refused` with
 `debug-counters`). Objects queued while the drain runs wait for the next
-one.
+one. The drain does not apply the rule for children of the system layer
+(the cursor of a pointer device, the labels of the monitors): never queue
+an object that LVGL still points to.
 
 ## Pitfalls
 
