@@ -718,9 +718,15 @@ mod tests {
             .map(|(f, c)| (f.as_str(), c.as_str()))
             .collect();
         assert_eq!(marked, expected);
-        // These do more than create and initialise: `lv_obj_create` checks
-        // for a NULL result, the message box and the list add children and
-        // set flex flow, the menu parts set their own state.
+        // These do more than create and initialise:
+        // - `lv_obj_create` checks for a NULL result;
+        // - `lv_msgbox_create` creates a content object and a backdrop,
+        //   sets the flex flow and registers an event handler;
+        // - `lv_list_create` calls `lv_obj_set_flex_flow`;
+        // - `lv_menu_cont_create`, `lv_menu_section_create` and
+        //   `lv_menu_separator_create` check the class of the parent
+        //   (`LV_CHECK_ARG`, `LV_CHECK_OBJ`), which adds calls and branches;
+        // - `lv_menu_page_create` takes two parameters and sets its state.
         for name in [
             "lv_obj_create",
             "lv_msgbox_create",
