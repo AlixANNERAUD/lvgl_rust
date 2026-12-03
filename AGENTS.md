@@ -251,8 +251,26 @@ What the suites cover:
   the state seen at `CHILD_CREATED`, `state_mut`, the drop on delete,
   clean, the deletion of an ancestor and a dropped `Owned`, and the drop
   of the states when `create` fails (an instance over 65,535 B, a
-  closed parent). The drop at `lv_deinit` is in `lifecycle.rs`. `mise
-  run test-asan` runs both.
+  closed parent). Over-aligned states (`#[repr(align(16))]` and a `u64`):
+  `an_over_aligned_state_is_aligned_inside_the_instance` and
+  `a_state_with_a_u64_is_aligned_on_every_target` (alignment, the state
+  inside the instance, base bytes and slack untouched, one drop each),
+  `two_over_aligned_states_in_a_chain_do_not_overlap`,
+  `an_over_aligned_chain_drops_the_subclass_first`,
+  `an_over_aligned_state_after_a_small_state_starts_at_a_rounded_offset`
+  (an instance that is not a multiple of `HEAP_ALIGN`) and
+  `an_over_aligned_state_over_arc_stays_clear_of_the_arc` (`lv_arc_*`
+  calls leave the state alone). All but the two chain tests create other
+  objects between the creations, which vary the address modulo the
+  alignment, and call `check_paddings`: under LVGL's built-in heap
+  (`sys::LV_USE_STDLIB_MALLOC == sys::LV_STDLIB_BUILTIN`) it asserts that
+  at least one object has padding before its state. Under another heap
+  (the C library `malloc` of `test-asan`, which usually aligns blocks to
+  16, or `LV_STDLIB_CUSTOM` of `test-allocator`) that assertion is
+  skipped, and it does not apply to a `u64` whose alignment is at most a
+  pointer. Under every heap, `check_paddings` asserts that no padding is
+  larger than the slack. The drop at `lv_deinit` is
+  in `lifecycle.rs`. `mise run test-asan` runs both.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -918,7 +936,21 @@ review the `access.toml` and `events.toml` diffs.
   `allocator` feature) must align blocks to at least a pointer. It
   enters a callback level so that `Lvgl::enter` fails, and gives no
   access. `S` is `Send` (sessions move between threads) and `'static`,
-  and aligned to at most `HEAP_ALIGN` (`check_state`). Views reach the
+  and aligned to at most 4096 bytes (`MAX_STATE_ALIGN`, `check_state`).
+  A state aligned to at most `HEAP_ALIGN` sits at the fixed offset
+  `region_start`; a more aligned one (a `u64` on a 32-bit target, a
+  `#[repr(align(16))]` type) has a region that starts at a multiple of
+  `HEAP_ALIGN` and holds `slack` = `align - HEAP_ALIGN` bytes before the
+  state, whose address `state_ptr` computes from the object address at
+  each access (`create_with`, `state_of`, `drop_state` all go through it).
+  The bound is exact: the address of the object block and the region start
+  are multiples of `HEAP_ALIGN`, and alignments are powers of two. LVGL
+  never reallocates the block of an object (`lv_obj_class_create_obj`
+  allocates it once, `lv_obj_class.c:50-51`; `lv_realloc` serves only
+  arrays of children, styles and screens), so the address is stable. The
+  slack counts in `instance_size`, and so in the 65,535-byte limit, and the
+  descriptor is unchanged (the alignment is a property of the type, not
+  stored). Views reach the
   state only while the object is live and not being deleted (invariant
   V), so never before it is written or after it is dropped. Raw code
   must never create objects of a class with state, nor derive a raw

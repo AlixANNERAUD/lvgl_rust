@@ -5,9 +5,20 @@
 //! which drops the state.
 //!
 //! The state of a class is stored in the object, after the instance of its
-//! base class: `instance_size` is the instance size of the base class
-//! (`lvgl_sys_obj_class_instance_size`) aligned for the state, plus the
-//! size of the state. [`CustomClass::create_with`] writes the states of the
+//! base class. A state aligned at most to the heap (`HEAP_ALIGN`, a
+//! pointer) sits at a fixed offset: `instance_size` is the instance size of
+//! the base class (`lvgl_sys_obj_class_instance_size`) aligned for the state,
+//! plus the size of the state. A state aligned more than that, such as a
+//! `u64` on a 32-bit target or a `#[repr(align(16))]` type, sits at the first
+//! aligned address of a region of the instance: the region starts at a fixed
+//! offset, a multiple of `HEAP_ALIGN`, and `align - HEAP_ALIGN` bytes of slack
+//! precede the state. LVGL allocates the object once with `lv_malloc_zeroed`
+//! (`lv_obj_class_create_obj`, `lv_obj_class.c:50-51`) and never reallocates
+//! its block: only the arrays of children, styles and screens grow
+//! (`lv_realloc` in `lv_obj.c:1213`, `lv_obj_style.c` and `lv_obj_class.c:71`,
+//! none for the object itself), so the address is fixed from the creation to
+//! the deletion and each access computes the same state address.
+//! [`CustomClass::create_with`] writes the states of the
 //! class and of its custom base classes after `lv_obj_class_create_obj`
 //! and before `lv_obj_class_init_obj`, so they are valid before a
 //! constructor or an event can reach the object. LVGL calls the destructor
@@ -154,8 +165,8 @@ pub struct ClassDescriptor {
     base: Cell<*const sys::lv_obj_class_t>,
     /// The next written descriptor, null at the end of the list.
     next: Cell<*const ClassDescriptor>,
-    /// The offset of the state of the class in its objects, written with
-    /// the descriptor. Unused for a state of size 0.
+    /// The offset of the region of the state in its objects, written with
+    /// the descriptor ([`region_start`]). Unused for a state of size 0.
     offset: Cell<u16>,
 }
 
@@ -185,7 +196,8 @@ impl ClassDescriptor {
     /// address. A custom base class is written first: LVGL reads the
     /// fields of every base class when it creates an object. Fails with
     /// [`Error::InvalidArg`] if the instance with the state of `C` is
-    /// larger than 65,535 bytes (`instance_size` has 16 bits).
+    /// larger than 65,535 bytes (`instance_size` has 16 bits); the
+    /// alignment slack of the state counts.
     ///
     /// # Safety
     ///
@@ -205,9 +217,17 @@ impl ClassDescriptor {
         } else {
             // SAFETY: a written descriptor; exclusive access.
             let base_size = unsafe { sys::lvgl_sys_obj_class_instance_size(base) } as usize;
-            let offset = base_size.next_multiple_of(align_of::<C::State>());
-            let end = offset + size_of::<C::State>();
-            let (Ok(offset), Ok(end)) = (u16::try_from(offset), u16::try_from(end)) else {
+            // Every step is checked: on a 16-bit target, the rounded base
+            // instance (up to 65,535 bytes) and the region after it do not
+            // always fit a `usize`.
+            let offset = region_start::<C::State>(base_size);
+            let end = match (offset, region_size::<C::State>()) {
+                (Some(offset), Some(size)) => offset.checked_add(size),
+                _ => None,
+            };
+            let (Some(Ok(offset)), Some(Ok(end))) =
+                (offset.map(u16::try_from), end.map(u16::try_from))
+            else {
                 return Err(Error::InvalidArg);
             };
             (offset, u32::from(end))
@@ -412,6 +432,50 @@ unsafe impl<C: CustomClass> StateChain for WithState<C> {
     }
 }
 
+/// The largest alignment of a state ([`check_state`]): a memory page. The
+/// slack of a state, `align - HEAP_ALIGN` bytes, is then below 4 KiB, and a
+/// state aligned beyond a page has no use in an object of LVGL, whose
+/// `instance_size` has 16 bits.
+const MAX_STATE_ALIGN: usize = 4096;
+
+/// The bytes that a state of type `S` needs before its first aligned address
+/// in its region: none when `S` is aligned at most to the heap, else
+/// `align - HEAP_ALIGN`.
+///
+/// The offset of the region is a multiple of `HEAP_ALIGN` ([`region_start`])
+/// and LVGL's heap aligns the object to `HEAP_ALIGN`, so the address of the
+/// region is a multiple of `HEAP_ALIGN`. Alignments are powers of two, so the
+/// next multiple of `align` is at most `align - HEAP_ALIGN` bytes away. (A
+/// region that started at any offset would need `align - 1`.) This is the
+/// method of `layout::block_size`, with a region that starts on a multiple
+/// of the block alignment.
+const fn slack<S>() -> usize {
+    if align_of::<S>() <= HEAP_ALIGN {
+        0
+    } else {
+        align_of::<S>() - HEAP_ALIGN
+    }
+}
+
+/// The offset of the region of the state `S` in an object whose base class
+/// has an instance of `base_size` bytes. A state aligned at most to the heap
+/// sits at the offset (aligned for it). For a more aligned state the offset
+/// is only a multiple of `HEAP_ALIGN` and [`slack`] bytes follow it.
+/// `None` if the rounded offset does not fit a `usize` (a 16-bit target).
+const fn region_start<S>(base_size: usize) -> Option<usize> {
+    if align_of::<S>() <= HEAP_ALIGN {
+        base_size.checked_next_multiple_of(align_of::<S>())
+    } else {
+        base_size.checked_next_multiple_of(HEAP_ALIGN)
+    }
+}
+
+/// The bytes of the region of the state `S`: the slack and the state.
+/// `None` if the sum does not fit a `usize` (a 16-bit target).
+const fn region_size<S>() -> Option<usize> {
+    slack::<S>().checked_add(size_of::<S>())
+}
+
 /// Where the state of class `C` lies in `object`.
 ///
 /// # Safety
@@ -424,9 +488,18 @@ unsafe fn state_ptr<C: CustomClass>(object: *mut sys::lv_obj_t) -> *mut C::State
         return NonNull::dangling().as_ptr();
     }
     let offset = usize::from(C::descriptor().offset.get());
-    // SAFETY: the instance of a subclass of `C` holds the state of `C` at
-    // its offset (`ready`).
-    unsafe { object.cast::<u8>().add(offset).cast() }
+    // SAFETY: the instance of a subclass of `C` holds the region of the
+    // state of `C` at its offset (`ready`).
+    let start = unsafe { object.cast::<u8>().add(offset) };
+    if slack::<C::State>() == 0 {
+        // The object is aligned to `HEAP_ALIGN` and the offset to the state.
+        return start.cast();
+    }
+    // The first address of the region aligned for the state. Its distance is
+    // at most `slack`, which the region holds before the state (`ready`).
+    let padding = start.addr().wrapping_neg() & (align_of::<C::State>() - 1);
+    // SAFETY: inside the region (`slack`).
+    unsafe { start.add(padding).cast() }
 }
 
 /// LVGL's destructor of a class whose state needs a drop: drops the state
@@ -491,13 +564,17 @@ where
 #[doc(hidden)]
 pub const fn check_state<S>() {
     assert!(
-        align_of::<S>() <= HEAP_ALIGN,
-        "the state of a custom class must not be aligned beyond LVGL's heap (a pointer)"
+        align_of::<S>() <= MAX_STATE_ALIGN,
+        "the state of a custom class must not be aligned beyond 4096 bytes"
     );
     assert!(
         size_of::<S>() <= u16::MAX as usize,
         "the state of a custom class must fit in LVGL's 16-bit instance size"
     );
+    // The slack needs no check: the size of a type is a multiple of its
+    // alignment, so a state of at most 65,535 bytes and its slack (less than
+    // the alignment) never reach 65,536 bytes. The instance of the base
+    // class is added when the descriptor is written (`ready`).
 }
 
 /// A widget class defined in Rust by [`custom_class!`], with its typed
@@ -538,7 +615,8 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
     /// descriptor ([`Error::TooSmall`] if LVGL's descriptor does not fit
     /// the crate's storage, which LVGL 9.6 never does;
     /// [`Error::InvalidArg`] if the instance with the state is larger than
-    /// LVGL's limit of 65,535 bytes).
+    /// LVGL's limit of 65,535 bytes, the alignment slack of the states
+    /// included).
     ///
     /// `states` holds the state of each class with state, from the first
     /// one under [`Obj`] to this class ([`StateInit`]). They are written
@@ -670,7 +748,7 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 /// [`CustomBase`] ([`Obj`], another custom class, or a generated widget
 /// whose creation the audit proved plain, such as `Arc` or `TextArea`),
 /// `options` a constant [`ClassOptions`] expression and `State` a `Send +
-/// 'static` type aligned at most to a pointer (LVGL's heap alignment). The
+/// 'static` type aligned at most to 4096 bytes. The
 /// macro implements [`Widget`], [`CustomBase`], [`CustomClass`],
 /// `Deref<Target = Base>` and [`IsA`](crate::IsA) of `Name` and of every
 /// class that `Base` is.
