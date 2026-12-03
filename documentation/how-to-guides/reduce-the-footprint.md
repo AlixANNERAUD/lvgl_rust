@@ -29,6 +29,13 @@ deletes objects, and runs the timer handler) measured:
 The crate has no `.data`. Almost all of the firmware's `.bss` is LVGL's
 builtin heap (`LV_MEM_SIZE`, 65536 bytes in that configuration), and
 almost all of its text is LVGL.
+
+Each class that `custom_class!` defines adds one 72 B class descriptor to
+`.bss` on 32-bit targets, in every mode, with or without handles. The
+firmware above defines no class, so the table does not include it. The
+head of the custom class list (4 B of `.bss`) is in the table in every
+mode. See [Fixed and per-item costs](../reference/overhead.md#fixed-and-per-item-costs).
+
 ## Steps
 
 ### 1. Shrink LVGL first
@@ -99,8 +106,7 @@ firmware it removes about two fifths of the crate's code (5182 B to 3070 B on
 `thumbv6m`, 6478 B to 3756 B on `riscv32imc`) and its registry takes 8 B.
 It still needs the OBJ_ID hooks (4 bytes in every LVGL object), logs
 the objects under construction (36 B of `.bss`) and keeps the head of the
-custom class list (4 B of `.bss`, and 72 B for each class that
-`custom_class!` defines). See step 6 of
+custom class list (4 B of `.bss`). See step 6 of
 [Configure LVGL](configure-lvgl.md) for the configuration it needs.
 
 ### 5. Size the `post` queue
