@@ -242,7 +242,15 @@ pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
 /// it, [`Lvgl::enter`] fails. Entered at any depth, so that no drop is
 /// skipped; at the largest depth the counter stays as it is (already
 /// non-zero) and `None` leaves it there.
-pub(crate) fn enter_destructor() -> Option<DepthGuard> {
+///
+/// # Safety
+///
+/// Call it only from a destructor that LVGL runs on the thread that holds
+/// access to LVGL (the session holder, or the raw code that called LVGL),
+/// and keep the guard within that destructor. The function writes `depth`
+/// without the token: the caller must be the only code that uses the
+/// registry header at that moment.
+pub(crate) unsafe fn enter_destructor() -> Option<DepthGuard> {
     let depth = &reg().hdr.depth;
     depth.set(depth.get().checked_add(1)?);
     Some(DepthGuard { _p: PhantomData })

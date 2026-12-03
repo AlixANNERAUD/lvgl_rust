@@ -16,6 +16,14 @@
 //! constructed object: `lv_obj_delete`, `lv_obj_clean`, the deletion of a
 //! parent and `lv_deinit` (through `lv_display_delete`) all reach it.
 //!
+//! One case skips the destructors of a derived class. While the constructors
+//! of a base class run, `lv_obj_construct` sets `obj->class_p` to that base
+//! class (`lv_obj_class.c:219-230`). A raw deletion of the object at that
+//! time starts `lv_obj_destruct` at the base class, so the states of the
+//! derived classes are not dropped. Their resources leak. LVGL still frees
+//! the memory of the object. Safe code cannot delete the object then: its
+//! views are refused (`base/construction.rs`).
+//!
 //! The descriptor is a `static` [`ClassDescriptor`]. LVGL's `lv_obj_class_t`
 //! is private, with bitfields and fields that depend on `lv_conf.h`, so the
 //! C shim `lvgl_sys_obj_class_init` writes it at the first creation, under
@@ -435,7 +443,10 @@ unsafe extern "C" fn drop_state<C: CustomClass>(
     _: *const sys::lv_obj_class_t,
     object: *mut sys::lv_obj_t,
 ) {
-    let _level = crate::base::enter_destructor();
+    // SAFETY: LVGL runs this destructor in `lv_obj_destruct`, inside a
+    // deletion that the access holder (or raw code that holds LVGL) made, on
+    // its thread; the guard drops when the function returns.
+    let _level = unsafe { crate::base::enter_destructor() };
     // SAFETY: LVGL destroys an object of a subclass of `C` (the descriptor
     // of `C` is in its class chain), whose state `create_with` wrote, once.
     // No view of it exists: the object is being deleted.
@@ -449,9 +460,11 @@ pub fn state_of<C>(view: &C) -> &C::State
 where
     C: CustomClass + CustomBase<Chain = WithState<C>>,
 {
-    // The view is zero-sized: its own pointer covers no byte of the
-    // object, which LVGL allocated. Take the address with exposed
-    // provenance.
+    // The view is zero-sized: a pointer derived from it covers no byte of
+    // the object, which LVGL allocated. `addr()` reads only the address and
+    // exposes nothing. `with_exposed_provenance_mut` then relies on the
+    // provenance that was exposed when the allocation was made: LVGL's C
+    // code, and `ffi_stub.rs` under Miri (`new_object`).
     let object = ptr::with_exposed_provenance_mut(gen_support::ptr_of(view).addr());
     // SAFETY: a view is a live object of class `C` that is not being
     // deleted (invariant V): its state is written and not dropped yet, and
@@ -568,6 +581,13 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
     }
 
     /// Creates an object of the class and takes ownership of it.
+    ///
+    /// When [`create_with`](CustomClass::create_with) fails, it drops the
+    /// states. When the ownership fails after the creation (for example
+    /// [`Error::RegistryFull`], the registry has no free slot), the object
+    /// and its states stay alive in the tree: nothing drops them. Deleting or
+    /// cleaning its parent drops them. To avoid this, create the object with
+    /// `create_with` and call `own()` on the view when a slot is free.
     #[cfg(not(lvgl_rust_views_only))]
     fn create_owned_with<P: Widget>(
         parent: &mut ObjMut<'_, P>,
