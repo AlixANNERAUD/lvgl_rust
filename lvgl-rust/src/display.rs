@@ -747,9 +747,12 @@ impl Display {
     /// cannot be deleted, owned or reparented. `None` inside callbacks
     /// while the display is being deleted.
     ///
-    /// This type has no getter for the system layer: LVGL keeps pointers to
+    /// This type has no getter for the system layer. LVGL keeps pointers to
     /// its children (the cursor of an input device, the labels of the
-    /// performance and memory monitors).
+    /// performance and memory monitors), so safe code cannot delete, own,
+    /// move or reorder them, clean the layer or create children in it
+    /// ([`Error::Internal`]). [`Lvgl::layer_sys`] gives a read-only view of
+    /// the layer of the default display.
     pub fn layer_top<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
         let _ = lv;
         // SAFETY: as for `screen_active`.
