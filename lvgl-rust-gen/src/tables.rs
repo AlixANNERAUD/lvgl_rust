@@ -34,6 +34,11 @@ pub struct AccessEntry {
     /// The call deletes its receiver: the `ObjMut` method takes `self`.
     #[serde(default)]
     pub consumes: bool,
+    /// `lv_<widget>_create` proved to do only `obj = create(@class,
+    /// parent); init(obj)` (the audit's `plain_creation`): the global
+    /// name of the class it builds. Not read by the generator yet.
+    #[serde(default)]
+    pub plain_create: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -634,5 +639,99 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("bogus"), "{error}");
+    }
+
+    #[test]
+    fn plain_create_is_read_from_the_table() {
+        let tables = Tables::parse(
+            "[fn.lv_x_create]\naccess = \"exclusive\"\nplain_create = \"lv_x_class\"\n",
+            "",
+            "",
+            &[],
+            &[],
+        )
+        .unwrap();
+        let entry = &tables.access.functions["lv_x_create"];
+        assert_eq!(entry.plain_create.as_deref(), Some("lv_x_class"));
+    }
+
+    /// The creation functions the audit proves plain for LVGL 9.6
+    /// (`plain_creation` in `audit/graph.rs`) in the vendored
+    /// configuration. The marker says only what the C function does: that
+    /// it makes and initialises one object of its class. Whether a widget
+    /// is a base for custom classes is decided where `CustomBase` is
+    /// implemented.
+    #[test]
+    fn audit_marks_the_plain_creation_functions_of_lvgl_9_6() {
+        let tables = Tables::parse(
+            include_str!("../tables/lvgl-9.6/access.toml"),
+            "",
+            "",
+            &[],
+            &[],
+        )
+        .unwrap();
+        let marked: Vec<(&str, &str)> = tables
+            .access
+            .functions
+            .iter()
+            .filter_map(|(name, e)| Some((name.as_str(), e.plain_create.as_deref()?)))
+            .collect();
+        let widgets = [
+            "animimg",
+            "arc",
+            "arclabel",
+            "bar",
+            "button",
+            "buttonmatrix",
+            "calendar",
+            "canvas",
+            "chart",
+            "checkbox",
+            "dropdown",
+            "image",
+            "imagebutton",
+            "keyboard",
+            "label",
+            "led",
+            "line",
+            "menu",
+            "roller",
+            "scale",
+            "slider",
+            "spangroup",
+            "spinbox",
+            "spinner",
+            "switch",
+            "table",
+            "tabview",
+            "textarea",
+            "tileview",
+            "win",
+        ];
+        let expected: Vec<(String, String)> = widgets
+            .iter()
+            .map(|w| (format!("lv_{w}_create"), format!("lv_{w}_class")))
+            .collect();
+        let expected: Vec<(&str, &str)> = expected
+            .iter()
+            .map(|(f, c)| (f.as_str(), c.as_str()))
+            .collect();
+        assert_eq!(marked, expected);
+        // These do more than create and initialise: `lv_obj_create` checks
+        // for a NULL result, the message box and the list add children and
+        // set flex flow, the menu parts set their own state.
+        for name in [
+            "lv_obj_create",
+            "lv_msgbox_create",
+            "lv_list_create",
+            "lv_menu_cont_create",
+            "lv_menu_page_create",
+            "lv_menu_section_create",
+            "lv_menu_separator_create",
+        ] {
+            assert!(tables.access.functions.contains_key(name), "{name}");
+            assert_eq!(tables.access.functions[name].plain_create, None, "{name}");
+        }
     }
 }

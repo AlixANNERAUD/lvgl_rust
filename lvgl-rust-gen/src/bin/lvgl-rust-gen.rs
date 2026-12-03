@@ -17,7 +17,7 @@
 
 use lvgl_rust_gen::audit::{
     events,
-    graph::{AuditConfig, Graph, Verdict},
+    graph::{AuditConfig, Graph, Verdict, plain_creation},
     held,
     ir::{self, Module},
 };
@@ -190,6 +190,27 @@ fn audit(check: bool, verbose: bool) -> Result<(), String> {
         entries.insert(name.clone(), entry);
     }
 
+    // Creation functions that only make and initialise an object of one
+    // class (`plain_creation`): the writer records the class.
+    let mut plain_create: BTreeMap<String, String> = BTreeMap::new();
+    if let Some(construction) = &config.construction {
+        for name in entries.keys() {
+            if !(name.starts_with("lv_") && name.ends_with("_create"))
+                || owned_set.contains(name)
+                || config.exceptions.contains_key(name)
+            {
+                continue;
+            }
+            if let Some(class) = module
+                .functions
+                .get(name)
+                .and_then(|f| plain_creation(f, construction))
+            {
+                plain_create.insert(name.clone(), class);
+            }
+        }
+    }
+
     // Event codes, and the held-region analysis.
     let codes = ir::event_codes(&options)?;
     let real = events::real_codes(&codes);
@@ -255,6 +276,9 @@ fn audit(check: bool, verbose: bool) -> Result<(), String> {
         }
         if e.consumes {
             writeln!(table, "consumes = true").unwrap();
+        }
+        if let Some(class) = plain_create.get(name) {
+            writeln!(table, "plain_create = {class:?}").unwrap();
         }
     }
     if verbose {
