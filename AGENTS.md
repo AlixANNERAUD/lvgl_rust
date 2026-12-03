@@ -725,7 +725,10 @@ review the `access.toml` and `events.toml` diffs.
   OBJ_ID hook `lv_obj_assign_id` logs each construction that starts, and
   only code at depth 0 empties the log (`settle`), since LVGL calls
   nothing when the last constructor returns. Never call `settle` inside a
-  callback. A new path that makes a view from an LVGL pointer goes
+  callback. A crate callback that LVGL can run at depth 0 (the keyboard's
+  `forget`) enters a level (`enter_callback`, `enter_crate_callback`)
+  before it reaches `Handle::get`, `getter_view`, `ObjMut::new`,
+  `created` or the drain, since these settle at depth 0. A new path that makes a view from an LVGL pointer goes
   through `getter_view`; `constructed_view` only for an object LVGL
   proves complete (the parameter of `CHILD_CREATED`). In views-only mode
   the application's `lv_obj_assign_id` must call `construction_started`;

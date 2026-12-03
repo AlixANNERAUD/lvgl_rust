@@ -182,7 +182,7 @@ description = "Check lvgl-rust's footprint in thumbv6m and riscv32imc firmware (
 env.RUSTFLAGS = "-D warnings"
 # Flash budgets include the exact class table and subtree checks for
 # host-owned objects, and the construction log with slots (hook, checks in
-# callbacks, settle stores: +168 B on thumbv6m, +160 B on riscv32imc). The
+# callbacks, settle stores: +172 B on thumbv6m, +168 B on riscv32imc). The
 # gate still requires zero .data and the exact .bss totals for the
 # registry, post queue, construction log and optional counters.
 run = [
