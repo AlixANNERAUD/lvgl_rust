@@ -250,8 +250,9 @@ What the suites cover:
   `Obj` and over a class with state (both states, offsets, drop order),
   the state seen at `CHILD_CREATED`, `state_mut`, the drop on delete,
   clean, the deletion of an ancestor and a dropped `Owned`, and the drop
-  of the states when `create` fails (an instance over 65,535 B, a closed parent). The drop
-  at `lv_deinit` is in `lifecycle.rs`. `mise run test-asan` runs both.
+  of the states when `create` fails (an instance over 65,535 B, a
+  closed parent). The drop at `lv_deinit` is in `lifecycle.rs`. `mise
+  run test-asan` runs both.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).

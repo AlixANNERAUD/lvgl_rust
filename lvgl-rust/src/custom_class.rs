@@ -446,9 +446,9 @@ unsafe extern "C" fn drop_state<C: CustomClass>(
     // SAFETY: LVGL runs this destructor in `lv_obj_destruct`, inside a
     // deletion that the access holder (or raw code that holds LVGL) made, on
     // its thread; the guard drops when the function returns. No other code
-    // uses the registry header meanwhile: the token holder is blocked in
-    // the LVGL call that deletes, and code without the token only stores
-    // `req`, `any_req` and `ticks`, never `depth`.
+    // uses `depth` meanwhile: the thread that holds LVGL access is inside
+    // the LVGL call that deletes, and code without access stores `req` and
+    // `any_req` and updates `ticks`, but never touches `depth`.
     let _level = unsafe { crate::base::enter_destructor() };
     // SAFETY: LVGL destroys an object of a subclass of `C` (the descriptor
     // of `C` is in its class chain), whose state `create_with` wrote, once.
