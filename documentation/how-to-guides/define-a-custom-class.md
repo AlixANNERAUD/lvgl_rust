@@ -32,8 +32,9 @@ instance data of its own: its objects are objects of its base class.
    ```
 
    The macro makes `Battery` a zero-sized view type that dereferences to
-   `Obj`, so every method of `Obj` works on it. A width or height of 0
-   takes the default of the base class. `ClassOptions::editable` and
+   `Obj`, so every method of `Obj` works on it. `ClassOptions::width(0)`
+   and `height(0)`, the values of `ClassOptions::new`, mean "inherit the
+   default of the base class". `ClassOptions::editable` and
    `group_default` override the flags of the base class.
    `theme_inheritable` is true by default: a theme applies styles by exact
    class, so without it a theme gives no style to the object.
@@ -94,6 +95,9 @@ a custom class and a component with a custom root.
   and `lv_obj_class_init_obj`: the message box creates its content part,
   and lvgl-rust wraps the tile view's scroll handler. A class over such a
   widget does not compile.
+- **A custom class cannot be a screen.** `create` needs the `ObjMut` of
+  a parent, and no `create_screen` exists for a custom class. Create the
+  screen with `Lvgl::create_screen`, then objects of the class on it.
 - **Raw code must not create objects of the class.** The descriptor is
   empty until the first `CustomClass::create`, and LVGL would read it.
 - **Structural rules are those of the base class.** A custom class adds
