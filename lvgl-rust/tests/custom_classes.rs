@@ -1,12 +1,16 @@
 //! Custom classes (`custom_class!`): the descriptor written at the first
-//! creation, creation through the parent's `ObjMut`, class checks, typed
-//! handles and the structural rules of the base class. The class checks
-//! and creation also run in views-only mode.
+//! creation, creation through the parent's `ObjMut`, class checks, theme
+//! inheritance, typed handles and the structural rules of the base class.
+//! Everything except handles and ownership also runs in views-only mode.
 
 use lvgl_rust::{
-    ClassOptions, CustomClass, Lvgl, LvglAccess, Obj, Session, Widget, custom_class, sys,
+    ClassOptions, CustomClass, Error, Lvgl, LvglAccess, Obj, Session, Widget, custom_class, sys,
+    widgets::{Roller, TileView},
 };
-use std::sync::{Mutex, MutexGuard};
+use std::{
+    mem::MaybeUninit,
+    sync::{Mutex, MutexGuard},
+};
 
 custom_class! {
     /// A box with its own default size, editable and in the default group.
@@ -32,6 +36,16 @@ custom_class! {
     /// No object of this class is created: only its address is used.
     struct Unused: Obj = ClassOptions::new(c"unused");
 }
+
+custom_class! {
+    /// A class that the theme does not style as its base class.
+    struct Unstyled: Obj = ClassOptions::new(c"unstyled").theme_inheritable(false);
+}
+
+/// Storage for a class that raw code derives from `Battery`, as an
+/// embedding host could. Only `a_raw_subclass_of_a_custom_class_is_external`
+/// uses it, under the lock.
+static mut RAW_BATTERY: MaybeUninit<[usize; 16]> = MaybeUninit::uninit();
 
 static LOCK: Mutex<bool> = Mutex::new(false);
 
@@ -128,10 +142,131 @@ fn a_subclass_writes_its_custom_base_first() {
     screen.clean().unwrap();
 }
 
+#[test]
+fn a_subclass_of_a_custom_class_is_moved_owned_and_deleted() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    {
+        let mut screen = lv.screen_active_mut().unwrap();
+        Obj::create(&mut screen).unwrap();
+        Charger::create(&mut screen).unwrap();
+    }
+    // The rules of `Obj`, the nearest base that is not a custom class.
+    lv.edit(|lv| lv.screen_active()?.child(-1))
+        .unwrap()
+        .set_parent_to(|lv| lv.screen_active()?.child(-2))
+        .unwrap();
+    let charger: fn(&Lvgl) -> Option<&Obj> = |lv| lv.screen_active()?.child(-1)?.child(0);
+    assert!(charger(&lv).unwrap().downcast::<Charger>().is_some());
+    lv.edit(charger).unwrap().move_to_index(0).unwrap();
+    #[cfg(not(lvgl_rust_views_only))]
+    {
+        use lvgl_rust::WidgetExt;
+        let owned = charger(&lv).unwrap().own().unwrap();
+        owned.delete(&mut lv).unwrap();
+    }
+    #[cfg(lvgl_rust_views_only)]
+    lv.edit(charger).unwrap().delete().unwrap();
+    assert!(charger(&lv).is_none());
+    lv.edit(|lv| lv.screen_active()?.child(-1))
+        .unwrap()
+        .delete()
+        .unwrap();
+}
+
+#[test]
+fn a_raw_subclass_of_a_custom_class_is_external() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    // Writes the descriptor of `Battery`, the base of the raw class.
+    Battery::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    let class = (&raw mut RAW_BATTERY).cast::<sys::lv_obj_class_t>();
+    // SAFETY: session held; no object uses the storage yet, and `Battery`
+    // is written.
+    let raw = unsafe {
+        let descriptor = sys::lvgl_sys_obj_class_descriptor_t {
+            base_class: Battery::class(),
+            name: c"raw battery".as_ptr(),
+            theme_inheritable: 1,
+            ..Default::default()
+        };
+        let size = size_of::<[usize; 16]>();
+        assert!(sys::lvgl_sys_obj_class_init(class, size, &descriptor));
+        let battery = sys::lv_obj_get_child(sys::lv_screen_active(), -1);
+        let raw = sys::lv_obj_class_create_obj(class, battery);
+        sys::lv_obj_class_init_obj(raw);
+        raw
+    };
+    let raw_view: fn(&Lvgl) -> Option<&Obj> = |lv| lv.screen_active()?.child(-1)?.child(0);
+    // A `Battery` for the class checks, an external object for the
+    // structural checks: no custom class descriptor is its own.
+    assert!(raw_view(&lv).unwrap().downcast::<Battery>().is_some());
+    #[cfg(not(lvgl_rust_views_only))]
+    {
+        use lvgl_rust::WidgetExt;
+        assert_eq!(raw_view(&lv).unwrap().own().err(), Some(Error::Internal));
+    }
+    let mut edit = lv.edit(raw_view).unwrap();
+    assert_eq!(edit.move_to_index(0), Err(Error::Internal));
+    assert_eq!(
+        edit.set_parent_to(Lvgl::screen_active),
+        Err(Error::Internal)
+    );
+    assert_eq!(edit.delete(), Err(Error::Internal));
+    // The `Battery` holds an external object: it is not deleted or cleaned.
+    let mut battery = lv.edit(|lv| lv.screen_active()?.child(-1)).unwrap();
+    assert_eq!(battery.clean(), Err(Error::Internal));
+    assert_eq!(battery.delete(), Err(Error::Internal));
+    // SAFETY: session held, an object that raw code created.
+    unsafe { sys::lv_obj_delete(raw) };
+    lv.edit(|lv| lv.screen_active()?.child(-1))
+        .unwrap()
+        .delete()
+        .unwrap();
+}
+
+#[test]
+fn the_theme_styles_a_custom_class_as_its_base_only_if_inheritable() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let mut screen = lv.screen_active_mut().unwrap();
+    let plain = Obj::create(&mut screen).unwrap().as_ptr();
+    let battery = Battery::create(&mut screen).unwrap().as_ptr();
+    let unstyled = Unstyled::create(&mut screen).unwrap().as_ptr();
+    // SAFETY: live objects, session held.
+    unsafe {
+        // The default theme (`LV_USE_THEME_DEFAULT`) gives an `Obj` its card
+        // style, whose background is opaque (255). Without a style the
+        // background is transparent (0).
+        assert!(!sys::lv_theme_get_from_obj(plain).is_null());
+        assert_eq!(sys::lv_obj_get_style_bg_opa(plain, 0), 255);
+        assert_eq!(sys::lv_obj_get_style_bg_opa(battery, 0), 255);
+        assert_eq!(sys::lv_obj_get_style_bg_opa(unstyled, 0), 0);
+    }
+    screen.clean().unwrap();
+}
+
+#[test]
+fn custom_objects_are_not_created_in_closed_widgets() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    {
+        let mut screen = lv.screen_active_mut().unwrap();
+        TileView::create(&mut screen).unwrap();
+        Roller::create(&mut screen).unwrap();
+    }
+    // A tile view finds its tiles by position, a roller its label.
+    for index in [-2, -1] {
+        let mut widget = lv.edit(|lv| lv.screen_active()?.child(index)).unwrap();
+        assert_eq!(Battery::create(&mut widget).err(), Some(Error::Internal));
+    }
+    lv.screen_active_mut().unwrap().clean().unwrap();
+}
+
 #[cfg(not(lvgl_rust_views_only))]
 mod handles {
     use super::*;
-    use lvgl_rust::{Component, Error, Handle, WidgetExt, widgets::Label};
+    use lvgl_rust::{Component, Handle, WidgetExt, widgets::Label};
 
     /// A component whose root is an object of a custom class.
     struct Indicator {
