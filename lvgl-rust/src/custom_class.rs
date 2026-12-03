@@ -683,7 +683,7 @@ macro_rules! custom_class {
         impl $name {
             /// Creates an object of the class with its state (and the states
             /// of its custom base classes, base classes first), as
-            /// [`CustomClass::create_with`]($crate::CustomClass::create_with).
+            /// `CustomClass::create_with`.
             #[allow(dead_code)]
             $visibility fn create<'p, P: $crate::Widget>(
                 parent: &'p mut $crate::ObjMut<'_, P>,

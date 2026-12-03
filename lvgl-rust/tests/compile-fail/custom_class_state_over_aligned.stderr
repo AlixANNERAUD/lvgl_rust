@@ -1,0 +1,20 @@
+error[E0080]: evaluation panicked: the state of a custom class must not be aligned beyond LVGL's heap (a pointer)
+  --> tests/compile-fail/custom_class_state_over_aligned.rs:9:1
+   |
+ 9 | / custom_class! {
+10 | |     struct Cached: Obj { state: Line } = ClassOptions::new(c"cached");
+11 | | }
+   | |_^ evaluation of `_` failed inside this call
+   |
+note: inside `lvgl_rust::check_state::<Line>`
+  --> $RUST/core/src/panic.rs
+   |
+   = note: the failure occurred here
+   |
+  ::: src/custom_class.rs
+   |
+   | /     assert!(
+   | |         align_of::<S>() <= HEAP_ALIGN,
+   | |         "the state of a custom class must not be aligned beyond LVGL's heap (a pointer)"
+   | |     );
+   | |_____- in this macro invocation

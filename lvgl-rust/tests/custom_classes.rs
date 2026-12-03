@@ -640,10 +640,11 @@ mod state {
             }
         })
         .unwrap();
-        let mut edited = edit::<Obj>(&mut lv, parent);
-        let meter = Meter::create(&mut edited, Probe::new(4)).unwrap();
-        assert_eq!(meter.state().id, 4);
-        drop(edited);
+        {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let meter = Meter::create(&mut parent, Probe::new(4)).unwrap();
+            assert_eq!(meter.state().id, 4);
+        }
         assert_eq!(SEEN.load(std::sync::atomic::Ordering::Relaxed), 40);
         edit::<Obj>(&mut lv, parent).delete().unwrap();
         assert_eq!(dropped(), [4]);

@@ -1,0 +1,11 @@
+error[E0599]: no method named `state_mut` found for reference `&Battery` in the current scope
+  --> tests/compile-fail/custom_class_state_mut_on_view.rs:13:13
+   |
+13 |     battery.state_mut().0 = 100;
+   |             ^^^^^^^^^
+   |
+help: there is a method `state` with a similar name
+   |
+13 -     battery.state_mut().0 = 100;
+13 +     battery.state().0 = 100;
+   |

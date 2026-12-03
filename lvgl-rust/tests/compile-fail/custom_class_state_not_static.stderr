@@ -1,0 +1,29 @@
+error[E0261]: use of undeclared lifetime name `'a`
+ --> tests/compile-fail/custom_class_state_not_static.rs:7:35
+  |
+6 | / custom_class! {
+7 | |     struct Caption: Obj { state: &'a str } = ClassOptions::new(c"caption");
+  | |                                   ^^ undeclared lifetime
+8 | | }
+  | |_- lifetime `'a` is missing in item created through this procedural macro
+
+error[E0261]: use of undeclared lifetime name `'a`
+ --> tests/compile-fail/custom_class_state_not_static.rs:7:35
+  |
+7 |     struct Caption: Obj { state: &'a str } = ClassOptions::new(c"caption");
+  |                                   ^^ undeclared lifetime
+
+error[E0261]: use of undeclared lifetime name `'a`
+ --> tests/compile-fail/custom_class_state_not_static.rs:7:35
+  |
+6 | / custom_class! {
+7 | |     struct Caption: Obj { state: &'a str } = ClassOptions::new(c"caption");
+  | |                                   ^^ undeclared lifetime
+8 | | }
+  | |_- lifetime `'a` is missing in item created through this procedural macro
+  |
+help: consider introducing lifetime `'a` here
+ --> src/custom_class.rs
+  |
+  |         impl<'a> $name {
+  |             ++++

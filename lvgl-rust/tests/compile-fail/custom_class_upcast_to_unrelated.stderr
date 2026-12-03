@@ -26,4 +26,4 @@ note: required by a bound in `Handle::<W>::upcast`
    |     where
    |         W: IsA<B>,
    |            ^^^^^^ required by this bound in `Handle::<W>::upcast`
-   = note: this error originates in the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the macro `$crate::custom_class` which comes from the expansion of the macro `custom_class` (in Nightly builds, run with -Z macro-backtrace for more info)
