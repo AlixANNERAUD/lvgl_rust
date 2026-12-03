@@ -1,8 +1,9 @@
 //! Session lifecycle, in its own process because `deinit` is terminal.
 
 use lvgl_rust::{
-    Display, DisplayCell, DisplayEvent, DisplayEventCode, DrawBuf, DrawBuffers, Error, Flush,
-    FlushRequest, Lvgl, LvglAccess, Obj, RenderMode, init, sys, tick_inc,
+    ClassOptions, Display, DisplayCell, DisplayEvent, DisplayEventCode, DrawBuf, DrawBuffers,
+    Error, Flush, FlushRequest, Lvgl, LvglAccess, Obj, RenderMode, custom_class, init, sys,
+    tick_inc,
 };
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
@@ -41,6 +42,9 @@ fn init_enter_deinit() {
         handle
     };
     let _ = object;
+    // `lv_deinit` deletes the objects of a custom class with state: their
+    // states are dropped there.
+    Meter::create(&mut lv.screen_active_mut().unwrap(), Level).unwrap();
     #[cfg(not(lvgl_rust_views_only))]
     let owned = lv.create_screen().unwrap();
     // Owned sources retired during `deinit` (after its last drain) are
@@ -119,6 +123,7 @@ fn init_enter_deinit() {
     lv.set_free_observer(record).unwrap();
 
     Lvgl::deinit(lv).unwrap();
+    assert_eq!(LEVEL_DROPS.load(Relaxed), 1);
     let expected = if cfg!(feature = "heap") { 2 } else { 1 };
     assert_eq!(DISPLAY_DELETES.load(Relaxed), expected);
     #[cfg(feature = "heap")]
@@ -150,6 +155,22 @@ fn init_enter_deinit() {
         drop(owned);
         let _ = handle;
     }
+}
+
+/// The state of `Meter`, which counts its drops.
+struct Level;
+
+static LEVEL_DROPS: AtomicU32 = AtomicU32::new(0);
+
+impl Drop for Level {
+    fn drop(&mut self) {
+        LEVEL_DROPS.fetch_add(1, Relaxed);
+    }
+}
+
+custom_class! {
+    /// A class with state.
+    struct Meter: Obj { state: Level } = ClassOptions::new(c"meter");
 }
 
 struct Panel;

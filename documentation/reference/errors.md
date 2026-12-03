@@ -77,6 +77,7 @@ is `OutOfMemory` (below).
 | --- | --- |
 | `ObjMut::set_parent`, `set_parent_to` | A cycle (the new parent is the object or a descendant), or the object is a screen. |
 | `ObjMut::move_to_index` | The object is a screen. |
+| `CustomClass::create_with`, `create_owned_with` and the `create` functions of a class with state | At the first creation of an object of the class: the instance of the base class, aligned for the state, plus the state, is larger than 65,535 bytes (LVGL's 16-bit `instance_size`). The states are dropped. |
 | `ObjMut::load_screen`, `Lvgl::load_screen` | The object has a parent. |
 | `Obj::on`, `on_with`, `on_fn`, `on_static`, `on_removable`, `on_boxed` | A code handlers never receive (`handler_allowed` is false). |
 | `Label::set_text_str`, `Label::set_text_fmt` | A NUL byte in the text. |
@@ -177,7 +178,7 @@ without deleting it keeps it claimed.
 | `*_into` getters (`Label::get_text_into`, `Table::get_cell_value_into`, ...) | The text does not fit in the buffer with its NUL. |
 | `Display::set_resolution`, `set_rotation`, `set_color_format`, `set_render_mode` | The draw buffers cannot hold what LVGL would then render: a row in partial mode, the whole screen in full and direct modes. |
 | `InputScope::start`, `InputScope::start_owned` | More devices are selected than the `InputScopeCell` holds. |
-| `CustomClass::create`, `CustomClass::create_owned` | At the first creation of an object of the class: LVGL's class descriptor (`lv_obj_class_t`) is larger than the crate's storage for it. Never with LVGL 9.6, whatever `lv_conf.h` enables. |
+| `CustomClass::create`, `create_owned`, `create_with`, `create_owned_with` | At the first creation of an object of the class: LVGL's class descriptor (`lv_obj_class_t`) is larger than the crate's storage for it. Never with LVGL 9.6, whatever `lv_conf.h` enables. |
 
 ## Untracked
 

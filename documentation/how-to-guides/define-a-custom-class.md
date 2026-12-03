@@ -8,8 +8,9 @@ deletes them like any other widget.
 A custom class is a class descriptor (`lv_obj_class_t`) that lvgl-rust
 owns, made by the `custom_class!` macro. It changes only what
 `ClassOptions` sets (name, default size, editable and group flags, theme
-inheritance). It has no constructor, destructor, event callback or
-instance data of its own: its objects are objects of its base class.
+inheritance) and, optionally, adds a state: a Rust value in each object.
+It has no constructor or event callback of its own: its objects are
+objects of its base class.
 
 ## What you need
 
@@ -65,7 +66,31 @@ instance data of its own: its objects are objects of its base class.
    The first creation writes the class descriptor. `Battery::class()` is
    the descriptor's address before that too, so `downcast::<Battery>()`
    and `Handle<Battery>` work at any time.
-4. Make the class the root of a component, so the component has a typed
+4. Optionally, give each object a state. Write the state type between
+   braces. The class then has its own `create(parent, state)`,
+   `create_owned(parent, state)` and `state(&self)`:
+
+   ```rust
+   use core::cell::Cell;
+   use lvgl_rust::{ClassOptions, Obj, custom_class};
+
+   pub struct Level {
+       percent: Cell<u8>,
+   }
+
+   custom_class! {
+       /// A battery indicator with its charge.
+       pub struct Gauge: Obj { state: Level } = ClassOptions::new(c"gauge");
+   }
+
+   let gauge = Gauge::create(&mut parent.get_mut(lv)?, Level { percent: Cell::new(80) })?;
+   gauge.state().percent.set(75);
+   ```
+
+   A view gives `&Level`: change it through `Cell`, `RefCell` and similar
+   types. `ObjMut<'_, Gauge>::state_mut` gives `&mut Level` with
+   exclusive access. See [State](#state).
+5. Make the class the root of a component, so the component has a typed
    root handle and goes with it:
 
    ```rust
@@ -88,7 +113,9 @@ instance data of its own: its objects are objects of its base class.
    handle then reports `Error::Dead`.
 
 `lvgl-rust/tests/custom_classes.rs` creates custom classes, a subclass of
-a custom class and a component with a custom root. It also checks theme
+a custom class and a component with a custom root. Its `state` module
+checks classes with state over `Obj`, over another class with state and
+over `Arc`, and the drop of the state on each deletion path. It also checks theme
 inheritance, the refusals inside closed widgets and that a subclass that
 raw code defines over a custom class stays external. Classes over `Arc`,
 `TextArea`, `Roller`, `TabView`, `Keyboard` and `Table` check the widget
@@ -133,6 +160,52 @@ parts that the widget holds stay protected, a closed widget (`Roller`)
 accepts no child, and an indexed widget (`TabView`) accepts no child
 except through its own functions.
 
+## State
+
+`create` writes the state into the object after LVGL allocates it and
+before the constructors run (`lv_obj_class_init_obj`), so the state is
+valid before any event reaches the object. LVGL drops it in place when it
+deletes the object, on every path: `ObjMut::delete`, the deletion or the
+clean of an ancestor, a dropped `Owned`, a screen deleted after an
+animation and `Lvgl::deinit`. Each object is
+`instance size of the base, aligned for the state, + size of the state`
+bytes; LVGL limits it to 65,535 bytes.
+
+The state type must be:
+
+- `'static`: the object keeps the state after the borrow that created it
+  ends.
+- `Send`: a later session can run on another thread and read, change or
+  drop the state there. It need not be `Sync`: only the holder of the
+  access reads it. `Rc` is refused; use `Arc`, or keep the shared data
+  outside the object.
+- aligned to at most a pointer, the alignment of LVGL's heap. A
+  `#[repr(align(16))]` type does not compile. On 32-bit targets `u64`
+  and `f64` fields are 8-aligned, so they do not compile either: split
+  them into two `u32` or keep them outside the object.
+
+A subclass of a class with state carries both states, the base's first in
+the object. Its `create` takes both, base first, as a pair:
+
+```rust
+custom_class! {
+    /// A gauge that also charges.
+    pub struct Charger: Gauge { state: Current } = ClassOptions::new(c"charger");
+}
+
+let charger = Charger::create(parent, (Level { percent: Cell::new(80) }, Current(500)))?;
+let level: &Level = (**charger).state(); // the state of `Gauge`, through `Deref`
+let current: &Current = charger.state();
+```
+
+A third level takes `((Level, Current), Third)`. The type of these values
+is `StateInit<Class>`. A class without state over a class with state has
+no `create(parent)`: call `CustomClass::create_with(parent, states)`, with
+the states of its bases. Its `state()` is the base's, through `Deref`.
+
+When `create` fails (a refused parent, LVGL out of memory, an instance
+larger than 65,535 bytes), it drops the states before it returns.
+
 ## Pitfalls
 
 - **Only `CustomBase` classes are bases.** `Obj`, custom classes and
@@ -160,11 +233,22 @@ except through its own functions.
   screen with `Lvgl::create_screen`, then objects of the class on it.
 - **Raw code must not create objects of the class.** The descriptor is
   empty until the first `CustomClass::create`, and LVGL would read it.
+  For a class with state, raw code would also leave the state unwritten,
+  and the destructor would drop it. For the same reason, raw code must
+  not derive a class of its own from a class with state.
 - **Structural rules are those of the base class.** A custom class adds
   nothing that LVGL points to, so the structural checks treat its objects
   as objects of the nearest base class that is not a custom class:
   children of a `Battery` can be created, moved, cleaned and deleted as
   children of an `Obj` can. See
   [Structural checks](../explanation/object-lifetime.md#structural-checks).
-- **Keep state outside the object.** The class has no instance data: keep
-  it in the component struct, or carry it into handlers with `on_with`.
+- **The drop of the state runs inside LVGL's destructor.** It runs while
+  LVGL deletes the object, after the `DELETE` event and the deletion of
+  the children, before the destructors of the base classes. It gets no
+  access to LVGL: no view, no `Lvgl`, and `Lvgl::enter` fails there. It
+  can update its own data, drop an `Owned` (the deletion it requests runs
+  at the next drain) or queue a notification. A panic in it aborts the
+  program.
+- **Shared access cannot give `&mut State`.** A handler or any other code
+  with a view gets `&State`. Use `Cell` or `RefCell` for the fields that
+  shared code changes, or `state_mut` with exclusive access.

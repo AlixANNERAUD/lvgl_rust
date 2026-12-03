@@ -683,7 +683,7 @@ fn custom_base_is_implemented_for_plain_creations_only() {
     assert!(
         output
             .code
-            .contains("unsafe impl crate::CustomBase for crate::widgets::Bar {}")
+            .contains("unsafe impl crate::CustomBase for crate::widgets::Bar {\n    type Chain = crate::NoState;\n}")
     );
 }
 

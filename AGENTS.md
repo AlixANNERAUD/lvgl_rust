@@ -246,7 +246,13 @@ What the suites cover:
   (label part kept, no clean), `Roller` (closed), `TabView` (`add_tab`,
   indexed parts), `Keyboard` (`set_textarea` with a handle of a custom
   class) and `Table` (the constructor's cell). Handles and ownership do
-  not run views-only.
+  not run views-only. The `state` module: classes with state over
+  `Obj`, over a class with state (both states, offsets, drop order) and
+  over `Arc` (the state after the arc's instance), the state seen at
+  `CHILD_CREATED`, `state_mut`, the drop on delete, clean, the deletion
+  of an ancestor and a dropped `Owned`, and the drop of the states when
+  `create` fails (an instance over 65,535 B, a closed parent). The drop
+  at `lv_deinit` is in `lifecycle.rs`. `mise run test-asan` runs both.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -873,9 +879,9 @@ review the `access.toml` and `events.toml` diffs.
   to the screens loaded later (a shared call: the screen's list is not the
   one LVGL walks, and `Obj::on` returns `Busy` otherwise). Do not add a
   display-level child event.
-- **Custom classes.** `custom_class!` writes no callback into the
-  descriptor (`lvgl_sys_obj_class_init`), so an object of a custom class
-  is an object of its base class, and `structural.rs` (`rule_class`)
+- **Custom classes.** `custom_class!` writes no constructor or event
+  callback into the descriptor (`lvgl_sys_obj_class_init`), so an object
+  of a custom class is an object of its base class, and `structural.rs` (`rule_class`)
   applies the rules of the nearest base that is not a custom class. A
   base must implement `CustomBase`: `CustomClass::create` makes only
   `lv_obj_class_create_obj` and `lv_obj_class_init_obj`, which is not
@@ -892,7 +898,24 @@ review the `access.toml` and `events.toml` diffs.
   `lvgl-rust/conf` (`LV_USE_LOG 0`): with logging on, most of these C
   creation functions also log, which `CustomClass::create` skips. The
   descriptor is written at the first creation, under exclusive access,
-  custom bases first; until then only its address is used.
+  custom bases first; until then only its address is used. A class with
+  state (`{ state: S }`) stores `S` at the instance size of its base
+  aligned for `S` (the offset is in its `ClassDescriptor`; LVGL's
+  `instance_size` is 16 bits, so a larger instance is refused at the
+  first creation). `create_with` writes the states of the whole chain
+  (`StateChain`, base first) between `lv_obj_class_create_obj` and
+  `lv_obj_class_init_obj`: nothing runs between the two that could see
+  the object. The destructor (`drop_state`, only when `S` needs a drop)
+  runs in `lv_obj_destruct`, the only route to `lv_free` of a
+  constructed object (`obj_delete_core`), after `DELETE` and the
+  children, before the base destructors and the OBJ_ID free hook. It
+  enters a callback level so that `Lvgl::enter` fails, and gives no
+  access. `S` is `Send` (sessions move between threads) and `'static`,
+  and aligned to at most `HEAP_ALIGN` (`check_state`). Views reach the
+  state only while the object is live and not being deleted (invariant
+  V), so never before it is written or after it is dropped. Raw code
+  must never create objects of a class with state, nor derive a raw
+  class from one: the state would be unwritten.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

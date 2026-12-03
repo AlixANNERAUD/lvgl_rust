@@ -530,3 +530,312 @@ mod handles {
         assert_eq!(level.get(&lv).err(), Some(Error::Dead));
     }
 }
+
+/// Classes with state: the state is written before the constructors run,
+/// read and changed through views and `ObjMut`, and dropped once on every
+/// deletion path. `mise run test-asan` runs these tests with LVGL under
+/// AddressSanitizer.
+mod state {
+    use super::*;
+    use lvgl_rust::{ObjMut, enums::EventCode, widgets::Arc};
+    use std::{cell::Cell, ptr::NonNull};
+
+    /// The `id` of every `Probe` dropped, in order. Written under the lock
+    /// (drops run inside LVGL calls); each test empties it first.
+    static DROPPED: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+
+    /// A state that records its drop.
+    pub struct Probe {
+        id: u32,
+        value: Cell<u32>,
+    }
+
+    impl Probe {
+        fn new(id: u32) -> Self {
+            Self {
+                id,
+                value: Cell::new(id * 10),
+            }
+        }
+    }
+
+    impl Drop for Probe {
+        fn drop(&mut self) {
+            DROPPED.lock().unwrap().push(self.id);
+        }
+    }
+
+    fn dropped() -> Vec<u32> {
+        std::mem::take(&mut *DROPPED.lock().unwrap())
+    }
+
+    custom_class! {
+        /// A class with state over `Obj`.
+        pub struct Meter: Obj { state: Probe } = ClassOptions::new(c"meter");
+    }
+
+    custom_class! {
+        /// A class with state over a class with state.
+        pub struct Tagged: Meter { state: Probe } = ClassOptions::new(c"tagged");
+    }
+
+    custom_class! {
+        /// A class without state over a class with state.
+        struct Plain: Meter = ClassOptions::new(c"plain");
+    }
+
+    custom_class! {
+        /// A class with state over a generated widget.
+        struct Spinner: Arc { state: Probe } = ClassOptions::new(c"spinner");
+    }
+
+    /// Fits the state check (at most 65,535 bytes), but not with the
+    /// instance of `Obj` before it. (An instance that fits but that LVGL's
+    /// heap cannot hold would stop in `LV_ASSERT_MALLOC`, which loops.)
+    pub struct Huge {
+        _probe: Probe,
+        _bytes: [u8; 65_500],
+    }
+
+    custom_class! {
+        /// Its instance with the state is larger than 65,535 bytes.
+        struct Oversized: Obj { state: Huge } = ClassOptions::new(c"oversized");
+    }
+
+    /// Exclusive access to the object at `object`, of class `W`.
+    fn edit<W: Widget>(lv: &mut Lvgl, object: *mut sys::lv_obj_t) -> ObjMut<'_, W> {
+        lv.edit(|lv| {
+            // SAFETY: a live object, not being deleted, constructed.
+            unsafe { Obj::from_raw(lv, NonNull::new(object)?) }.downcast::<W>()
+        })
+        .unwrap()
+    }
+
+    /// A new container on the active screen.
+    fn container(lv: &mut Lvgl) -> *mut sys::lv_obj_t {
+        Obj::create(&mut lv.screen_active_mut().unwrap())
+            .unwrap()
+            .as_ptr()
+    }
+
+    /// The `value` of the `Meter` state of the child that `CHILD_CREATED`
+    /// names, seen by a handler of its parent: the state is written before
+    /// the event.
+    static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    #[test]
+    fn the_state_is_written_before_the_first_event() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        // SAFETY: a live object.
+        let view = unsafe { Obj::from_raw(&lv, NonNull::new(parent).unwrap()) };
+        view.on(EventCode::CHILD_CREATED, |event| {
+            if let Some(meter) = event.param_obj().and_then(|o| o.downcast::<Meter>()) {
+                SEEN.store(
+                    meter.state().value.get(),
+                    std::sync::atomic::Ordering::Relaxed,
+                );
+            }
+        })
+        .unwrap();
+        let mut edited = edit::<Obj>(&mut lv, parent);
+        let meter = Meter::create(&mut edited, Probe::new(4)).unwrap();
+        assert_eq!(meter.state().id, 4);
+        drop(edited);
+        assert_eq!(SEEN.load(std::sync::atomic::Ordering::Relaxed), 40);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        assert_eq!(dropped(), [4]);
+    }
+
+    #[test]
+    fn views_and_obj_mut_reach_the_state() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        let object = {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let meter = Meter::create(&mut parent, Probe::new(1)).unwrap();
+            // Shared access changes the state through its `Cell`.
+            meter.state().value.set(11);
+            meter.as_ptr()
+        };
+        let view = lv
+            .screen_active()
+            .unwrap()
+            .child(-1)
+            .unwrap()
+            .child(0)
+            .unwrap();
+        let meter = view.downcast::<Meter>().unwrap();
+        assert_eq!(meter.state().value.get(), 11);
+        // Exclusive access changes it in place.
+        edit::<Meter>(&mut lv, object).state_mut().id = 2;
+        // Each object has its own state.
+        Meter::create(&mut edit::<Obj>(&mut lv, parent), Probe::new(3)).unwrap();
+        assert!(dropped().is_empty());
+        edit::<Meter>(&mut lv, object).delete().unwrap();
+        assert_eq!(dropped(), [2]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        assert_eq!(dropped(), [3]);
+    }
+
+    #[test]
+    fn clean_and_parent_deletion_drop_the_states() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        for id in [1, 2] {
+            Meter::create(&mut edit::<Obj>(&mut lv, parent), Probe::new(id)).unwrap();
+        }
+        edit::<Obj>(&mut lv, parent).clean().unwrap();
+        assert_eq!(dropped(), [1, 2]);
+        // A grandchild goes with its grandparent.
+        let middle = Obj::create(&mut edit::<Obj>(&mut lv, parent))
+            .unwrap()
+            .as_ptr();
+        Meter::create(&mut edit::<Obj>(&mut lv, middle), Probe::new(3)).unwrap();
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        assert_eq!(dropped(), [3]);
+    }
+
+    #[test]
+    fn a_subclass_carries_both_states() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        let object = {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            // The base state first, then the state of the subclass.
+            let tagged = Tagged::create(&mut parent, (Probe::new(1), Probe::new(2))).unwrap();
+            let base: &Meter = tagged;
+            assert_eq!((base.state().id, tagged.state().id), (1, 2));
+            let (base, own) = (
+                (base.state() as *const Probe).addr(),
+                (tagged.state() as *const Probe).addr(),
+            );
+            // The state of the subclass follows the instance of the base,
+            // which ends with the base's state.
+            assert!(own >= base + size_of::<Probe>());
+            let object = tagged.as_ptr();
+            // SAFETY: a live object, session held.
+            let instance = unsafe { sys::lvgl_sys_obj_class_instance_size(Tagged::class()) };
+            assert_eq!(own + size_of::<Probe>(), object.addr() + instance as usize);
+            object
+        };
+        edit::<Meter>(&mut lv, object).state_mut().value.set(5);
+        edit::<Tagged>(&mut lv, object).state_mut().value.set(6);
+        let view = edit::<Tagged>(&mut lv, object);
+        assert_eq!(view.view().state().value.get(), 6);
+        // A class without state takes the values of its base and reaches
+        // its state through `Deref`.
+        let mut parent = edit::<Obj>(&mut lv, parent);
+        let plain = Plain::create_with(&mut parent, Probe::new(3)).unwrap();
+        assert_eq!(plain.state().id, 3);
+        // The subclass's destructor runs first.
+        parent.delete().unwrap();
+        assert_eq!(dropped(), [2, 1, 3]);
+    }
+
+    #[test]
+    fn the_state_of_a_class_over_arc_follows_the_arc() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        let object = {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let spinner = Spinner::create(&mut parent, Probe::new(7)).unwrap();
+            let state = (spinner.state() as *const Probe).addr();
+            // SAFETY: a live object, session held.
+            let arc =
+                unsafe { sys::lvgl_sys_obj_class_instance_size(&raw const sys::lv_arc_class) };
+            assert!(state >= spinner.as_ptr().addr() + arc as usize);
+            spinner.as_ptr()
+        };
+        // The arc's own fields do not overlap the state.
+        // SAFETY: a live arc, session held.
+        unsafe {
+            sys::lv_arc_set_range(object, 0, 1000);
+            sys::lv_arc_set_value(object, 900);
+            sys::lv_arc_set_bg_angles(object, 10, 350);
+            assert_eq!(sys::lv_arc_get_value(object), 900);
+        }
+        let view = edit::<Spinner>(&mut lv, object);
+        assert_eq!(
+            (view.view().state().id, view.view().state().value.get()),
+            (7, 70)
+        );
+        view.delete().unwrap();
+        assert_eq!(dropped(), [7]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+    }
+
+    #[test]
+    fn a_failed_creation_drops_the_states() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        let huge = Box::new(Huge {
+            _probe: Probe::new(1),
+            _bytes: [0; 65_500],
+        });
+        assert_eq!(
+            Oversized::create(&mut edit::<Obj>(&mut lv, parent), *huge).err(),
+            Some(Error::InvalidArg)
+        );
+        assert_eq!(dropped(), [1]);
+        // A closed parent refuses the object before it exists.
+        let roller = Roller::create(&mut edit::<Obj>(&mut lv, parent))
+            .unwrap()
+            .as_ptr();
+        assert_eq!(
+            Meter::create(&mut edit::<Obj>(&mut lv, roller), Probe::new(2)).err(),
+            Some(Error::Internal)
+        );
+        assert_eq!(dropped(), [2]);
+        // SAFETY: a live object, session held.
+        assert_eq!(unsafe { sys::lv_obj_get_child_count(parent) }, 1);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+    }
+
+    #[cfg(not(lvgl_rust_views_only))]
+    #[test]
+    fn owned_objects_and_handles_reach_the_state() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let owned =
+            Meter::create_owned(&mut lv.screen_active_mut().unwrap(), Probe::new(1)).unwrap();
+        let handle = owned.handle();
+        handle.get_mut(&mut lv).unwrap().state_mut().id = 8;
+        assert_eq!(handle.get(&lv).unwrap().state().id, 8);
+        let tagged = Tagged::create_owned(
+            &mut lv.screen_active_mut().unwrap(),
+            (Probe::new(2), Probe::new(3)),
+        )
+        .unwrap();
+        assert_eq!(
+            tagged
+                .handle()
+                .upcast::<Meter>()
+                .get(&lv)
+                .unwrap()
+                .state()
+                .id,
+            2
+        );
+        owned.delete(&mut lv).unwrap();
+        assert_eq!(dropped(), [8]);
+        // Dropping the owner deletes the object at the next drain.
+        drop(tagged);
+        lv.timer_handler();
+        assert_eq!(dropped(), [3, 2]);
+        let _ = handle.get(&lv).err();
+    }
+}

@@ -237,6 +237,17 @@ pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
     Some(DepthGuard { _p: PhantomData })
 }
 
+/// A callback level for the destructor of a custom class with state
+/// (`custom_class.rs`), which runs no crate code that needs access: inside
+/// it, [`Lvgl::enter`] fails. Entered at any depth, so that no drop is
+/// skipped; at the largest depth the counter stays as it is (already
+/// non-zero) and `None` leaves it there.
+pub(crate) fn enter_destructor() -> Option<DepthGuard> {
+    let depth = &reg().hdr.depth;
+    depth.set(depth.get().checked_add(1)?);
+    Some(DepthGuard { _p: PhantomData })
+}
+
 fn enter_raw() -> Result<(), Error> {
     let hdr = &reg().hdr;
     if hdr.init.load(Ordering::SeqCst) != 1 {
