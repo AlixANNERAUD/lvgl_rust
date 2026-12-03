@@ -253,7 +253,8 @@ scopes, `delete_later`, `clean_later`), a pending `load_screen_later`, the
 functions queued with `Lvgl::post` (in the order they were posted), and
 with feature `heap`, the frees of heap blocks retired by the deletions
 before it. When nothing is pending, the drain is one load of `any_req`
-and a few cheap checks; the benchmark measures a whole session at 6.4 ns.
+and a few cheap checks; the benchmark measures a whole session at 6.4 ns
+([measurements](../reference/overhead.md)).
 
 `Obj::delete_later` and `clean_later` are how shared code, event handlers
 in particular, delete objects. They run the structural checks at once,
