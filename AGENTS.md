@@ -248,10 +248,9 @@ What the suites cover:
   class) and `Table` (the constructor's cell). Handles and ownership do
   not run views-only. The `state` module: classes with state over
   `Obj` and over a class with state (both states, offsets, drop order),
-  the state seen at
-  `CHILD_CREATED`, `state_mut`, the drop on delete, clean, the deletion
-  of an ancestor and a dropped `Owned`, and the drop of the states when
-  `create` fails (an instance over 65,535 B, a closed parent). The drop
+  the state seen at `CHILD_CREATED`, `state_mut`, the drop on delete,
+  clean, the deletion of an ancestor and a dropped `Owned`, and the drop
+  of the states when `create` fails (an instance over 65,535 B, a closed parent). The drop
   at `lv_deinit` is in `lifecycle.rs`. `mise run test-asan` runs both.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
@@ -915,7 +914,7 @@ review the `access.toml` and `events.toml` diffs.
   states leak (no undefined behavior; the object's memory is freed).
   `create_owned_with` leaves the object and its states in the tree when
   `own` fails after the creation. A custom `lv_malloc_core` (without the
-  `allocator` feature) must align blocks to a pointer at least. It
+  `allocator` feature) must align blocks to at least a pointer. It
   enters a callback level so that `Lvgl::enter` fails, and gives no
   access. `S` is `Send` (sessions move between threads) and `'static`,
   and aligned to at most `HEAP_ALIGN` (`check_state`). Views reach the

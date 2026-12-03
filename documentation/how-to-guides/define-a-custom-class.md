@@ -271,11 +271,12 @@ and call `own()` when a slot is free.
 - **`RefCell` panics when two borrows overlap.** A handler that runs while
   the state is borrowed (a re-entrant event) and calls `borrow_mut` again
   panics. The crate's callbacks are `extern "C"` functions and do not
-  catch panics, so a panic in a handler aborts the program. Keep borrows short, and do not send events or call
-  LVGL while a borrow is alive.
+  catch panics, so a panic in a handler aborts the program. Keep borrows
+  short, and do not send events or call LVGL while a borrow is alive.
 - **A large state can loop in LVGL's assertion.** With
-  `LV_USE_ASSERT_MALLOC 1`, LVGL's assertion loops forever when its heap
-  cannot hold the object. This is true for any widget. A large state makes
+  `LV_USE_ASSERT_MALLOC 1` and the default `LV_ASSERT_HANDLER`
+  (`while(1);`), LVGL's assertion loops forever when its heap cannot hold
+  the object. This is true for any widget. A large state makes
   it easy to reach: size `LV_MEM_SIZE` (or the allocator) for the instance
   size plus the state.
 - **Shared access cannot give `&mut State`.** A handler or any other code
