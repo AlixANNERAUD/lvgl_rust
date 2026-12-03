@@ -751,8 +751,10 @@ impl Display {
     /// its children (the cursor of an input device, the labels of the
     /// performance and memory monitors), so safe code cannot delete, own,
     /// move or reorder them, clean the layer or create children in it
-    /// ([`Error::Internal`]). [`Lvgl::layer_sys`] gives a read-only view of
-    /// the layer of the default display.
+    /// ([`Error::Internal`]). [`Lvgl::layer_sys`] gives a view of the layer
+    /// of the default display: safe code cannot delete, own, move or reorder
+    /// its direct children, and cannot create children in it. It can still
+    /// change their properties (hide, restyle, move, set text).
     pub fn layer_top<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
         let _ = lv;
         // SAFETY: as for `screen_active`.
@@ -898,6 +900,12 @@ impl Display {
     /// driver and releases the cell (or frees the block of a boxed
     /// display) and the buffers. Fails with [`Error::Busy`] (giving the
     /// display back) while a flush is pending.
+    ///
+    /// LVGL detaches the input devices of the display but leaves
+    /// `indev->cursor` pointing to the cursor it deleted with the system
+    /// layer (`lv_display.c:209-216`). Raw code that attaches such a device
+    /// to a display again (`lv_indev_set_display`) must set a new cursor
+    /// first: the old pointer is freed memory.
     pub fn try_delete(self, lv: &mut Lvgl) -> Result<(), (Display, Error)> {
         let _ = lv;
         let release = {

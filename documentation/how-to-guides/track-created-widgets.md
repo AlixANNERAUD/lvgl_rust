@@ -310,9 +310,11 @@ layers and their handlers.
   stops the bubbling every time.
 - **The system layer.** The observer does not cover it. LVGL puts the cursor
   of an input device and the labels of its monitors there and keeps
-  pointers to them, so the structural checks refuse to delete, move or
-  clean them and to create children in that layer (`Lvgl::layer_sys` is a
-  read-only view). `Display` has no getter for it. Widgets that raw code or
+  pointers to them, so the structural checks refuse to delete, own, move
+  or reorder its direct children, to clean the layer and to create
+  children in it (`Lvgl::layer_sys` gives a view of it, but safe code
+  creates no direct child there). Properties of the children (visibility,
+  style, position, text) stay editable. `Display` has no getter for it. Widgets that raw code or
   LVGL creates in the system layer are not reported.
 - **The user flag.** `observe` skips a screen or layer whose user flag bit
   `OBSERVED` is set, and it returns `Ok` without a warning. The flag does

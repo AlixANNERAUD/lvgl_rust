@@ -223,7 +223,10 @@ impl DeferredClass {
     /// vouches that deleting `obj` is safe: nothing keeps a pointer to it
     /// that outlives it (it is not a part a widget keeps, such as a tile
     /// of a tile view or a tab's content), since the drain checks only
-    /// what LVGL itself holds (display layers, screens being loaded).
+    /// what LVGL itself holds (display layers, screens being loaded). It
+    /// does not check the other objects LVGL points to: the cursor of a
+    /// pointer device (`indev->cursor`) and the labels of the monitors,
+    /// children of the system layer. The host must not queue them.
     /// And `obj` must not be freed before this call returns: if the LVGL side can
     /// delete it while its owner lives on another thread (a parent's
     /// deletion), the class's destructor tells the owner inside
@@ -376,7 +379,10 @@ impl DeferredClass {
     ///
     /// The contract of [`new`](DeferredClass::new) for `obj`, and nothing
     /// holds a pointer to `obj` that outlives it: it is the host's own
-    /// object, deleted as its owner intends.
+    /// object, deleted as its owner intends. The checks above do not cover
+    /// the objects LVGL points to in the system layer: the cursor of a
+    /// pointer device (`indev->cursor`) and the labels of the monitors. The
+    /// host must not delete them.
     pub unsafe fn delete_now(&self, lv: &mut Lvgl, obj: NonNull<lv_obj_t>) -> Result<(), Error> {
         let _ = lv;
         let obj = obj.as_ptr();

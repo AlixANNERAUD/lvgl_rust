@@ -316,8 +316,12 @@ the rule covers all of them:
   reordered (it could be the cursor, which LVGL positions at every
   pointer read);
 - the system layer cannot be cleaned;
-- no child is created in it and no object is moved into it. Such a child
-  could never be deleted again, since it looks like the others;
+- safe code creates no direct child in it and moves no object into it. Such
+  a child could never be deleted again, since it looks like the others.
+  One exception comes from LVGL: a dropdown on an overlay inside the layer
+  makes LVGL create its list as a direct child of the layer
+  (`lv_dropdown.c:602`, `775`). The list is a direct child like the others,
+  so safe code cannot delete it, and LVGL deletes it with the dropdown;
 - objects deeper in the tree are the application's, because LVGL points
   only to direct children (the cursor object itself can have children).
 

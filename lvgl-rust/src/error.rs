@@ -20,8 +20,9 @@ pub enum Error {
     /// LVGL still uses the object (a screen being loaded), a queue is full,
     /// or a free observer is installed already.
     Busy,
-    /// LVGL keeps pointers to the object: a display layer, or a child of a
-    /// widget (see [`ObjMut`](crate::ObjMut)). The operation is refused.
+    /// LVGL keeps pointers to the object: a display layer, a child of a
+    /// widget (see [`ObjMut`](crate::ObjMut)) or a child of the system
+    /// layer. The operation is refused.
     Internal,
     /// LVGL is already initialized, or a session or a callback is active.
     Reentrant,

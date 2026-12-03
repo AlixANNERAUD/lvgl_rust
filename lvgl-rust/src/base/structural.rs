@@ -7,11 +7,12 @@
 //!   its children (the cursor of a pointer device, the labels of the
 //!   monitors) and raw code may keep more, and nothing tells those apart
 //!   from other children. Its children cannot be deleted, owned, moved or
-//!   reordered, the layer cannot be cleaned, and nothing is created in it
-//!   or moved into it: a child safe code could add would be one it could
-//!   never delete. Deeper objects are the application's. The top and
-//!   bottom layers have no such children (a message box backdrop is
-//!   deleted with its box) and stay open.
+//!   reordered, the layer cannot be cleaned, and safe code creates no direct
+//!   child in it and moves none into it: a child it could add would be one
+//!   it could never delete. (LVGL can still add one: the list of a dropdown
+//!   on an overlay inside the layer.) Deeper objects are the application's.
+//!   The top and bottom layers have no such children (a message box backdrop
+//!   is deleted with its box) and stay open.
 //! - Widgets keep pointers to some of their children (a textarea's label, a
 //!   menu's pages) and find others by index (a tabview's pages). The part
 //!   tables of `classes.toml` (generated into `COMPOSITES`) list them; parts

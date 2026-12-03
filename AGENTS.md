@@ -776,8 +776,9 @@ review the `access.toml` and `events.toml` diffs.
   labels, `lv_sysmon.c:107`) and raw code may keep more. Nothing tells
   them from other children, so `structural.rs` (`is_system_child`,
   `is_system_layer`) refuses to delete, own, move or reorder every direct
-  child, to clean the layer, to create in it and to move into it
-  (`accepts_children`). Deeper objects stay editable: LVGL points only to
+  child, to clean the layer, to create a direct child in it and to move into
+  it (`accepts_children`). LVGL can still add a direct child: the list of a
+  dropdown on an overlay inside the layer (`lv_dropdown.c:602`, `775`). Deeper objects stay editable: LVGL points only to
   direct children. It is a rule of the code, not a `classes.toml` entry.
   Keep it in every route that reaches the layer (`Lvgl::layer_sys`,
   `Obj::get_screen`, `DisplayEvent::screen`) by leaving it in the checks,

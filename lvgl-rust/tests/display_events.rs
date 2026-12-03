@@ -396,7 +396,7 @@ fn try_to_delete_under_the_screen(event: &DisplayEvent<'_>) {
 }
 
 /// A raw sender can pass the system layer as the screen, since `disp->screens`
-/// holds the layers (`lv_display.c`). The handler gets a view of it, and the
+/// holds the layers (created at `lv_display.c:156-159`). The handler gets a view of it, and the
 /// structural checks refuse to delete or clean what LVGL points to.
 #[test]
 #[cfg(not(lvgl_rust_views_only))]

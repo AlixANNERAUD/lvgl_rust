@@ -158,9 +158,9 @@ Structural rules, checked before LVGL is called (`base/structural.rs`):
 - The system layer belongs to LVGL and the host. LVGL keeps pointers to its
   children (the cursor of a pointer device, the labels of the monitors).
   Its direct children cannot be deleted, owned, moved or reordered, the
-  layer cannot be cleaned, no child can be created in it and no object can
-  be moved into it (`Internal`). Objects deeper in the tree are the
-  application's. The top and bottom layers stay open.
+  layer cannot be cleaned, safe code creates no direct child in it and no
+  object can be moved into it (`Internal`). Objects deeper in the tree are
+  the application's. The top and bottom layers stay open.
 - Widgets keep pointers to some of their children and find others by
   index. The part tables of `lvgl-rust-gen/tables/lvgl-9.6/classes.toml`
   list them. A part, or an ancestor of one, cannot be deleted, owned or
