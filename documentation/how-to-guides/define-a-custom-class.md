@@ -165,9 +165,15 @@ except through its own functions.
 `create` writes the state into the object after LVGL allocates it and
 before the constructors run (`lv_obj_class_init_obj`), so the state is
 valid before any event reaches the object. LVGL drops it in place when it
-deletes the object, on every path: `ObjMut::delete`, the deletion or the
-clean of an ancestor, a dropped `Owned`, a screen deleted after an
-animation and `Lvgl::deinit`. Each object is
+deletes the object, on each path that crate code or LVGL starts:
+`ObjMut::delete`, the deletion or the clean of an ancestor, a dropped
+`Owned`, a screen deleted after an animation and `Lvgl::deinit`. One case
+skips the drop: raw code that deletes the object while the constructors of
+its base class run. `lv_obj_construct` sets the class of the object to the
+base class during that time (`lv_obj_class.c:219-230`), so the destructors
+of the derived classes do not run. The resources of the states leak. LVGL
+frees the memory of the object. Safe code cannot delete the object then.
+Each object is
 `instance size of the base, aligned for the state, + size of the state`
 bytes; LVGL limits it to 65,535 bytes.
 
@@ -180,9 +186,17 @@ The state type must be:
   access reads it. `Rc` is refused; use `Arc`, or keep the shared data
   outside the object.
 - aligned to at most a pointer, the alignment of LVGL's heap. A
-  `#[repr(align(16))]` type does not compile. On 32-bit targets `u64`
-  and `f64` fields are 8-aligned, so they do not compile either: split
-  them into two `u32` or keep them outside the object.
+  `#[repr(align(16))]` type does not compile. On most 32-bit targets
+  (ARM, RISC-V, wasm32) `u64` and `f64` fields are 8-aligned, so they do
+  not compile either: split them into two `u32` or keep them outside the
+  object. (32-bit x86 aligns them to 4.)
+
+LVGL's heap gives the alignment of the object. The built-in allocator
+(TLSF, `lv_tlsf.c:236-242`: 4 bytes on 32-bit targets, 8 on 64-bit ones),
+the C library `malloc` and the `allocator` feature (`allocator.rs`) align
+blocks to at least a pointer. If you define `lv_malloc_core` yourself with
+`LV_STDLIB_CUSTOM` and without the `allocator` feature, it must return
+blocks aligned to at least a pointer. The crate does not check this.
 
 A subclass of a class with state carries both states, the base's first in
 the object. Its `create` takes both, base first, as a pair:
@@ -205,6 +219,11 @@ the states of its bases. Its `state()` is the base's, through `Deref`.
 
 When `create` fails (a refused parent, LVGL out of memory, an instance
 larger than 65,535 bytes), it drops the states before it returns.
+`create_owned` can fail after the creation, when it cannot take ownership
+(`Error::RegistryFull`, or `Error::OutOfMemory` with `growable-registry`).
+The object and its states then stay alive in the tree, and nothing drops
+them. Delete its parent or clean the parent to drop them, or use `create`
+and call `own()` when a slot is free.
 
 ## Pitfalls
 
@@ -249,6 +268,16 @@ larger than 65,535 bytes), it drops the states before it returns.
   can update its own data, drop an `Owned` (the deletion it requests runs
   at the next drain) or queue a notification. A panic in it aborts the
   program.
+- **`RefCell` panics when two borrows overlap.** A handler that runs while
+  the state is borrowed (a re-entrant event) and calls `borrow_mut` again
+  panics. The crate's callbacks are `extern "C"` functions and do not
+  catch panics, so a panic in a handler aborts the program. Keep borrows short, and do not send events or call
+  LVGL while a borrow is alive.
+- **A large state can loop in LVGL's assertion.** With
+  `LV_USE_ASSERT_MALLOC 1`, LVGL's assertion loops forever when its heap
+  cannot hold the object. This is true for any widget. A large state makes
+  it easy to reach: size `LV_MEM_SIZE` (or the allocator) for the instance
+  size plus the state.
 - **Shared access cannot give `&mut State`.** A handler or any other code
   with a view gets `&State`. Use `Cell` or `RefCell` for the fields that
   shared code changes, or `state_mut` with exclusive access.

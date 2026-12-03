@@ -908,7 +908,14 @@ review the `access.toml` and `events.toml` diffs.
   the object. The destructor (`drop_state`, only when `S` needs a drop)
   runs in `lv_obj_destruct`, the only route to `lv_free` of a
   constructed object (`obj_delete_core`), after `DELETE` and the
-  children, before the base destructors and the OBJ_ID free hook. It
+  children, before the base destructors and the OBJ_ID free hook. One
+  case skips it: `lv_obj_construct` sets `obj->class_p` to the base class
+  while the base constructors run (`lv_obj_class.c:219-230`), so a raw
+  deletion then starts `lv_obj_destruct` at the base and the derived
+  states leak (no undefined behavior; the object's memory is freed).
+  `create_owned_with` leaves the object and its states in the tree when
+  `own` fails after the creation. A custom `lv_malloc_core` (without the
+  `allocator` feature) must align blocks to a pointer at least. It
   enters a callback level so that `Lvgl::enter` fails, and gives no
   access. `S` is `Send` (sessions move between threads) and `'static`,
   and aligned to at most `HEAP_ALIGN` (`check_state`). Views reach the
