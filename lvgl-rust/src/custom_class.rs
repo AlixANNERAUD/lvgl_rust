@@ -142,7 +142,7 @@ impl ClassDescriptor {
     #[allow(clippy::new_without_default)] // Only a `const` value is useful.
     pub const fn new() -> Self {
         Self {
-            storage: UnsafeCell::new(MaybeUninit::uninit()),
+            storage: UnsafeCell::new(MaybeUninit::zeroed()),
             base: Cell::new(ptr::null()),
             next: Cell::new(ptr::null()),
         }
