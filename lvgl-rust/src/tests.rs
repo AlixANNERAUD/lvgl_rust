@@ -70,6 +70,23 @@ mod platform {
         unsafe { sys::lv_layer_top() }
     }
 
+    pub(super) fn system_layer() -> *mut sys::lv_obj_t {
+        // SAFETY: test lock held.
+        unsafe { sys::lv_layer_sys() }
+    }
+
+    /// A child of `parent` that raw code created and keeps.
+    pub(super) fn raw_child(parent: *mut sys::lv_obj_t) -> *mut sys::lv_obj_t {
+        // SAFETY: test lock held, live parent.
+        unsafe { sys::lv_obj_create(parent) }
+    }
+
+    /// Deletes an object that raw code created.
+    pub(super) fn raw_delete(obj: *mut sys::lv_obj_t) {
+        // SAFETY: test lock held, live object.
+        unsafe { sys::lv_obj_delete(obj) }
+    }
+
     /// A widget whose class the part tables do not describe (a menu).
     #[cfg(not(lvgl_rust_views_only))]
     pub(super) fn unknown_widget(parent: *mut sys::lv_obj_t) -> *mut sys::lv_obj_t {
@@ -94,6 +111,23 @@ mod platform {
     pub(super) fn top_layer() -> *mut ffi::lv_obj_t {
         // SAFETY: test lock held.
         unsafe { ffi::display_layers(core::ptr::null_mut())[1] }
+    }
+
+    pub(super) fn system_layer() -> *mut ffi::lv_obj_t {
+        // SAFETY: test lock held.
+        unsafe { ffi::display_layers(core::ptr::null_mut())[2] }
+    }
+
+    /// A child of `parent` that raw code created and keeps.
+    pub(super) fn raw_child(parent: *mut ffi::lv_obj_t) -> *mut ffi::lv_obj_t {
+        // SAFETY: test lock held, live parent.
+        unsafe { ffi::obj_create_other(parent) }
+    }
+
+    /// Deletes an object that raw code created.
+    pub(super) fn raw_delete(obj: *mut ffi::lv_obj_t) {
+        // SAFETY: test lock held, live object.
+        unsafe { ffi::obj_delete(obj) }
     }
 
     /// A widget whose class the part tables do not describe.
@@ -248,6 +282,43 @@ fn layers_cannot_be_deleted() {
         .unwrap_err();
     assert_eq!(error, Error::Internal);
     assert_eq!(top_layer(&lv).as_ptr(), layer);
+}
+
+fn system_layer(lv: &Lvgl) -> &Obj {
+    // SAFETY: the system layer lives as long as the display.
+    unsafe {
+        Obj::from_raw(
+            lv,
+            core::ptr::NonNull::new(platform::system_layer()).unwrap(),
+        )
+    }
+}
+
+/// LVGL keeps pointers to children of the system layer (the cursor of a
+/// pointer device, the labels of the monitors): safe code cannot delete one,
+/// clean the layer, or create a child in it. The same checks run under Miri,
+/// on the stub's `layers[2]`.
+#[test]
+fn the_system_layer_is_closed() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let child = platform::raw_child(platform::system_layer());
+    assert_eq!(system_layer(&lv).child(0).unwrap().as_ptr(), child);
+    assert_eq!(
+        lv.edit(|lv| system_layer(lv).child(0)).unwrap().delete(),
+        Err(Error::Internal)
+    );
+    {
+        let mut edit = lv.edit(|lv| Some(system_layer(lv))).unwrap();
+        assert_eq!(edit.clean(), Err(Error::Internal));
+        assert_eq!(Obj::create(&mut edit).err(), Some(Error::Internal));
+        assert_eq!(edit.delete(), Err(Error::Internal));
+    }
+    // Nothing changed: the child is the only one, under the same parent.
+    assert_eq!(system_layer(&lv).child(0).unwrap().as_ptr(), child);
+    assert!(system_layer(&lv).child(1).is_none());
+    platform::raw_delete(child);
+    assert!(system_layer(&lv).child(0).is_none());
 }
 
 #[test]

@@ -7,11 +7,15 @@
 //!
 //! The vendored configuration has `LV_USE_SYSMON 0`: a raw label on the system
 //! layer stands for a monitor label (the same place, the same kind of owner).
-//! Handles are needed to delete, so the file is skipped in views-only mode.
-#![cfg(not(lvgl_rust_views_only))]
+//! Handles are needed for `delete_later`, `own` and `set_parent`, so most
+//! tests are skipped in views-only mode. The refusals that need no handle
+//! run in both modes (`the_system_layer_is_closed_without_handles`).
 
+#[cfg(not(lvgl_rust_views_only))]
 use core::ptr::NonNull;
-use lvgl_rust::{Error, Lvgl, LvglAccess, Obj, Session, WidgetExt, sys};
+#[cfg(not(lvgl_rust_views_only))]
+use lvgl_rust::WidgetExt;
+use lvgl_rust::{Error, Lvgl, LvglAccess, Obj, Session, sys};
 use std::sync::{Mutex, MutexGuard};
 
 static LOCK: Mutex<bool> = Mutex::new(false);
@@ -48,6 +52,7 @@ fn child_count(parent: *mut sys::lv_obj_t) -> u32 {
     unsafe { sys::lv_obj_get_child_count(parent) }
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 /// A pointer device whose cursor is `cursor`, as raw code sets it up: LVGL
 /// moves the cursor to the system layer and keeps a pointer to it.
 fn pointer_device(cursor: *mut sys::lv_obj_t) -> *mut sys::lv_indev_t {
@@ -60,6 +65,7 @@ fn pointer_device(cursor: *mut sys::lv_obj_t) -> *mut sys::lv_indev_t {
     }
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 /// Every refusal for the child `child` of the system layer, and the checks
 /// that nothing changed.
 fn assert_child_is_closed(lv: &mut Lvgl, child: *mut sys::lv_obj_t) {
@@ -108,6 +114,7 @@ fn assert_child_is_closed(lv: &mut Lvgl, child: *mut sys::lv_obj_t) {
     assert_eq!(child_count(layer), before);
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 #[test]
 fn the_cursor_of_a_pointer_device_stays() {
     let mut guard = guard();
@@ -132,6 +139,7 @@ fn the_cursor_of_a_pointer_device_stays() {
     assert_eq!(child_count(layer), 0);
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 #[test]
 fn the_labels_of_a_monitor_stay() {
     let mut guard = guard();
@@ -149,6 +157,7 @@ fn the_labels_of_a_monitor_stay() {
     assert_eq!(child_count(layer), 0);
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 #[test]
 fn get_screen_of_an_object_under_the_system_layer_gives_the_same_refusals() {
     let mut guard = guard();
@@ -195,6 +204,7 @@ fn get_screen_of_an_object_under_the_system_layer_gives_the_same_refusals() {
     assert_eq!(child_count(layer), 0);
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 #[test]
 fn the_top_and_bottom_layers_stay_open() {
     let mut guard = guard();
@@ -211,4 +221,53 @@ fn the_top_and_bottom_layers_stay_open() {
         assert_eq!(handle.get_mut(&mut lv).err(), Some(Error::Dead));
         drop(child);
     }
+}
+
+/// The refusals that need no handle, in both modes: an exclusive access to
+/// a child of the system layer (a raw label, standing for a monitor label)
+/// cannot delete it or reorder it, and cannot move another object into the
+/// layer; an exclusive access to the layer cannot clean or delete it, and
+/// creates no child in it. Views-only mode has no handles, so it reaches
+/// the objects through `Lvgl::edit`.
+#[test]
+fn the_system_layer_is_closed_without_handles() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let layer = system_layer();
+    assert_eq!(child_count(layer), 0);
+
+    // SAFETY: session held, live parent.
+    let label = unsafe { sys::lv_label_create(layer) };
+    {
+        let mut child = lv.edit(|lv| lv.layer_sys()?.child(0)).unwrap();
+        assert_eq!(child.view().as_ptr(), label);
+        assert_eq!(child.move_to_index(0), Err(Error::Internal));
+        assert_eq!(
+            child.set_parent_to(|lv| lv.screen_active()),
+            Err(Error::Internal)
+        );
+        // `delete` consumes the access.
+        assert_eq!(child.delete(), Err(Error::Internal));
+    }
+    {
+        let mut edit = lv.edit(|lv| lv.layer_sys()).unwrap();
+        assert_eq!(edit.clean(), Err(Error::Internal));
+        assert_eq!(Obj::create(&mut edit).err(), Some(Error::Internal));
+        assert_eq!(edit.delete(), Err(Error::Internal));
+    }
+    // An object of the application cannot move into the layer.
+    Obj::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    let mut moved = lv.edit(|lv| lv.screen_active()?.child(-1)).unwrap();
+    assert_eq!(
+        moved.set_parent_to(|lv| lv.layer_sys()),
+        Err(Error::Internal)
+    );
+    moved.delete().unwrap();
+
+    assert_eq!(child_count(layer), 1);
+    // SAFETY: session held, live object.
+    assert_eq!(unsafe { sys::lv_obj_get_parent(label) }, layer);
+    // SAFETY: as above.
+    unsafe { sys::lv_obj_delete(label) };
+    assert_eq!(child_count(layer), 0);
 }
