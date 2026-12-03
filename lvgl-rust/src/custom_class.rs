@@ -217,12 +217,16 @@ impl ClassDescriptor {
         } else {
             // SAFETY: a written descriptor; exclusive access.
             let base_size = unsafe { sys::lvgl_sys_obj_class_instance_size(base) } as usize;
+            // Every step is checked: on a 16-bit target, the rounded base
+            // instance (up to 65,535 bytes) and the region after it do not
+            // always fit a `usize`.
             let offset = region_start::<C::State>(base_size);
-            // Both sums are checked: on a 16-bit target, a region of up to
-            // 65,535 bytes after a base instance of up to 65,535 bytes does
-            // not fit a `usize`.
-            let end = region_size::<C::State>().and_then(|size| offset.checked_add(size));
-            let (Ok(offset), Some(Ok(end))) = (u16::try_from(offset), end.map(u16::try_from))
+            let end = match (offset, region_size::<C::State>()) {
+                (Some(offset), Some(size)) => offset.checked_add(size),
+                _ => None,
+            };
+            let (Some(Ok(offset)), Some(Ok(end))) =
+                (offset.map(u16::try_from), end.map(u16::try_from))
             else {
                 return Err(Error::InvalidArg);
             };
@@ -457,11 +461,12 @@ const fn slack<S>() -> usize {
 /// has an instance of `base_size` bytes. A state aligned at most to the heap
 /// sits at the offset (aligned for it). For a more aligned state the offset
 /// is only a multiple of `HEAP_ALIGN` and [`slack`] bytes follow it.
-const fn region_start<S>(base_size: usize) -> usize {
+/// `None` if the rounded offset does not fit a `usize` (a 16-bit target).
+const fn region_start<S>(base_size: usize) -> Option<usize> {
     if align_of::<S>() <= HEAP_ALIGN {
-        base_size.next_multiple_of(align_of::<S>())
+        base_size.checked_next_multiple_of(align_of::<S>())
     } else {
-        base_size.next_multiple_of(HEAP_ALIGN)
+        base_size.checked_next_multiple_of(HEAP_ALIGN)
     }
 }
 

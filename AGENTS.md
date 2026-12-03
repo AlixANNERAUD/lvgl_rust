@@ -264,11 +264,12 @@ What the suites cover:
   objects between the creations, which vary the address modulo the
   alignment, and call `check_paddings`: under LVGL's built-in heap
   (`sys::LV_USE_STDLIB_MALLOC == sys::LV_STDLIB_BUILTIN`) it asserts that
-  at least one object has padding before its state, and none more than
-  the slack. Under another heap (the C library `malloc` of `test-asan`,
-  which usually aligns blocks to 16, or `LV_STDLIB_CUSTOM` of
-  `test-allocator`) the assertion is skipped. It does not apply to a
-  `u64` whose alignment is at most a pointer. The drop at `lv_deinit` is
+  at least one object has padding before its state. Under another heap
+  (the C library `malloc` of `test-asan`, which usually aligns blocks to
+  16, or `LV_STDLIB_CUSTOM` of `test-allocator`) that assertion is
+  skipped, and it does not apply to a `u64` whose alignment is at most a
+  pointer. Under every heap, `check_paddings` asserts that no padding is
+  larger than the slack. The drop at `lv_deinit` is
   in `lifecycle.rs`. `mise run test-asan` runs both.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
