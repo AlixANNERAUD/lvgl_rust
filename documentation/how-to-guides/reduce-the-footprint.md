@@ -33,8 +33,8 @@ almost all of its text is LVGL.
 Each class that `custom_class!` defines adds one 72 B class descriptor to
 `.bss` on 32-bit targets, in every mode, with or without handles. The
 firmware above defines no class, so the table does not include it. The
-head of the custom class list (4 B) is included in the `.bss` column in
-every mode. See [Fixed and per-item costs](../reference/overhead.md#fixed-and-per-item-costs).
+head of the custom class list (4 B) is included in the `Crate .bss, B`
+column in every mode. See [Fixed and per-item costs](../reference/overhead.md#fixed-and-per-item-costs).
 
 ## Steps
 
