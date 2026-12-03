@@ -2116,6 +2116,19 @@ define dso_local ptr @lv_p_fence(ptr noundef %0) {
   %7 = load ptr, ptr %3, align 8
   ret ptr %7
 }
+define dso_local ptr @lv_p_function_address(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %8 = ptrtoint ptr @other to i64
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
 define dso_local ptr @lv_p_unreachable_calls(ptr noundef %0) {
   %2 = alloca ptr, align 8
   %3 = alloca ptr, align 8
@@ -2193,7 +2206,8 @@ define dso_local ptr @lv_p_branch(ptr noundef %0) {
   br i1 %6c, label %12, label %13
 
 12:
-  ret ptr null
+  %8 = load ptr, ptr %3, align 8
+  ret ptr %8
 
 13:
   %6 = load ptr, ptr %3, align 8
@@ -2257,8 +2271,9 @@ define dso_local ptr @lv_p_other_return(ptr noundef %0) {
 define dso_local ptr @lv_p_escaped(ptr noundef %0) {
   %2 = alloca ptr, align 8
   %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
-  store ptr %3, ptr @slot, align 8
+  store ptr %3, ptr %8, align 8
   %4 = load ptr, ptr %2, align 8
   %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
   store ptr %5, ptr %3, align 8
@@ -2270,8 +2285,9 @@ define dso_local ptr @lv_p_escaped(ptr noundef %0) {
 define dso_local ptr @lv_p_parent_escaped(ptr noundef %0) {
   %2 = alloca ptr, align 8
   %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
   store ptr %0, ptr %2, align 8
-  store ptr %2, ptr @slot, align 8
+  store ptr %2, ptr %8, align 8
   %4 = load ptr, ptr %2, align 8
   %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
   store ptr %5, ptr %3, align 8
@@ -2349,6 +2365,7 @@ why = "test"
             "lv_p_atomic",             // `atomicrmw` is not modelled
             "lv_p_compare_exchange",   // `cmpxchg` is not modelled
             "lv_p_fence",              // `fence` is not modelled
+            "lv_p_function_address",   // the address of a function escapes
             "lv_p_unreachable_calls",  // the calls sit in a block that never runs
             "lv_p_init_first_on_path", // `init` runs before `create`
             "lv_p_init_first_in_text", // `init` comes before `create`
