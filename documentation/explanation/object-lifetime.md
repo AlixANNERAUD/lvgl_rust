@@ -144,8 +144,11 @@ LVGL tell it. With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` in
 (`base/hook.rs`):
 
 - `lv_obj_t::id` holds the object's slot index plus one, or 0 when the
-  object has no slot. `lv_obj_assign_id` does nothing: ids are assigned
-  when safe code first takes a handle.
+  object has no slot. Ids are assigned when safe code first takes a
+  handle. `lv_obj_assign_id` runs at the start of every construction: it
+  logs the object, so that handlers get no view of it while its
+  constructors may run (see
+  [Event handlers](event-handlers.md#re-entrancy)).
 - `lv_obj_free_id` runs at the end of every object's destructor, on every
   deletion path. It frees the object's slot (advancing its generation),
   or marks it dead if an `Owned` still refers to it.

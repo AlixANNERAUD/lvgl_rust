@@ -116,6 +116,12 @@ impl<W: Widget> Handle<W> {
     /// A view of the object, or [`Error::Dead`] if it was deleted.
     pub fn get(self, lv: &Lvgl) -> Result<&W, Error> {
         let _ = lv;
+        // Outside callbacks, no LVGL call runs: every construction has
+        // finished. (`get_mut` settles in `ObjMut::new`.)
+        #[cfg(lvgl_rust_construction)]
+        if reg().hdr.depth.get() == 0 {
+            super::construction::settle();
+        }
         let p = reg().resolve(self.raw(), Kind::Obj, class_check::<W>())?;
         // SAFETY: resolved: live, not being deleted, class checked.
         Ok(unsafe { view(p.as_ptr().cast()) })

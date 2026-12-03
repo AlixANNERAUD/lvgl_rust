@@ -184,7 +184,8 @@ impl Lvgl {
     /// # Safety
     ///
     /// The caller must have exclusive access to LVGL for `'a` (as a session
-    /// holder does) and must not create overlapping references.
+    /// holder does) and must not create overlapping references. LVGL must
+    /// not be running: never call it from a callback.
     pub unsafe fn assume<'a>() -> &'a mut Lvgl {
         // SAFETY: `Lvgl` is zero-sized: any aligned non-null pointer is valid.
         unsafe { &mut *NonNull::<Lvgl>::dangling().as_ptr() }
@@ -215,6 +216,25 @@ impl Lvgl {
         depth.set(current + 1);
         Some(DepthGuard { _p: PhantomData })
     }
+}
+
+/// A callback level for a crate callback that runs no user code and must
+/// never be skipped (it clears a pointer LVGL keeps). It enters a level only
+/// at depth 0, so the depth limit (at least 1) never applies: inside the
+/// level, the core knows that LVGL runs and never empties the construction
+/// log.
+///
+/// # Safety
+///
+/// As for [`Lvgl::enter_callback`].
+#[cfg(all(lv_use_keyboard, lv_use_textarea, not(lvgl_rust_views_only)))]
+pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
+    let depth = &reg().hdr.depth;
+    if depth.get() != 0 {
+        return None;
+    }
+    depth.set(1);
+    Some(DepthGuard { _p: PhantomData })
 }
 
 fn enter_raw() -> Result<(), Error> {

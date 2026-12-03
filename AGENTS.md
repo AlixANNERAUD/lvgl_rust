@@ -46,7 +46,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-sys/tests/` | Unit tests for `build/config.rs` and integration tests driving nested `cargo` builds. |
 | `lvgl-rust-sys/tests/common/mod.rs` | Shared helpers for the integration tests. |
 | `lvgl-rust-sys/tests/fixtures/font_incremental/` | Package used by the incremental rebuild test. |
-| `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
+| `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), the log of objects under construction (`construction.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
 | `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
@@ -274,9 +274,18 @@ What the suites cover:
   checks that the tracker reports its label (created by the constructor,
   while `ta->label` is NULL) from `param_obj()`, not from the target. A
   display whose active screen raw code deleted (`screen_active` gives
-  `None`) is tracked through its layers and the next loaded screen. No
+  `None`) is tracked through its layers and the next loaded screen. A
+  screen loaded right after raw code created a widget on it is observed at
+  the next drain (the display handler sees no view of the widget). No
   test deletes a layer: raw code that does leaves LVGL's pointer dangling.
   Not views-only (the retry needs a handle).
+- `lvgl-rust/tests/objects_under_construction.rs`: the text area of issue
+  #131 seen from a `CHILD_CREATED` handler (the target, the parent of the
+  label, a handle resolved in the event and a walk from the screen all
+  give `None` while the text area constructor runs), a widget without
+  parts, and objects that raw code created (hidden until lvgl-rust runs at
+  depth 0). The core test `views_in_callbacks_refuse_objects_under_construction`
+  (`src/tests.rs`, also under Miri) covers the full log.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process), with display handlers: `DELETE` reaches them inside
   `deinit`, a boxed closure is dropped there, and a handler that
@@ -305,7 +314,8 @@ What the suites cover:
   enforced by types gets a case here.
 - `lvgl-rust/size-gate/gate.sh`: links firmware for thumbv6m and riscv32imc
   (16 slots and views-only) and checks the crate's symbols: registry size and
-  `.bss` placement, no `.data`, no `core::fmt` or panic code, the OBJ_ID
+  `.bss` placement, the construction log (36 B with slots, none in
+  views-only mode), no `.data`, no `core::fmt` or panic code, the OBJ_ID
   hooks, and a code budget per target (set in the `size-gate` task). Raise a
   budget only in the change that needs it, and say why. The task also
   checks that `async` and `heap` compile for both targets, and
@@ -710,7 +720,19 @@ review the `access.toml` and `events.toml` diffs.
   on an object LVGL is sending to is refused
   (`lvgl_sys_obj_events_traversing`, the `[guarded.event_list_add_obj]`
   entry of `audit.toml`), and views and handles of objects under a
-  deleting ancestor are refused (`in_deletion`). Restricted handlers
+  deleting ancestor are refused (`in_deletion`). Views of objects whose
+  constructors may still run are refused too (`construction.rs`): the
+  OBJ_ID hook `lv_obj_assign_id` logs each construction that starts, and
+  only code at depth 0 empties the log (`settle`), since LVGL calls
+  nothing when the last constructor returns. Never call `settle` inside a
+  callback. A crate callback that LVGL can run at depth 0 (the keyboard's
+  `forget`) enters a level (`enter_callback`, `enter_crate_callback`)
+  before it reaches `Handle::get`, `getter_view`, `ObjMut::new`,
+  `created` or the drain, since these settle at depth 0. A new path that makes a view from an LVGL pointer goes
+  through `getter_view`; `constructed_view` only for an object LVGL
+  proves complete (the parameter of `CHILD_CREATED`). In views-only mode
+  the application's `lv_obj_assign_id` must call `construction_started`;
+  without OBJ_ID hooks there is no protection. Restricted handlers
   (`query.rs`) get a `QueryEvent`: no `Lvgl` access, no views, only the
   code's parameter, read and written in place. Give it only accessors
   whose every value is valid for LVGL (colors, opacities, the answer of

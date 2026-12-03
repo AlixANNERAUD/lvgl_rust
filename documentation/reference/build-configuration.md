@@ -140,7 +140,7 @@ range.
 | Setting | Required when | Otherwise |
 | --- | --- | --- |
 | `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | handles (`LVGL_RUST_HANDLE_SLOTS` above 0) | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`; the application must not. Cost: 4 B per object. |
-| OBJ_ID off, or `LV_USE_OBJ_ID_BUILTIN 1`, or the application defines the five hooks | views-only mode | With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`, a build warning: nothing defines the hooks. |
+| OBJ_ID off, or `LV_USE_OBJ_ID_BUILTIN 1`, or the application defines the five hooks | views-only mode | With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`, a build warning: nothing defines the hooks, and the application's `lv_obj_assign_id` must call `lvgl_rust::construction_started`. |
 | `LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM` | feature `allocator` | `compile_error!`. |
 | `build-lvgl` feature of `lvgl-rust-sys` (`DEP_LVGL_RUST_SYS_LINKED=1`) | always (outside `DOCS_RS`) | `compile_error!`. |
 
@@ -199,5 +199,6 @@ fail the build.
 | --- | --- | --- |
 | `lv_use_<x>` | `lvgl-rust` | One per `LV_USE_*` constant of the bindings, set when its value is 1 (`lv_use_label`, `lv_use_chart`, `lv_use_grid`, ...). Disabled widgets are absent from the bindings, so nothing is generated for them. |
 | `lvgl_rust_views_only` | `lvgl-rust` | `LVGL_RUST_HANDLE_SLOTS=0` or the `views-only` feature. |
+| `lvgl_rust_construction` | `lvgl-rust` | Handles (the crate's `lv_obj_assign_id` logs constructions), or views-only mode with `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` (the application's hook calls `construction_started`). Enables the construction log: 36 B of `.bss` on 32-bit targets. |
 | `lvgl_rust_docs` | `lvgl-rust` | `DOCS_RS` set. |
 | `loom` | `RUSTFLAGS="--cfg loom"` | Model checking (`mise run loom`). |

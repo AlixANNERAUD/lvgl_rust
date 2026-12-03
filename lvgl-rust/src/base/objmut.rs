@@ -35,6 +35,10 @@ impl<W: Widget> ObjMut<'_, W> {
     /// `p` must be a live object of class `W` that is not being deleted, and
     /// the caller must hold exclusive access for the returned lifetime.
     pub(crate) unsafe fn new(p: NonNull<lv_obj_t>) -> Self {
+        // Exclusive access exists only at depth 0, where every construction
+        // has finished.
+        #[cfg(lvgl_rust_construction)]
+        super::construction::settle();
         Self {
             p,
             _l: PhantomData,

@@ -380,6 +380,9 @@ impl crate::Obj {
         coords
     }
     /// `lv_obj_get_screen`.
+    ///
+    /// Inside callbacks, also `None` while the returned object or an ancestor is being
+    /// deleted, or while its constructors may still run.
     #[inline]
     #[allow(clippy::unnecessary_cast, clippy::too_many_arguments)]
     pub fn get_screen(&self) -> Option<&crate::Obj> {
@@ -463,6 +466,9 @@ impl crate::widgets::Slider {
 }
 impl crate::widgets::Textarea {
     /// `lv_textarea_get_label`.
+    ///
+    /// Inside callbacks, also `None` while the returned object or an ancestor is being
+    /// deleted, or while its constructors may still run.
     #[inline]
     #[allow(clippy::unnecessary_cast, clippy::too_many_arguments)]
     pub fn get_label(&self) -> Option<&crate::widgets::Label> {

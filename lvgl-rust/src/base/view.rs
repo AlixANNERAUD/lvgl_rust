@@ -80,7 +80,8 @@ unsafe impl IsA<Obj> for Obj {}
 /// # Safety
 ///
 /// `p` must be a live object of class `W` (or a subclass) that is not being
-/// deleted, and stay so for `'a` (invariant V).
+/// deleted and whose constructors have returned, and stay so for `'a`
+/// (invariant V).
 pub(crate) unsafe fn view<'a, W: Widget>(p: *mut lv_obj_t) -> &'a W {
     // SAFETY: `W` is zero-sized: a non-null pointer makes a valid reference.
     unsafe { &*p.cast::<W>() }
@@ -120,6 +121,9 @@ pub(crate) unsafe fn in_deletion(mut o: *mut lv_obj_t) -> bool {
 /// holds access for `'a` (borrowing the parent's `ObjMut`, so that no
 /// exclusive call runs while the view lives).
 pub(crate) unsafe fn created<'a, W: Widget>(p: *mut lv_obj_t) -> Result<&'a W, Error> {
+    // The create call has returned: every construction has finished.
+    #[cfg(lvgl_rust_construction)]
+    super::construction::settle();
     if p.is_null() {
         return Err(Error::OutOfMemory);
     }
@@ -128,14 +132,37 @@ pub(crate) unsafe fn created<'a, W: Widget>(p: *mut lv_obj_t) -> Result<&'a W, E
 }
 
 /// A view of a non-null object returned by an LVGL getter, unless the
-/// object or an ancestor is being deleted (possible only inside callbacks).
+/// object or an ancestor is being deleted, or the constructors of the object
+/// may still run (both possible only inside callbacks).
 pub(crate) fn getter_view<'a>(p: *mut lv_obj_t) -> Option<&'a Obj> {
     if p.is_null() {
         return None;
     }
-    // SAFETY: LVGL returned a live object; outside callbacks no deletion is
-    // in progress.
-    if reg().hdr.depth.get() != 0 && unsafe { in_deletion(p) } {
+    if reg().hdr.depth.get() == 0 {
+        // No LVGL call runs: every construction has finished.
+        #[cfg(lvgl_rust_construction)]
+        super::construction::settle();
+    } else {
+        // SAFETY: LVGL returned a live object, under the token.
+        #[cfg(lvgl_rust_construction)]
+        if unsafe { super::construction::under_construction(p) } {
+            return None;
+        }
+        // SAFETY: as above.
+        if unsafe { in_deletion(p) } {
+            return None;
+        }
+    }
+    // SAFETY: a live object, not being deleted, whose constructors have
+    // returned.
+    Some(unsafe { view(p) })
+}
+
+/// A view of a non-null object whose constructors have returned, unless
+/// it or an ancestor is being deleted. Callbacks only.
+pub(crate) fn constructed_view<'a>(p: *mut lv_obj_t) -> Option<&'a Obj> {
+    // SAFETY: LVGL passed a live object, under the token.
+    if p.is_null() || unsafe { in_deletion(p) } {
         return None;
     }
     // SAFETY: as above.
@@ -238,7 +265,8 @@ impl Obj {
     ///
     /// # Safety
     ///
-    /// `p` must be a live object that is not being deleted. Cross-object
+    /// `p` must be a live object that is not being deleted and whose
+    /// constructors have returned. Cross-object
     /// pointers set up through `sys` (a keyboard's textarea, a widget given a
     /// user object as part) are the caller's responsibility: safe code may
     /// delete the objects they point to.
@@ -257,13 +285,17 @@ impl Obj {
         ok.then(|| unsafe { view(self.as_ptr()) })
     }
 
-    /// The child at `index` (negative: from the end).
+    /// The child at `index` (negative: from the end). Inside callbacks,
+    /// also `None` while the child is being deleted or while its
+    /// constructors may still run.
     pub fn child(&self, index: i32) -> Option<&Obj> {
         // SAFETY: live object (V).
         getter_view(unsafe { ffi::obj_child(self.as_ptr(), index) })
     }
 
-    /// The parent, `None` for a screen or a layer.
+    /// The parent, `None` for a screen or a layer. Inside callbacks, also
+    /// `None` while the parent is being deleted or while its constructors
+    /// may still run (a constructor that creates parts).
     pub fn parent(&self) -> Option<&Obj> {
         // SAFETY: live object (V).
         getter_view(unsafe { ffi::obj_parent(self.as_ptr()) })

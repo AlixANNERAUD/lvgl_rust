@@ -99,14 +99,20 @@ fn record(freed: lvgl_rust::Freed) {
 }
 
 /// The OBJ_ID hooks of a views-only host (`lvgl-rust/conf` sets
-/// `LV_USE_OBJ_ID_BUILTIN 0`): only the free hook matters here.
+/// `LV_USE_OBJ_ID_BUILTIN 0`): the free hook, and the assign hook for the crate.
 #[cfg(lvgl_rust_views_only)]
 mod hooks {
     use super::*;
     use core::ffi::{c_char, c_int, c_void};
 
     #[unsafe(no_mangle)]
-    unsafe extern "C" fn lv_obj_assign_id(_: *const sys::lv_obj_class_t, _: *mut sys::lv_obj_t) {}
+    unsafe extern "C" fn lv_obj_assign_id(
+        class: *const sys::lv_obj_class_t,
+        object: *mut sys::lv_obj_t,
+    ) {
+        // SAFETY: called by LVGL, at the start of a construction.
+        unsafe { lvgl_rust::construction_started(class, object) };
+    }
 
     #[unsafe(no_mangle)]
     unsafe extern "C" fn lv_obj_free_id(obj: *mut sys::lv_obj_t) {
