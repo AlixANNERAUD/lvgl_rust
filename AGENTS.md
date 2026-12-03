@@ -918,7 +918,20 @@ review the `access.toml` and `events.toml` diffs.
   `allocator` feature) must align blocks to at least a pointer. It
   enters a callback level so that `Lvgl::enter` fails, and gives no
   access. `S` is `Send` (sessions move between threads) and `'static`,
-  and aligned to at most `HEAP_ALIGN` (`check_state`). Views reach the
+  and aligned to at most 4096 bytes (`MAX_STATE_ALIGN`, `check_state`).
+  A state aligned to at most `HEAP_ALIGN` sits at the fixed offset
+  `region_start`; a more aligned one (a `u64` on a 32-bit target, a
+  `#[repr(align(16))]` type) has a region that starts at a multiple of
+  `HEAP_ALIGN` and holds `slack` = `align - HEAP_ALIGN` bytes before the
+  state, whose address `state_ptr` computes from the object address at each
+  access (`create_with`, `state_of`, `drop_state` all go through it). The
+  bound is exact: the address of the object block and the region start are multiples of
+  `HEAP_ALIGN`, and alignments are powers of two. LVGL never reallocates the
+  block of an object (`lv_obj_class_create_obj` allocates it once,
+  `lv_obj_class.c:50-51`; `lv_realloc` serves only arrays of children,
+  styles and screens), so the address is stable. The slack counts in
+  `instance_size`, and so in the 65,535-byte limit, and the descriptor is
+  unchanged (the alignment is a property of the type, not stored). Views reach the
   state only while the object is live and not being deleted (invariant
   V), so never before it is written or after it is dropped. Raw code
   must never create objects of a class with state, nor derive a raw

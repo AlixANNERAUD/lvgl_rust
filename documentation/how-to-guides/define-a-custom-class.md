@@ -175,7 +175,8 @@ of the derived classes do not run. The resources of the states leak. LVGL
 frees the memory of the object. Safe code cannot delete the object then.
 Each object is
 `instance size of the base, aligned for the state, + size of the state`
-bytes; LVGL limits it to 65,535 bytes.
+bytes. A state aligned more than LVGL's heap needs more bytes (see
+below). LVGL limits the object to 65,535 bytes.
 
 The state type must be:
 
@@ -185,18 +186,25 @@ The state type must be:
   drop the state there. It need not be `Sync`: only the holder of the
   access reads it. `Rc` is refused; use `Arc`, or keep the shared data
   outside the object.
-- aligned to at most a pointer, the alignment of LVGL's heap. A
-  `#[repr(align(16))]` type does not compile. On most 32-bit targets
-  (ARM, RISC-V, wasm32) `u64` and `f64` fields are 8-aligned, so they do
-  not compile either: split them into two `u32` or keep them outside the
-  object. (32-bit x86 aligns them to 4.)
+- aligned to at most 4096 bytes. A type with a larger alignment does not
+  compile. A state aligned to at most a pointer (the alignment of
+  LVGL's heap) sits at a fixed offset and costs no extra byte. A state
+  aligned more, such as a `#[repr(align(16))]` type, or a `u64` or `f64`
+  field on a 32-bit target (ARM, RISC-V and wasm32 align them to 8; 32-bit
+  x86 aligns them to 4), costs `alignment - pointer size` bytes more in
+  each object: the object holds that slack before the state, and the
+  crate finds the first aligned address after it. LVGL never moves or
+  reallocates the block of an object, so the address of the state does
+  not change. The 65,535-byte limit includes the slack.
 
 LVGL's heap gives the alignment of the object. The built-in allocator
 (TLSF, `lv_tlsf.c:236-242`: 4 bytes on 32-bit targets, 8 on 64-bit ones),
 the C library `malloc` and the `allocator` feature (`allocator.rs`) align
 blocks to at least a pointer. If you define `lv_malloc_core` yourself with
 `LV_STDLIB_CUSTOM` and without the `allocator` feature, it must return
-blocks aligned to at least a pointer. The crate does not check this.
+blocks aligned to at least a pointer. The crate does not check this. The
+slack of an over-aligned state counts on that guarantee: a block aligned
+to less breaks the alignment of every state.
 
 A subclass of a class with state carries both states, the base's first in
 the object. Its `create` takes both, base first, as a pair:

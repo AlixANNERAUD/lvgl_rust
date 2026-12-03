@@ -584,6 +584,72 @@ mod state {
         struct Plain: Meter = ClassOptions::new(c"plain");
     }
 
+    /// A state aligned beyond the heap (a pointer) on every target: 16 bytes
+    /// is more than the heap's alignment on 32-bit and 64-bit hosts.
+    #[repr(align(16))]
+    pub struct Wide {
+        probe: Probe,
+        tail: Cell<u8>,
+    }
+
+    impl Wide {
+        fn new(id: u32) -> Self {
+            Self {
+                probe: Probe::new(id),
+                tail: Cell::new(1),
+            }
+        }
+    }
+
+    /// A state aligned to 32 bytes, for the second level of a chain.
+    #[repr(align(32))]
+    pub struct Wider {
+        probe: Probe,
+        extra: Cell<u64>,
+    }
+
+    impl Wider {
+        fn new(id: u32) -> Self {
+            Self {
+                probe: Probe::new(id),
+                extra: Cell::new(1),
+            }
+        }
+    }
+
+    /// A state with a 64-bit field: aligned to 8 bytes, more than the heap
+    /// on 32-bit targets (a timestamp, for example).
+    pub struct Stamp {
+        id: u32,
+        micros: Cell<u64>,
+    }
+
+    impl Drop for Stamp {
+        fn drop(&mut self) {
+            DROPPED.lock().unwrap().push(self.id);
+        }
+    }
+
+    custom_class! {
+        /// A class whose state is over-aligned.
+        pub struct Aligned: Obj { state: Wide } = ClassOptions::new(c"aligned");
+    }
+
+    custom_class! {
+        /// Both states are over-aligned.
+        pub struct Doubly: Aligned { state: Wider } = ClassOptions::new(c"doubly");
+    }
+
+    custom_class! {
+        /// A state without alignment slack after an over-aligned one.
+        pub struct Trailing: Aligned { state: Probe } = ClassOptions::new(c"trailing");
+    }
+
+    custom_class! {
+        /// A state with a `u64`.
+        pub struct Timed: Obj { state: Stamp } = ClassOptions::new(c"timed");
+    }
+
     /// Fits the state check (at most 65,535 bytes), but not with the
     /// instance of `Obj` before it. (An instance that fits but that LVGL's
     /// heap cannot hold would stop in `LV_ASSERT_MALLOC`, which loops.)
@@ -799,5 +865,197 @@ mod state {
         lv.timer_handler();
         assert_eq!(dropped(), [3, 2]);
         let _ = handle.get(&lv).err();
+    }
+
+    /// The bytes of the instance of `class` in `object`, which the state at
+    /// `states` (address and size of each) does not hold.
+    fn bytes_outside(
+        object: *mut sys::lv_obj_t,
+        class: *const sys::lv_obj_class_t,
+        states: &[(usize, usize)],
+    ) -> Vec<(usize, u8)> {
+        // SAFETY: a class written by a creation.
+        let size = unsafe { sys::lvgl_sys_obj_class_instance_size(class) } as usize;
+        (0..size)
+            .filter(|offset| {
+                let address = object.addr() + offset;
+                !states
+                    .iter()
+                    .any(|&(start, len)| (start..start + len).contains(&address))
+            })
+            // SAFETY: inside the block that LVGL allocated for the object.
+            .map(|offset| (offset, unsafe { *object.cast::<u8>().add(offset) }))
+            .collect()
+    }
+
+    /// The instance size of the base class `Obj`.
+    fn obj_size() -> usize {
+        // SAFETY: the class of `Obj` is always written.
+        unsafe { sys::lvgl_sys_obj_class_instance_size(Obj::class()) as usize }
+    }
+
+    #[test]
+    fn an_over_aligned_state_is_aligned_inside_the_instance() {
+        assert!(align_of::<Wide>() > size_of::<usize>());
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        let mut objects = Vec::new();
+        // Objects of other sizes between the creations move the next block
+        // by 8 bytes: both residues modulo 16 occur.
+        for id in 1..=6 {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let aligned = Aligned::create(&mut parent, Wide::new(id)).unwrap();
+            let state = aligned.state();
+            let address = state as *const Wide as usize;
+            let object = aligned.as_ptr();
+            assert_eq!(address % align_of::<Wide>(), 0, "object {id}");
+            // SAFETY: a written class.
+            let instance =
+                unsafe { sys::lvgl_sys_obj_class_instance_size(Aligned::class()) } as usize;
+            // After the instance of the base class, inside the block.
+            assert!(address >= object.addr() + obj_size());
+            assert!(address + size_of::<Wide>() <= object.addr() + instance);
+            assert_eq!((state.probe.id, state.tail.get()), (id, 1));
+            // The slack is the 8 bytes (heap alignment of 8) or 12 (4) that
+            // the alignment needs at most.
+            assert!(instance - obj_size() - size_of::<Wide>() == 16 - size_of::<usize>());
+            objects.push(object);
+            Obj::create(&mut parent).unwrap();
+        }
+        for &object in &objects {
+            let before = bytes_outside(
+                object,
+                Aligned::class(),
+                &[(state_address(&mut lv, object), size_of::<Wide>())],
+            );
+            // Changes to the state leave the base fields and the slack as
+            // they are.
+            let mut view = edit::<Aligned>(&mut lv, object);
+            let state = view.state_mut();
+            state.tail.set(0xff);
+            state.probe.value.set(u32::MAX);
+            state.probe.id += 100;
+            let after = bytes_outside(
+                object,
+                Aligned::class(),
+                &[(state_address(&mut lv, object), size_of::<Wide>())],
+            );
+            assert_eq!(before, after);
+            // The bytes outside the state beyond the instance of `Obj`
+            // (slack, padding) are still zero: nothing wrote there.
+            assert!(after.iter().skip(obj_size()).all(|&(_, byte)| byte == 0));
+        }
+        assert!(dropped().is_empty());
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        // Each state is dropped once, with the id that `state_mut` changed.
+        let mut ids = dropped();
+        ids.sort_unstable();
+        assert_eq!(ids, [101, 102, 103, 104, 105, 106]);
+    }
+
+    /// The address of the state of the `Aligned` object at `object`.
+    fn state_address(lv: &mut Lvgl, object: *mut sys::lv_obj_t) -> usize {
+        edit::<Aligned>(lv, object).view().state() as *const Wide as usize
+    }
+
+    #[test]
+    fn a_state_with_a_u64_is_aligned_on_every_target() {
+        assert_eq!(align_of::<Stamp>(), align_of::<u64>());
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        for id in 1..=4 {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let timed = Timed::create(
+                &mut parent,
+                Stamp {
+                    id,
+                    micros: Cell::new(u64::from(id) << 40),
+                },
+            )
+            .unwrap();
+            let state = timed.state();
+            let address = state as *const Stamp as usize;
+            assert_eq!(address % align_of::<u64>(), 0);
+            assert!(address >= timed.as_ptr().addr() + obj_size());
+            // SAFETY: a written class.
+            let instance = unsafe { sys::lvgl_sys_obj_class_instance_size(Timed::class()) };
+            assert!(address + size_of::<Stamp>() <= timed.as_ptr().addr() + instance as usize);
+            assert_eq!(state.micros.get(), u64::from(id) << 40);
+            Obj::create(&mut parent).unwrap();
+        }
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        let mut ids = dropped();
+        ids.sort_unstable();
+        assert_eq!(ids, [1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn two_over_aligned_states_in_a_chain_do_not_overlap() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        for id in [10, 20, 30] {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let doubly = Doubly::create(&mut parent, (Wide::new(id), Wider::new(id + 1))).unwrap();
+            let object = doubly.as_ptr();
+            let base: &Aligned = doubly;
+            let first = base.state() as *const Wide as usize;
+            let second = doubly.state() as *const Wider as usize;
+            assert_eq!(first % align_of::<Wide>(), 0);
+            assert_eq!(second % align_of::<Wider>(), 0);
+            // The second region follows the whole first one, slack included.
+            assert!(first >= object.addr() + obj_size());
+            assert!(second >= first + size_of::<Wide>());
+            // SAFETY: a written class.
+            let instance =
+                unsafe { sys::lvgl_sys_obj_class_instance_size(Doubly::class()) } as usize;
+            assert!(second + size_of::<Wider>() <= object.addr() + instance);
+            assert_eq!(
+                (base.state().probe.id, doubly.state().probe.id),
+                (id, id + 1)
+            );
+            doubly.state().extra.set(u64::MAX);
+            assert_eq!(base.state().tail.get(), 1, "the second state stays apart");
+            // A state without slack after an over-aligned one: its own
+            // region follows the first.
+            let trailing =
+                Trailing::create(&mut parent, (Wide::new(id + 2), Probe::new(id + 3))).unwrap();
+            let base: &Aligned = trailing;
+            let own = trailing.state() as *const Probe as usize;
+            assert_eq!(own % align_of::<Probe>(), 0);
+            assert!(own >= base.state() as *const Wide as usize + size_of::<Wide>());
+            assert_eq!(base.state().tail.get(), 1);
+            assert_eq!(
+                (base.state().probe.id, trailing.state().id),
+                (id + 2, id + 3)
+            );
+            Obj::create(&mut parent).unwrap();
+        }
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        let mut ids = dropped();
+        ids.sort_unstable();
+        assert_eq!(ids, [10, 11, 12, 13, 20, 21, 22, 23, 30, 31, 32, 33]);
+    }
+
+    #[test]
+    fn an_over_aligned_chain_drops_the_subclass_first() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        Doubly::create(
+            &mut edit::<Obj>(&mut lv, parent),
+            (Wide::new(1), Wider::new(2)),
+        )
+        .unwrap();
+        edit::<Obj>(&mut lv, parent).clean().unwrap();
+        assert_eq!(dropped(), [2, 1]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        assert!(dropped().is_empty());
     }
 }
