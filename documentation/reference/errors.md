@@ -77,7 +77,7 @@ is `OutOfMemory` (below).
 | --- | --- |
 | `ObjMut::set_parent`, `set_parent_to` | A cycle (the new parent is the object or a descendant), or the object is a screen. |
 | `ObjMut::move_to_index` | The object is a screen. |
-| `CustomClass::create_with`, `create_owned_with` and the `create` functions of a class with state | At the first creation of an object of the class: the instance of the base class, aligned for the state, plus the alignment slack of the state (`alignment - pointer size` bytes, 0 for a state aligned at most to a pointer), plus the state, is larger than 65,535 bytes (LVGL's 16-bit `instance_size`). The states are dropped. |
+| `CustomClass::create_with`, `create_owned_with` and the `create` functions of a class with state | At the first creation of an object of the class: the instance of the base class (aligned for the state if the state is aligned at most to a pointer, else rounded up to a multiple of the pointer size), plus the alignment slack of the state (`alignment - pointer size` bytes, 0 for a state aligned at most to a pointer), plus the state, is larger than 65,535 bytes (LVGL's 16-bit `instance_size`). The states are dropped. |
 | `ObjMut::load_screen`, `Lvgl::load_screen` | The object has a parent. |
 | `Obj::on`, `on_with`, `on_fn`, `on_static`, `on_removable`, `on_boxed` | A code handlers never receive (`handler_allowed` is false). |
 | `Label::set_text_str`, `Label::set_text_fmt` | A NUL byte in the text. |

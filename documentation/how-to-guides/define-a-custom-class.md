@@ -191,11 +191,12 @@ The state type must be:
   LVGL's heap) sits at a fixed offset and costs no extra byte. A state
   aligned more, such as a `#[repr(align(16))]` type, or a `u64` or `f64`
   field on a 32-bit target (ARM, RISC-V and wasm32 align them to 8; 32-bit
-  x86 aligns them to 4), costs `alignment - pointer size` bytes more in
-  each object: the object holds that slack before the state, and the
-  crate finds the first aligned address after it. LVGL never moves or
-  reallocates the block of an object, so the address of the state does
-  not change. The 65,535-byte limit includes the slack.
+  x86 Linux, `i686-unknown-linux-gnu`, aligns them to 4), costs
+  `alignment - pointer size` bytes more in each object: the object holds
+  that slack before the state, and the crate finds the first aligned
+  address after it. LVGL never moves or reallocates the block of an
+  object, so the address of the state does not change. The 65,535-byte
+  limit includes the slack.
 
 LVGL's heap gives the alignment of the object. The built-in allocator
 (TLSF, `lv_tlsf.c:236-242`: 4 bytes on 32-bit targets, 8 on 64-bit ones),
