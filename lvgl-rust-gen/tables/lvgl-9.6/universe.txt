@@ -1977,6 +1977,8 @@ lvgl_sys_hit_test_set_result
 lvgl_sys_image_cache_drop
 lvgl_sys_keyboard_forget_textarea
 lvgl_sys_menu_part
+lvgl_sys_obj_class_init
+lvgl_sys_obj_class_instance_size
 lvgl_sys_obj_events_traversing
 lvgl_sys_obj_is_deleting
 lvgl_sys_obj_set_id_raw
