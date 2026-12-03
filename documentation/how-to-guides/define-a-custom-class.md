@@ -110,8 +110,10 @@ A base must implement `CustomBase`. These types do:
   `Slider`, `SpanGroup`, `Spinbox`, `Spinner`, `Switch`, `Table`,
   `TabView` and `TextArea`.
 
-`MsgBox` and `TileView` are not bases, because their creation does more
-than the two calls. A class over one of them does not compile.
+No other widget is a base. `MsgBox` and `TileView` are not bases,
+because their creation does more than the two calls. `List`, `Menu` and
+`Win` are not bases, because their creation functions are deprecated and
+have no wrapper. A class over any other widget does not compile.
 
 A class over a widget has the methods of the widget through `Deref`:
 
@@ -150,8 +152,8 @@ except through its own functions.
   object itself is styled (`theme_inheritable`). Style those children
   yourself.
 - **LVGL's logging is skipped.** The audit reads `lvgl-rust/conf`, where
-  `LV_USE_LOG` is 0. With `LV_USE_LOG 1` the C creation function of some
-  widgets also logs; `CustomClass::create` does not.
+  `LV_USE_LOG` is 0. With `LV_USE_LOG 1` most C creation functions also
+  log (`LV_LOG_INFO`); `CustomClass::create` does not.
 - **A custom class cannot be a screen.** `create` needs the `ObjMut` of
   a parent, and no `create_screen` exists for a custom class. Create the
   screen with `Lvgl::create_screen`, then objects of the class on it.

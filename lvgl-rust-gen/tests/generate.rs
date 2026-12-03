@@ -707,7 +707,8 @@ fn a_marker_naming_another_class_fails_the_build() {
     assert_ne!(access, ACCESS);
     let (bindings, headers) = inputs();
     let tables = load(&access, CLASSES, OVERRIDES).unwrap();
-    let error = generate_from(&bindings, &headers, &tables, true).unwrap_err();
+    // Not strict: a mismatched marker fails every build.
+    let error = generate_from(&bindings, &headers, &tables, false).unwrap_err();
     let message = error.to_string();
     assert!(
         message.contains("lv_bar_create") && message.contains("plain_create"),

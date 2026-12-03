@@ -246,7 +246,7 @@ pub(crate) fn rule_class(mut class: *const sys::lv_obj_class_t) -> *const sys::l
 ///   proved to be these two calls and nothing else (the `plain_create`
 ///   marker of `access.toml`, `plain_creation` in the audit). The
 ///   generator implements the trait for each of them, and fails the build
-///   if the marker names another class than the widget's.
+///   if the marker names a class other than the widget's.
 ///
 /// The creation functions of other widgets do more: the message box creates
 /// its content part in `lv_msgbox_create` (`lv_msgbox.c:127-134`), and
@@ -255,9 +255,8 @@ pub(crate) fn rule_class(mut class: *const sys::lv_obj_class_t) -> *const sys::l
 /// widgets are not a `CustomBase`.
 ///
 /// The audit measures `lvgl-rust/conf`, where `LV_USE_LOG` is 0. With
-/// `LV_USE_LOG 1` the C creation functions of a few widgets also log
-/// (`lv_log_add`, and the deprecation warnings of `LV_LOG_DEPRECATED`).
-/// `CustomClass::create` skips that logging.
+/// `LV_USE_LOG 1` most of these C creation functions also log
+/// (`LV_LOG_INFO`). `CustomClass::create` skips that logging.
 ///
 /// A plain creation says what the C function does, not that the widget is
 /// a good base. The structural checks still apply its rules (the closed,

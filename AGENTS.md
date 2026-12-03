@@ -890,9 +890,9 @@ review the `access.toml` and `events.toml` diffs.
   they lose the base-specific styles. The exclusive methods of the
   widget are on `ObjMut<'_, Widget>` (`into_base`). The audit reads
   `lvgl-rust/conf` (`LV_USE_LOG 0`): with logging on, the C creation also
-  logs, which `CustomClass::create` skips. The descriptor is written at the first
-  creation, under exclusive access, custom bases first; until then only
-  its address is used.
+  logs, which `CustomClass::create` skips. The descriptor is written at
+  the first creation, under exclusive access, custom bases first; until
+  then only its address is used.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;
