@@ -57,7 +57,8 @@ static LOG: Log = Log {
     len: Cell::new(0),
 };
 
-/// The logged entries (none after an overflow).
+/// The logged entries. After an overflow, `len` is past the end and every
+/// entry is yielded.
 fn logged() -> impl Iterator<Item = &'static Cell<*mut lv_obj_t>> {
     LOG.objects.iter().take(LOG.len.get().into())
 }

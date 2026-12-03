@@ -273,7 +273,7 @@ trigger more. The crate bounds and polices this:
   subclasses, so the crate logs each object whose construction starts.
   LVGL calls nothing the crate defines when the last constructor returns.
   The log is therefore emptied only when lvgl-rust runs at depth 0, where
-  no LVGL call and no constructor runs: a getter, a resolved handle, an
+  no LVGL call and no constructor runs: a getter, `Handle::get`, an
   `ObjMut`, a create function that returned, or the drain. Until then, the
   check is conservative: an object that raw code created, or that the same
   LVGL call created earlier, stays hidden although it is complete. Two
@@ -285,14 +285,37 @@ trigger more. The crate bounds and polices this:
   that, every object that is not of `lv_obj_class` is hidden until the log
   is emptied.
 
+  Depth 0 must always mean that no LVGL call runs. Every callback that
+  lvgl-rust gives LVGL and that can reach code that empties the log enters
+  a callback level first: event, query and display handlers, timers,
+  animations, subject observers, and the `DELETE` handler that
+  `Keyboard::set_textarea` adds. The other callbacks call no such code
+  (the scroll check of the tile view, the `DELETE` handler of images, the
+  `CHILD_CREATED` and `DELETE` handlers of event queues, the OBJ_ID
+  hooks), or run application code that gets no
+  `Lvgl` and no view (display and input drivers, wakers, the tick source,
+  the free observer).
+
+  The check covers the constructors only. A create function, or another
+  function that creates an object, can continue to set up that object
+  after its constructors return, and the object is visible then:
+  `lv_msgbox_create` sets `mbox->content` after `lv_obj_class_init_obj`
+  returns (`lv_msgbox.c:120-132`), `lv_tileview_add_tile` sets the
+  direction of the tile after it (`lv_tileview.c:77-81`), and the roller
+  constructor sets the options of its label after the label is built
+  (`lv_roller.c:365-367`). Not every getter that a handler can reach was
+  audited for such set-up after the constructors.
+
   In views-only mode the crate defines no OBJ_ID hook. With hooks that the
   application defines, its `lv_obj_assign_id` must call
   `lvgl_rust::construction_started` (see
   [Host-owned object identity](../how-to-guides/host-owned-object-identity.md)).
-  With `LV_USE_OBJ_ID 0` or `LV_USE_OBJ_ID_BUILTIN 1`, nothing tells the
-  crate that a construction started, and handlers are not protected: do
-  not read, from a handler, an object that LVGL can be building at that
-  time.
+  With `LV_USE_OBJ_ID 0` or `LV_USE_OBJ_ID_BUILTIN 1` (the default
+  configuration of `lvgl-rust-sys`), nothing tells the crate that a
+  construction started, and handlers are not yet protected: do not read,
+  from a handler, an object that LVGL can be building at that time. A
+  later, breaking release will require the OBJ_ID hooks in views-only mode
+  to close this gap.
 
 ## Why closures without captures
 
