@@ -339,15 +339,10 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 /// (`Handle<Battery>`).
 ///
 /// ```no_run
-/// use lvgl_rust::{
-///     ClassOptions, Component, CustomClass, Error, Handle, Lvgl, Obj, WidgetExt,
-///     custom_class,
-///     enums::State,
-///     widgets::Label,
-/// };
+/// use lvgl_rust::{ClassOptions, CustomClass, Error, Obj, ObjMut, custom_class, enums::State};
 ///
 /// custom_class! {
-///     /// A battery indicator: a label in a box.
+///     /// A battery indicator.
 ///     pub struct Battery: Obj = ClassOptions::new(c"battery").width(64).height(32);
 /// }
 ///
@@ -358,26 +353,15 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 ///     }
 /// }
 ///
-/// struct BatteryIndicator {
-///     battery: Handle<Battery>,
-///     level: Handle<Label>,
-/// }
-///
-/// impl BatteryIndicator {
-///     fn build(parent: Handle<Obj>, lv: &mut Lvgl) -> Result<Self, Error> {
-///         let battery = Battery::create(&mut parent.get_mut(lv)?)?.handle()?;
-///         let level = Label::create(&mut battery.get_mut(lv)?)?.handle()?;
-///         Ok(Self { battery, level })
-///     }
-/// }
-///
-/// impl Component for BatteryIndicator {
-///     type Root = Battery;
-///     fn root(&self) -> Handle<Battery> {
-///         self.battery
-///     }
+/// fn add_battery(parent: &mut ObjMut<'_, Obj>) -> Result<bool, Error> {
+///     let battery: &Battery = Battery::create(parent)?;
+///     Ok(battery.is_charging())
 /// }
 /// ```
+///
+/// With handles, `Handle<Battery>` is a typed handle and `Battery` can be
+/// the root of a `Component`: see the guide
+/// `documentation/how-to-guides/define-a-custom-class.md`.
 ///
 /// The syntax is `$(#[attribute])* $visibility struct Name: Base =
 /// options;`, where `Base` is a [`CustomBase`] ([`Obj`] or another custom
