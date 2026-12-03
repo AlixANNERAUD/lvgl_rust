@@ -517,10 +517,9 @@ impl Registry {
             unsafe {
                 // No construction check: a handle comes from a view, and
                 // views refuse objects whose constructors may still run.
-                if self.hdr.depth.get() == 0 {
-                    // No LVGL call runs: every construction has finished.
-                    super::construction::settle();
-                } else if super::view::in_deletion(o) {
+                // No `settle` either: crate callbacks resolve handles too,
+                // so only the public entry points settle the log.
+                if self.hdr.depth.get() != 0 && super::view::in_deletion(o) {
                     return Err(Error::Dead);
                 }
                 if !class.is_null()
@@ -533,6 +532,18 @@ impl Registry {
         }
         // SAFETY: LIVE slots never hold a null pointer.
         Ok(unsafe { NonNull::new_unchecked(p) })
+    }
+
+    /// The pointer of a raw handle whose object or resource is still
+    /// allocated, even if it is being deleted or has a pending request.
+    /// For crate callbacks that must clear a pointer the object keeps
+    /// while it is still allocated.
+    pub(crate) fn allocated(&self, raw: u32, kind: Kind) -> Option<NonNull<c_void>> {
+        let slot = self.slot(index(raw));
+        if slot.generation.get() != (raw >> 16) as u16 || !slot.is_live(kind) {
+            return None;
+        }
+        NonNull::new(slot.ptr.get())
     }
 
     /// Fresh slots first, then the oldest free one, then (with growth) the

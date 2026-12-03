@@ -218,6 +218,25 @@ impl Lvgl {
     }
 }
 
+/// A callback level for a crate callback that runs no user code and must
+/// never be skipped (it clears a pointer LVGL keeps). It enters a level only
+/// at depth 0, so the depth limit (at least 1) never applies: inside the
+/// level, the core knows that LVGL runs and never empties the construction
+/// log.
+///
+/// # Safety
+///
+/// As for [`Lvgl::enter_callback`].
+#[cfg(all(lv_use_keyboard, lv_use_textarea, not(lvgl_rust_views_only)))]
+pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
+    let depth = &reg().hdr.depth;
+    if depth.get() != 0 {
+        return None;
+    }
+    depth.set(1);
+    Some(DepthGuard { _p: PhantomData })
+}
+
 fn enter_raw() -> Result<(), Error> {
     let hdr = &reg().hdr;
     if hdr.init.load(Ordering::SeqCst) != 1 {

@@ -10,9 +10,15 @@ use lvgl_rust::{
     RenderMode, Session, WidgetExt,
     enums::EventCode,
     sys,
-    widgets::{Button, TextArea},
+    widgets::{Button, Keyboard, TextArea},
 };
-use std::sync::{Mutex, MutexGuard};
+use std::{
+    ptr,
+    sync::{
+        Mutex, MutexGuard,
+        atomic::{AtomicPtr, Ordering},
+    },
+};
 
 /// Whether LVGL is initialized, under the lock.
 static LOCK: Mutex<bool> = Mutex::new(false);
@@ -233,6 +239,95 @@ fn objects_raw_code_creates_are_hidden_until_safe_code_runs_at_depth_zero() {
             parent_by_handle: None,
             walk: vec![Some(area)],
         }]
+    );
+
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+/// The text area a keyboard types into, deleted by [`delete_watched`].
+static WATCHED: AtomicPtr<sys::lv_obj_t> = AtomicPtr::new(ptr::null_mut());
+
+/// A raw handler that deletes [`WATCHED`] once. It runs at depth 0, inside
+/// LVGL: the crate's `DELETE` handler of the keyboard's text area then runs
+/// inside the construction of another text area.
+unsafe extern "C" fn delete_watched(_: *mut sys::lv_event_t) {
+    let watched = WATCHED.swap(ptr::null_mut(), Ordering::SeqCst);
+    if !watched.is_null() {
+        // SAFETY: under the token, a live text area that no view refers to.
+        unsafe { sys::lv_obj_delete(watched) };
+    }
+}
+
+#[test]
+fn a_crate_callback_inside_a_construction_keeps_the_object_hidden() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    take_seen();
+    let display = display(&mut lv);
+    let keyboard = Keyboard::create(&mut lv.screen_active_mut().unwrap())
+        .unwrap()
+        .handle()
+        .unwrap();
+    let watched = TextArea::create(&mut lv.screen_active_mut().unwrap())
+        .unwrap()
+        .handle()
+        .unwrap();
+    keyboard
+        .get_mut(&mut lv)
+        .unwrap()
+        .set_textarea(Some(watched))
+        .unwrap();
+    WATCHED.store(watched.get(&lv).unwrap().as_ptr(), Ordering::SeqCst);
+    let keyboard = keyboard.get(&lv).unwrap().as_ptr();
+    let screen = lv.screen_active().unwrap();
+    let screen_address = address(screen);
+    // The raw handler runs first: the crate's handler sees the text area
+    // after the keyboard forgot the deleted one.
+    // SAFETY: under the token, a live screen; the handler has no data.
+    let dsc = unsafe {
+        sys::lv_obj_add_event_cb(
+            screen.as_ptr(),
+            Some(delete_watched),
+            sys::lv_event_code_t_LV_EVENT_CHILD_CREATED,
+            ptr::null_mut(),
+        )
+    };
+    assert!(!dsc.is_null());
+    screen.on_fn(EventCode::CHILD_CREATED, record).unwrap();
+
+    let area = TextArea::create(&mut lv.screen_active_mut().unwrap())
+        .unwrap()
+        .as_ptr();
+    // SAFETY: under the token, live objects.
+    let (label, typed_into) = unsafe {
+        (
+            sys::lv_textarea_get_label(area) as usize,
+            sys::lv_keyboard_get_textarea(keyboard),
+        )
+    };
+    let (area, keyboard) = (area as usize, keyboard as usize);
+    assert!(WATCHED.load(Ordering::SeqCst).is_null());
+    assert!(typed_into.is_null());
+    assert_eq!(
+        take_seen(),
+        [
+            // The deletion ran in the first event, before this handler: the
+            // text area under construction stays hidden.
+            Seen {
+                param: Some(label),
+                target: None,
+                parent: None,
+                parent_by_handle: None,
+                walk: vec![Some(keyboard), None],
+            },
+            Seen {
+                param: Some(area),
+                target: Some(screen_address),
+                parent: Some(screen_address),
+                parent_by_handle: Some(screen_address),
+                walk: vec![Some(keyboard), Some(area)],
+            },
+        ]
     );
 
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();

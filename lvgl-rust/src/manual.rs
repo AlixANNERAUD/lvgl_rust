@@ -297,7 +297,11 @@ mod msgbox {
 mod keyboard {
     use crate::{
         Error, Handle, ObjMut, WidgetExt,
-        base::gen_support::resolve_obj,
+        base::{
+            enter_crate_callback,
+            gen_support::resolve_obj,
+            registry::{Kind, reg},
+        },
         event::{decode, encode},
         sys,
         widgets::{Keyboard, TextArea},
@@ -354,16 +358,27 @@ mod keyboard {
         }
     }
 
-    /// The textarea is being deleted: the keyboard (if alive) forgets it if
-    /// it still types into it. Runs no user code.
+    /// The textarea is being deleted: the keyboard (if still allocated)
+    /// forgets it if it still types into it. Runs no user code.
+    ///
+    /// LVGL runs it inside the deletion, maybe at depth 0 (a deletion made
+    /// by an exclusive call): it enters a level, so that nothing it reaches
+    /// takes the depth for "no LVGL call runs". The keyboard is looked up
+    /// by its slot only: a keyboard that is being deleted, or whose
+    /// deletion is requested, is still allocated and must not keep a
+    /// pointer to a freed textarea.
     unsafe extern "C" fn forget(e: *mut sys::lv_event_t) {
+        // SAFETY: LVGL runs it inside a call made by the session holder;
+        // the guard stays within this callback.
+        let _level = unsafe { enter_crate_callback() };
         // SAFETY: a DELETE event of the textarea, with a keyboard handle
         // stored by `watch`.
         unsafe {
             let keyboard = decode::<Handle<Keyboard>>(sys::lv_event_get_user_data(e));
-            let Ok(kb) = resolve_obj(keyboard.upcast()) else {
+            let Some(kb) = reg().allocated(keyboard.raw(), Kind::Obj) else {
                 return;
             };
+            let kb = kb.as_ptr().cast::<sys::lv_obj_t>();
             let ta = sys::lv_event_get_target_obj(e);
             if sys::lv_keyboard_get_textarea(kb) == ta {
                 sys::lvgl_sys_keyboard_forget_textarea(kb);
