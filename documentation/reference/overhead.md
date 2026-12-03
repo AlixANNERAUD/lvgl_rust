@@ -14,7 +14,7 @@ explains where the costs come from.
 | System | Debian GNU/Linux 13 (trixie), Linux 6.12.118+deb13-arm64 |
 | Compiler | rustc 1.100.0 (0ef1bc386 2026-11-09) |
 | LVGL | 9.6.0 |
-| Commit | `lvgl-rust-v0.3.2+lvgl.9.6.0-16-g5c238e2` |
+| Commit | `lvgl-rust-v0.3.2+lvgl.9.6.0-19-g342d055` |
 | Date | 2026-12-03 |
 
 ## Time per operation
@@ -30,22 +30,22 @@ that step.
 
 | Operation | lvgl-rust | Raw `lvgl_rust::sys` | lvgl-rust, ns | Raw, ns | Difference, ns |
 | --- | --- | --- | ---: | ---: | ---: |
-| Start and end a session (nothing pending) | `Lvgl::enter` + drop | nothing | 6.4 (min 5.9) | 0 | +6.4 |
-| Shared setter through a view | `obj.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 1.8 (min 1.7) | 1.8 (min 1.7) | +0.0 |
-| Resolve a handle, then a shared setter | `handle.get(&lv)?.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 3.6 (min 3.6) | 1.8 (min 1.7) | +1.9 |
-| Resolve a `Handle<Obj>` (no class check) | `Handle<Obj>::get` | nothing (keep the pointer) | 2.4 (min 2.4) | 0 | +2.4 |
-| Resolve a `Handle<Label>` (class check) | `Handle<Label>::get` | nothing (keep the pointer) | 3.0 (min 2.9) | 0 | +3.0 |
-| Exclusive access through a handle | `Handle<Obj>::get_mut` | nothing (keep the pointer) | 2.3 (min 2.3) | 0 | +2.3 |
-| Create and delete an object | `Obj::create(&mut parent)`, then `lv.edit(..)` + `ObjMut::delete` | `lv_obj_create` + `lv_obj_delete` | 1301.0 (min 1273.2) | 1133.3 (min 1121.3) | +167.7 |
-| Create an object, take a handle, delete it | `Obj::create(..)?.handle()`, then `get_mut` + `delete` | `lv_obj_create` + `lv_obj_delete` | 1286.5 (min 1268.3) | 1143.1 (min 1120.4) | +143.5 |
-| Owned object dropped, deleted by the drain | `Obj::create_owned` + drop, drained by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1452.0 (min 1422.9) | 1137.6 (min 1118.9) | +314.3 |
-| Deferred deletion | `lv_obj_create`, `delete_later` + drain by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1398.2 (min 1379.0) | 1157.9 (min 1122.9) | +240.3 |
-| Event to a handler without captures | `obj.on(code, \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback from `lv_obj_add_event_cb` | 18.3 (min 18.0) | 16.4 (min 16.0) | +2.0 |
-| Event to a handler with 4 bytes of data | `obj.on_with(code, data, \|e, data\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 19.5 (min 19.3) | 17.5 (min 17.3) | +2.0 |
-| Event to a boxed closure (feature `heap`) | `obj.on_boxed(code, move \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 20.3 (min 19.9) | 17.5 (min 17.3) | +2.8 |
-| Safe send to a handler without captures | `obj.send_event(SafeEventCode::READY)` to an `on` handler | `lv_obj_send_event` to an `extern "C"` callback | 19.4 (min 18.7) | 16.7 (min 16.0) | +2.7 |
-| Posted function | `lv.post(f, data)` + drain by the next `Lvgl::enter` | calling `f` directly | 8.5 (min 8.1) | 2.0 (min 1.9) | +6.5 |
-| Timer handler, nothing pending | `lv.timer_handler()` | `lv_timer_handler()` | 23.3 (min 23.2) | 18.7 (min 18.6) | +4.6 |
+| Start and end a session (nothing pending) | `Lvgl::enter` + drop | nothing | 6.7 (min 6.2) | 0 | +6.7 |
+| Shared setter through a view | `obj.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 2.0 (min 1.8) | 2.0 (min 1.8) | +0.1 |
+| Resolve a handle, then a shared setter | `handle.get(&lv)?.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 4.2 (min 3.9) | 2.0 (min 1.8) | +2.2 |
+| Resolve a `Handle<Obj>` (no class check) | `Handle<Obj>::get` | nothing (keep the pointer) | 2.6 (min 2.5) | 0 | +2.6 |
+| Resolve a `Handle<Label>` (class check) | `Handle<Label>::get` | nothing (keep the pointer) | 3.1 (min 3.0) | 0 | +3.1 |
+| Exclusive access through a handle | `Handle<Obj>::get_mut` | nothing (keep the pointer) | 2.5 (min 2.4) | 0 | +2.5 |
+| Create and delete an object | `Obj::create(&mut parent)`, then `lv.edit(..)` + `ObjMut::delete` | `lv_obj_create` + `lv_obj_delete` | 1522.6 (min 1414.4) | 1363.6 (min 1258.5) | +159.0 |
+| Create an object, take a handle, delete it | `Obj::create(..)?.handle()`, then `get_mut` + `delete` | `lv_obj_create` + `lv_obj_delete` | 1440.6 (min 1359.5) | 1310.7 (min 1248.2) | +129.9 |
+| Owned object dropped, deleted by the drain | `Obj::create_owned` + drop, drained by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 2118.0 (min 1584.8) | 1615.6 (min 1248.5) | +502.4 |
+| Deferred deletion | `lv_obj_create`, `delete_later` + drain by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1593.1 (min 1465.3) | 1291.3 (min 1206.9) | +301.8 |
+| Event to a handler without captures | `obj.on(code, \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback from `lv_obj_add_event_cb` | 19.2 (min 18.5) | 17.0 (min 16.4) | +2.2 |
+| Event to a handler with 4 bytes of data | `obj.on_with(code, data, \|e, data\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 21.2 (min 20.2) | 19.2 (min 18.2) | +2.0 |
+| Event to a boxed closure (feature `heap`) | `obj.on_boxed(code, move \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 22.3 (min 21.1) | 19.0 (min 18.4) | +3.3 |
+| Safe send to a handler without captures | `obj.send_event(SafeEventCode::READY)` to an `on` handler | `lv_obj_send_event` to an `extern "C"` callback | 20.5 (min 18.9) | 17.5 (min 16.4) | +3.0 |
+| Posted function | `lv.post(f, data)` + drain by the next `Lvgl::enter` | calling `f` directly | 8.3 (min 8.1) | 2.0 (min 2.0) | +6.3 |
+| Timer handler, nothing pending | `lv.timer_handler()` | `lv_timer_handler()` | 26.4 (min 24.6) | 20.9 (min 18.6) | +5.5 |
 
 The rows that drain (`Owned` dropped, `delete_later`, `post`) start and end
 one session per operation, so they include the first row's cost.
@@ -65,19 +65,19 @@ the budget.
 
 | Target | Configuration | Crate .bss, B | Crate .data, B | Crate code, B | Code budget, B | Firmware text, B | Firmware data, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 224 | 0 | 5150 | 5184 | 242708 | 80 | 66300 | 2.1 % |
-| `thumbv6m-none-eabi` | views only | 80 | 0 | 3038 | 3072 | 240048 | 80 | 66156 | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 224 | 0 | 6440 | 6464 | 267256 | 80 | 66300 | 2.4 % |
-| `riscv32imc-unknown-none-elf` | views only | 80 | 0 | 3718 | 3728 | 264052 | 80 | 66156 | 1.4 % |
-| `thumbv6m-none-eabi` | 16 handle slots, `defmt`, `debug-counters` | 232 | 0 | 5218 | 5248 | 242798 | 80 | 66308 | 2.1 % |
-| `thumbv6m-none-eabi` | views only, `debug-counters` | 88 | 0 | 3066 | 3088 | 240096 | 80 | 66164 | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots, `debug-counters` | 232 | 0 | 6570 | 6592 | 267420 | 80 | 66308 | 2.5 % |
-| `thumbv6m-none-eabi` | 16 handle slots, `growable-registry` | 280 | 0 | 5770 | 5792 | 247896 | 80 | 70456 | 2.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots, `growable-registry` | 280 | 0 | 7670 | 7680 | 268580 | 80 | 70456 | 2.9 % |
-| `thumbv6m-none-eabi` | 16 handle slots, `deferred-delete` | 229 | 0 | 5592 | 5632 | 243212 | 96 | 66308 | 2.3 % |
-| `thumbv6m-none-eabi` | views only, `deferred-delete` | 85 | 0 | 3542 | 3568 | 240624 | 96 | 66164 | 1.5 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots, `deferred-delete` | 229 | 0 | 7066 | 7104 | 267984 | 96 | 66308 | 2.6 % |
-| `riscv32imc-unknown-none-elf` | views only, `deferred-delete` | 85 | 0 | 4422 | 4448 | 264860 | 96 | 66164 | 1.7 % |
+| `thumbv6m-none-eabi` | 16 handle slots | 228 | 0 | 5182 | 5184 | 242736 | 80 | 66304 | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 84 | 0 | 3070 | 3072 | 240080 | 80 | 66160 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 228 | 0 | 6478 | 6496 | 267292 | 80 | 66304 | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 84 | 0 | 3756 | 3776 | 264088 | 80 | 66160 | 1.4 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `defmt`, `debug-counters` | 236 | 0 | 5250 | 5264 | 242830 | 80 | 66312 | 2.2 % |
+| `thumbv6m-none-eabi` | views only, `debug-counters` | 92 | 0 | 3098 | 3120 | 240128 | 80 | 66168 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `debug-counters` | 236 | 0 | 6608 | 6624 | 267456 | 80 | 66312 | 2.5 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `growable-registry` | 284 | 0 | 5802 | 5824 | 247928 | 80 | 70460 | 2.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `growable-registry` | 284 | 0 | 7708 | 7728 | 268616 | 80 | 70460 | 2.9 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `deferred-delete` | 233 | 0 | 5624 | 5632 | 243244 | 96 | 66312 | 2.3 % |
+| `thumbv6m-none-eabi` | views only, `deferred-delete` | 89 | 0 | 3574 | 3584 | 240656 | 96 | 66168 | 1.5 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `deferred-delete` | 233 | 0 | 7104 | 7104 | 268020 | 96 | 66312 | 2.7 % |
+| `riscv32imc-unknown-none-elf` | views only, `deferred-delete` | 89 | 0 | 4460 | 4480 | 264900 | 96 | 66168 | 1.7 % |
 
 Crate `.bss` by item, as the size gate checks it:
 
@@ -107,6 +107,8 @@ to a power of two, 0 for views only) and P is `LVGL_RUST_POST_SLOTS`
 | --- | --- | --- |
 | Handle registry | 8·N + 24 B of `.bss` (280 B for N = 32); 8 B in views-only mode | `base/registry.rs`, checked by the size gate |
 | Construction log | 36 B of `.bss`, in every mode | `base/construction.rs`, checked by the size gate |
+| Custom class list | 4 B of `.bss`, in every mode | `custom_class.rs`, checked by the size gate |
+| Each custom class (`custom_class!`) | 72 B of `.bss`: 16 words for the class descriptor and 2 pointers | `custom_class.rs` |
 | `post` queue | 8·P + 4 B of `.bss` (36 B for P = 4); none for P = 0 | `base/post.rs`, checked by the size gate |
 | Debug counters (feature `debug-counters`) | 8 B of `.bss` | `counters.rs`, checked by the size gate |
 | Deferred-free list (feature `heap`) | 4 B of `.bss` | `base/deferred.rs` |

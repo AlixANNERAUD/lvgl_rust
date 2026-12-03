@@ -21,15 +21,14 @@ deletes objects, and runs the timer handler) measured:
 
 | Target | Configuration | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 5150 | 224 | 242708 | 66300 | 2.1 % |
-| `thumbv6m-none-eabi` | views only | 3038 | 80 | 240048 | 66156 | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 6440 | 224 | 267256 | 66300 | 2.4 % |
-| `riscv32imc-unknown-none-elf` | views only | 3718 | 80 | 264052 | 66156 | 1.4 % |
+| `thumbv6m-none-eabi` | 16 handle slots | 5182 | 228 | 242736 | 66304 | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 3070 | 84 | 240080 | 66160 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 | 228 | 267292 | 66304 | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 3756 | 84 | 264088 | 66160 | 1.4 % |
 
 The crate has no `.data`. Almost all of the firmware's `.bss` is LVGL's
 builtin heap (`LV_MEM_SIZE`, 65536 bytes in that configuration), and
 almost all of its text is LVGL.
-
 ## Steps
 
 ### 1. Shrink LVGL first
@@ -96,8 +95,8 @@ it off on targets without an allocator, or when a fixed bound is known:
 
 `LVGL_RUST_HANDLE_SLOTS=0` keeps sessions, views and `ObjMut` and removes
 handles, ownership, deferred deletion, timers and groups. On the measured
-firmware it removes about two fifths of the crate's code (5150 B to 3038 B on
-`thumbv6m`, 6440 B to 3718 B on `riscv32imc`) and its registry takes 8 B.
+firmware it removes about two fifths of the crate's code (5182 B to 3070 B on
+`thumbv6m`, 6478 B to 3756 B on `riscv32imc`) and its registry takes 8 B.
 It still needs the OBJ_ID hooks (4 bytes in every LVGL object), logs
 the objects under construction (36 B of `.bss`) and keeps the head of the
 custom class list (4 B of `.bss`, and 72 B for each class that
@@ -117,8 +116,8 @@ nothing when off. When on:
 
 | Feature | Cost |
 | --- | --- |
-| `debug-counters` | 8 B of `.bss`; the measured firmware stays within the same code budgets (on `thumbv6m`, 3066 B instead of 3038 B in views-only mode) |
-| `defmt` | not measured alone; with `debug-counters` too, the 16-slot `thumbv6m` firmware has 5218 B of crate code instead of 5150 B |
+| `debug-counters` | 8 B of `.bss`; the measured firmware stays within the same code budgets (on `thumbv6m`, 3098 B instead of 3070 B in views-only mode) |
+| `defmt` | not measured alone; with `debug-counters` too, the 16-slot `thumbv6m` firmware has 5250 B of crate code instead of 5182 B |
 | `heap` | 4 B of `.bss`, plus heap blocks for what you put there |
 | `fmt` | links `core::fmt` for `set_text_fmt` and `Display for Error`; `set_text_i32` and `set_text_u32` avoid it |
 
