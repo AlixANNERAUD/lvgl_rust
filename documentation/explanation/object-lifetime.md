@@ -44,7 +44,7 @@ word (`generation << 16 | index + 1`). Resolving it, with
 5. for a typed handle such as `Handle<Label>`, that the object's class is
    `W` or a subclass (`Handle<Obj>` skips this).
 
-These are a few loads and compares: 2.4 ns for a `Handle<Obj>` and 3.1 ns
+These are a few loads and compares: 2.4 ns for a `Handle<Obj>` and 3.0 ns
 for a `Handle<Label>` in the benchmark.
 
 **Generations and slot reuse.** The generation is 16 bits wide and

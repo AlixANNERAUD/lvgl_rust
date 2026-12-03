@@ -21,15 +21,10 @@ deletes objects, and runs the timer handler) measured:
 
 | Target | Configuration | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 4498 | 188 | 233252 | 66264 | 1.9 % |
-| `thumbv6m-none-eabi` | views only | 2246 | 44 | 230368 | 66120 | 1.0 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 5658 | 188 | 256368 | 66264 | 2.2 % |
-| `riscv32imc-unknown-none-elf` | views only | 2820 | 44 | 252948 | 66120 | 1.1 % |
-
-The views-only rows predate the requirement of OBJ_ID hooks in
-views-only mode: the size gate now measures 3010 B of code and 80 B of
-`.bss` on `thumbv6m` (3672 B of code on `riscv32imc`).
-[`reference/overhead.md`](../reference/overhead.md) will be regenerated.
+| `thumbv6m-none-eabi` | 16 handle slots | 5070 | 224 | 242628 | 66300 | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 3010 | 80 | 240020 | 66156 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 6322 | 224 | 267136 | 66300 | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 3672 | 80 | 264004 | 66156 | 1.4 % |
 
 The crate has no `.data`. Almost all of the firmware's `.bss` is LVGL's
 builtin heap (`LV_MEM_SIZE`, 65536 bytes in that configuration), and
@@ -92,7 +87,7 @@ static slots stay, and chunks from the global allocator double the
 capacity when they run out, up to 65,535 slots. It needs a
 `#[global_allocator]`, adds 4 B per possible chunk and an 8-byte slot to
 the static (52 B with 32 slots, 56 B with 16, on 32-bit targets) and
-code (628 B on `thumbv6m-none-eabi`, 1194 B on `riscv32imc-unknown-none-elf`
+code (620 B on `thumbv6m-none-eabi`, 1230 B on `riscv32imc-unknown-none-elf`
 in the size gate's firmware with 16 slots), and never frees a chunk, so the peak number of slots stays allocated. Keep
 it off on targets without an allocator, or when a fixed bound is known:
 `Error::RegistryFull` then reports the bound being reached.
@@ -101,11 +96,10 @@ it off on targets without an allocator, or when a fixed bound is known:
 
 `LVGL_RUST_HANDLE_SLOTS=0` keeps sessions, views and `ObjMut` and removes
 handles, ownership, deferred deletion, timers and groups. On the measured
-firmware it removes about a third of the crate's code (4498 B to 3010 B on
-`thumbv6m`, 5658 B to 3672 B on `riscv32imc`) and its registry takes 8 B.
+firmware it removes about two fifths of the crate's code (5070 B to 3010 B on
+`thumbv6m`, 6322 B to 3672 B on `riscv32imc`) and its registry takes 8 B.
 It still needs the OBJ_ID hooks (4 bytes in every LVGL object) and logs
-the objects under construction (36 B of `.bss`): the views-only rows of
-the table predate that requirement. See step 6 of
+the objects under construction (36 B of `.bss`). See step 6 of
 [Configure LVGL](configure-lvgl.md) for the configuration it needs.
 
 ### 5. Size the `post` queue
@@ -122,7 +116,7 @@ nothing when off. When on:
 | Feature | Cost |
 | --- | --- |
 | `debug-counters` | 8 B of `.bss`; the measured firmware stays within the same code budgets (on `thumbv6m`, 3038 B instead of 3010 B in views-only mode) |
-| `defmt` | not measured alone; with `debug-counters` too, the 16-slot `thumbv6m` firmware has 4578 B of crate code instead of 4498 B |
+| `defmt` | not measured alone; with `debug-counters` too, the 16-slot `thumbv6m` firmware has 5138 B of crate code instead of 5070 B |
 | `heap` | 4 B of `.bss`, plus heap blocks for what you put there |
 | `fmt` | links `core::fmt` for `set_text_fmt` and `Display for Error`; `set_text_i32` and `set_text_u32` avoid it |
 

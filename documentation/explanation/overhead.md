@@ -34,20 +34,20 @@ OBJ_ID hooks, which LVGL runs for every object either way.
 
 | Operation | lvgl-rust | Raw | Where the difference goes |
 | --- | ---: | ---: | --- |
-| Shared setter through a view | 1.7 ns | 1.7 ns | nowhere: the same call |
+| Shared setter through a view | 1.8 ns | 1.8 ns | nowhere: the same call |
 | Start and end a session | 5.8 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
 | Resolve a `Handle<Obj>` | 2.4 ns | none | generation, state and pending-request checks in the registry |
-| Resolve a `Handle<Label>` | 3.1 ns | none | the same, plus a class check |
-| Event to an `on` handler | 20.7 ns | 18.1 ns | the trampoline: tier bitmask test, callback depth level |
-| Event to an `on_boxed` closure | 21.7 ns | 19.0 ns | the same, plus the box's header bookkeeping |
-| Create and delete an object | 1395.9 ns | 1250.8 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
-| `Owned` dropped, deleted by the drain | 1613.7 ns | 1269.6 ns | the registry slot, the request, a session to drain it, the checks |
-| `lv.post(f, data)` run by the drain | 7.5 ns | 2.0 ns | queueing, and a session to drain it |
-| `timer_handler` with nothing pending | 24.5 ns | 20.1 ns | a drain before and after `lv_timer_handler` |
+| Resolve a `Handle<Label>` | 3.0 ns | none | the same, plus a class check |
+| Event to an `on` handler | 19.3 ns | 17.2 ns | the trampoline: tier bitmask test, callback depth level |
+| Event to an `on_boxed` closure | 22.6 ns | 18.4 ns | the same, plus the box's header bookkeeping |
+| Create and delete an object | 1354.6 ns | 1199.9 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
+| `Owned` dropped, deleted by the drain | 1588.7 ns | 1258.4 ns | the registry slot, the request, a session to drain it, the checks |
+| `lv.post(f, data)` run by the drain | 8.1 ns | 1.9 ns | queueing, and a session to drain it |
+| `timer_handler` with nothing pending | 24.8 ns | 20.7 ns | a drain before and after `lv_timer_handler` |
 
 The pattern is that the safe layer adds a few nanoseconds to
-operations that are themselves cheap, and between about 12 % (145.1 ns
-over 1250.8 ns) and 27 % (344.1 ns over 1269.6 ns) to creating and
+operations that are themselves cheap, and between about 12 % (145.9 ns
+over 1192.0 ns) and 26 % (330.3 ns over 1258.4 ns) to creating and
 deleting objects, depending on the path, which LVGL itself makes expensive (more
 than a microsecond here). Rows that drain include the cost of a whole
 session per operation; a real program drains once per session, for all
@@ -123,16 +123,10 @@ LVGL:
 
 | Target | Configuration | Crate code | Firmware text | Crate share |
 | --- | --- | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 4498 B | 233252 B | 1.9 % |
-| `thumbv6m-none-eabi` | views only | 2246 B | 230368 B | 1.0 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 5658 B | 256368 B | 2.2 % |
-| `riscv32imc-unknown-none-elf` | views only | 2820 B | 252948 B | 1.1 % |
-
-The views-only rows predate the requirement of OBJ_ID hooks in views-only
-mode. With the hooks and the log of objects under construction, the size
-gate measures 3010 B of code and 80 B of `.bss` on thumbv6m, and 3672 B of
-code on riscv32imc. [`reference/overhead.md`](../reference/overhead.md)
-will be regenerated.
+| `thumbv6m-none-eabi` | 16 handle slots | 5070 B | 242628 B | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 3010 B | 240020 B | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 6322 B | 267136 B | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 3672 B | 264004 B | 1.4 % |
 
 The crate's code is held under a budget per target (5120 B and 3072 B on
 thumbv6m, 6400 B and 3728 B on riscv32imc, with and without handles),
