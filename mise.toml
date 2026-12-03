@@ -183,25 +183,25 @@ env.RUSTFLAGS = "-D warnings"
 # Flash budgets include the exact class table and subtree checks for
 # host-owned objects, and the construction log (hook, checks in callbacks,
 # settle stores: +172 B on thumbv6m, +168 B on riscv32imc with slots). Views-only
-# mode needs the OBJ_ID hooks and the log too: +584 B on thumbv6m and +632 B
-# on riscv32imc against the views-only firmware that had none, and 36 B more
-# .bss. The gate still requires zero .data and the exact .bss totals for the
-# registry, post queue, construction log and optional counters.
+# mode needs the OBJ_ID hooks and the log too, and 36 B more .bss. Its
+# `lv_obj_stringify_id` gives NULL (about 200 B less on thumbv6m than the version
+# that writes the id). The gate still requires zero .data and the exact .bss
+# totals for the registry, post queue, construction log and optional counters.
 run = [
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5120",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3264",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3072",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6400",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 4000",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 3728",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5248 defmt,debug-counters",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3296 debug-counters",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3088 debug-counters",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6528 debug-counters",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5760 growable-registry",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7680 growable-registry",
   # Host deletion queues: no compare-and-swap on either target.
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5504 deferred-delete",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3712 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3536 deferred-delete",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6912 deferred-delete",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 4608 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 4384 deferred-delete",
   # The firmware builds without `async` and `heap`: check they compile for
   # both targets too, with `growable-registry`.
   "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/size-gate/features cargo check -q -p lvgl-rust --features async,heap,growable-registry --target thumbv6m-none-eabi",

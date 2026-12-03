@@ -186,7 +186,8 @@ it in a separate cargo invocation with its own configuration and target
 directory, as its mise tasks do: `mise run clippy-safe`, `test-safe`,
 `test-views-only` (no handles, `lvgl-rust/conf`, also with `defmt` and
 `debug-counters`; its last step, `refuse-views-only-without-hooks.sh`,
-checks that `lvgl-rust-sys/conf` is refused), `test-allocator`
+checks that `lvgl-rust-sys/conf` and configurations with LVGL's own ids or
+without automatic assignment are refused), `test-allocator`
 (the `allocator` feature on a copy of the configuration with
 `LV_STDLIB_CUSTOM`), `test-asan` (LVGL under
 AddressSanitizer, with C library malloc so freed objects are visible),
@@ -238,9 +239,9 @@ What the suites cover:
   and its `protocol` module under loom (requests on other threads
   against the drain). `lvgl-rust/tests/deferred_delete.rs` is a host
   class against LVGL, with the registry and in views-only mode, with
-  `host-object-ids` (the test defines the OBJ_ID hooks) and without (the
-  crate defines them); it needs `LV_USE_PRIVATE_API=1` (`mise run
-  test-deferred-delete`).
+  `host-object-ids` (the test defines `lvgl_rust_host_assign_id` and the
+  four other OBJ_ID hooks) and without (the crate defines them); it needs
+  `LV_USE_PRIVATE_API=1` (`mise run test-deferred-delete`).
 - `lvgl-rust/tests/input_groups.rs`: `GroupView` and `IndevView` over devices
   and groups that raw code created (no handle), an empty group, an index
   past the end, an object in no group, a device whose kind raw code
@@ -291,11 +292,14 @@ What the suites cover:
   there). The core test `views_in_callbacks_refuse_objects_under_construction`
   (`src/tests.rs`, also under Miri) covers the full log.
 - `lvgl-rust/tests/host_object_ids.rs` (`views-only` and `host-object-ids`):
-  a host that defines the five OBJ_ID hooks, owns the `id` field, and passes
-  each construction to `construction_started`.
+  a host that defines `lvgl_rust_host_assign_id` and the four other OBJ_ID
+  hooks and owns the `id` field. The crate's `lv_obj_assign_id` logs each
+  construction before it calls the host.
 - `lvgl-rust/tests/refuse-views-only-without-hooks.sh`: builds views-only
-  mode on `lvgl-rust-sys/conf`, with and without `host-object-ids`, and
-  checks that the build fails and names the three lines for `lv_conf.h`.
+  mode on `lvgl-rust-sys/conf` (with and without `host-object-ids`) and on
+  copies of `lvgl-rust/conf` with `LV_USE_OBJ_ID_BUILTIN 1` and with
+  `LV_OBJ_ID_AUTO_ASSIGN 0`, and checks that each build fails and names the
+  three lines for `lv_conf.h`. Each configuration compiles LVGL once.
 - `lvgl-rust/tests/lifecycle.rs`: `init`, ticks, `deinit` (terminal, so in
   its own process), with display handlers: `DELETE` reaches them inside
   `deinit`, a boxed closure is dropped there, and a handler that
@@ -324,8 +328,9 @@ What the suites cover:
   enforced by types gets a case here.
 - `lvgl-rust/size-gate/gate.sh`: links firmware for thumbv6m and riscv32imc
   (16 slots and views-only) and checks the crate's symbols: registry size and
-  `.bss` placement, the construction log (36 B, in every mode), no `.data`, no `core::fmt` or panic code, the OBJ_ID
-  hooks (defined in every mode), and a code budget per target (set in the `size-gate` task). Raise a
+  `.bss` placement, the construction log (36 B, in every mode), no `.data`,
+  no `core::fmt` or panic code, the OBJ_ID hooks (defined in every mode),
+  and a code budget per target (set in the `size-gate` task). Raise a
   budget only in the change that needs it, and say why. The task also
   checks that `async` and `heap` compile for both targets, and
   `test-views-only` runs with and without them. An optional fourth
@@ -741,9 +746,13 @@ review the `access.toml` and `events.toml` diffs.
   through `getter_view`; `constructed_view` only for an object LVGL
   proves complete (the parameter of `CHILD_CREATED`). Views-only mode
   needs the OBJ_ID hooks too (`build.rs` refuses a configuration without
-  them): the crate defines them and, without handles, they only log.
-  With `host-object-ids` the application defines the five hooks and its
-  `lv_obj_assign_id` must call `construction_started`. Restricted handlers
+  them): the crate defines them and, without handles, they only log
+  (`lv_obj_stringify_id` gives NULL there, and every object has id 0).
+  The crate always defines `lv_obj_assign_id`, so the log cannot be
+  skipped. With `host-object-ids` the application defines the four other
+  hooks and `lvgl_rust_host_assign_id`, which `lv_obj_assign_id` calls
+  after it logs the construction. Never make the crate depend on the host
+  to log: a host that forgot would bring issue #131 back. Restricted handlers
   (`query.rs`) get a `QueryEvent`: no `Lvgl` access, no views, only the
   code's parameter, read and written in place. Give it only accessors
   whose every value is valid for LVGL (colors, opacities, the answer of

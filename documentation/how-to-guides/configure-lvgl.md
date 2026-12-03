@@ -59,8 +59,16 @@ lvgl-rust then defines lv_obj_assign_id, lv_obj_free_id, lv_obj_set_id, lv_obj_i
 ```
 
 There is no way around this in views-only mode: a configuration with
-`LV_USE_OBJ_ID 0`, or with LVGL's own hooks (`LV_USE_OBJ_ID_BUILTIN 1`), is
-refused.
+`LV_USE_OBJ_ID 0`, with LVGL's own hooks (`LV_USE_OBJ_ID_BUILTIN 1`) or
+without `LV_OBJ_ID_AUTO_ASSIGN 1` is refused.
+
+LVGL's own ids are lost. With `LV_USE_OBJ_ID_BUILTIN 1` LVGL numbered the
+objects of each class (`button3`), and `lv_obj_dump_tree` printed those
+ids. The hooks of lvgl-rust never assign an id in views-only mode, so every
+object has id 0, `lv_obj_dump_tree` prints `obj0`, and `lv_obj_find_by_id`
+finds nothing that LVGL numbered. An application that needs ids enables
+the `host-object-ids` feature and assigns them itself (see
+[Host-owned object identity](host-owned-object-identity.md)).
 
 The build reads these values from the generated bindings, so they are the
 values LVGL was really compiled with, `LVGL_CFLAGS` included.
@@ -155,7 +163,9 @@ crate logs the objects under construction in its `lv_obj_assign_id`, so
 that event handlers never get a view of an object whose constructors still
 run. It defines the five hooks and never reads the `id` field. If your
 application owns that field, enable the `host-object-ids` feature and
-define the five functions yourself (see
+define `lvgl_rust_host_assign_id` and the four other hooks yourself. The
+crate keeps `lv_obj_assign_id`, which calls your function after it logs
+the construction (see
 [Host-owned object identity](host-owned-object-identity.md)).
 
 The vendored

@@ -139,7 +139,7 @@ range.
 
 | Setting | Required when | Otherwise |
 | --- | --- | --- |
-| `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | always (outside `DOCS_RS`), with handles and in views-only mode | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`; the application must not, unless it enables `host-object-ids` in views-only mode, where it defines them and its `lv_obj_assign_id` calls `lvgl_rust::construction_started`. Cost: 4 B per object. |
+| `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | always (outside `DOCS_RS`), with handles and in views-only mode | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`; the application must not, unless it enables `host-object-ids` in views-only mode. The crate then keeps `lv_obj_assign_id`, which logs the construction and calls the application's `lvgl_rust_host_assign_id(*const lv_obj_class_t, *mut lv_obj_t)`; the application defines that function, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`. In views-only mode every object has id 0 and `lv_obj_stringify_id` gives NULL (`lv_obj_dump_tree` prints `obj0`). Cost: 4 B per object. |
 | `LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM` | feature `allocator` | `compile_error!`. |
 | `build-lvgl` feature of `lvgl-rust-sys` (`DEP_LVGL_RUST_SYS_LINKED=1`) | always (outside `DOCS_RS`) | `compile_error!`. |
 
@@ -198,6 +198,6 @@ fail the build.
 | --- | --- | --- |
 | `lv_use_<x>` | `lvgl-rust` | One per `LV_USE_*` constant of the bindings, set when its value is 1 (`lv_use_label`, `lv_use_chart`, `lv_use_grid`, ...). Disabled widgets are absent from the bindings, so nothing is generated for them. |
 | `lvgl_rust_views_only` | `lvgl-rust` | `LVGL_RUST_HANDLE_SLOTS=0` or the `views-only` feature. |
-| `lvgl_rust_host_hooks` | `lvgl-rust` | Views-only mode with the `host-object-ids` feature: the crate defines no OBJ_ID hook and exports `construction_started`. The construction log (36 B of `.bss` on 32-bit targets) exists in every mode. |
+| `lvgl_rust_host_hooks` | `lvgl-rust` | Views-only mode with the `host-object-ids` feature: the crate defines `lv_obj_assign_id` only, and it calls the application's `lvgl_rust_host_assign_id`. The construction log (36 B of `.bss` on 32-bit targets) exists in every mode. |
 | `lvgl_rust_docs` | `lvgl-rust` | `DOCS_RS` set. |
 | `loom` | `RUSTFLAGS="--cfg loom"` | Model checking (`mise run loom`). |

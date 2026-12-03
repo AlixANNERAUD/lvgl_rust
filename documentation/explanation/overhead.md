@@ -128,8 +128,15 @@ LVGL:
 | `riscv32imc-unknown-none-elf` | 16 handle slots | 5658 B | 256368 B | 2.2 % |
 | `riscv32imc-unknown-none-elf` | views only | 2820 B | 252948 B | 1.1 % |
 
-The crate's code is held under a budget per target (4608 B and 2304 B on
-thumbv6m, 5888 B and 2944 B on riscv32imc), checked in CI by
+The views-only rows predate the requirement of OBJ_ID hooks in views-only
+mode. With the hooks and the log of objects under construction, the size
+gate measures 3010 B of code and 80 B of `.bss` on thumbv6m, and 3672 B of
+code on riscv32imc. [`reference/overhead.md`](../reference/overhead.md)
+will be regenerated.
+
+The crate's code is held under a budget per target (5120 B and 3072 B on
+thumbv6m, 6400 B and 3728 B on riscv32imc, with and without handles),
+checked in CI by
 `mise run size-gate`. A change that needs more raises the budget in the
 same change, with the reason. Generated wrappers are `#[inline]`: a
 wrapper you call compiles to the FFI call it wraps, plus any argument

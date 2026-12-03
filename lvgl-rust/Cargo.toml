@@ -45,9 +45,10 @@ free-observer = []
 # under construction. Not additive: one dependent enabling it removes
 # handles for the whole build.
 views-only = []
-# Views-only mode with the application defining the five OBJ_ID hooks (it
-# owns the object `id` field). Its `lv_obj_assign_id` must call
-# `construction_started`. No effect with handles.
+# Views-only mode with the application defining four OBJ_ID hooks and
+# `lvgl_rust_host_assign_id` (it owns the object `id` field). The crate
+# keeps `lv_obj_assign_id`: it logs the construction, then calls
+# `lvgl_rust_host_assign_id`. No effect with handles.
 host-object-ids = []
 # A host-provided, link-time class policy for raw LVGL extensions.
 external-class-policy = []
