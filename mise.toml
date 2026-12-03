@@ -272,7 +272,7 @@ run = "cargo test -p lvgl-rust --features external-class-policy --test external_
 [tasks.test-host-object-ids]
 description = "Test views-only mode with a host that defines the OBJ_ID hooks and owns each object's id"
 env.RUSTFLAGS = "-D warnings"
-# `host-object-ids` leaves the five hooks to the host.
+# `host-object-ids` leaves four hooks and `lvgl_rust_host_assign_id` to the host.
 env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 env.CARGO_TARGET_DIR = "target/host-object-ids"
 run = [

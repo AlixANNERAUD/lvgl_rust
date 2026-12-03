@@ -32,7 +32,9 @@ object that LVGL already has when `LV_USE_OBJ_ID` is on.
    The signature of `lvgl_rust_host_assign_id` is the one of
    `lv_obj_assign_id` (`unsafe extern "C" fn(*const lv_obj_class_t, *mut
    lv_obj_t)`, no result). It gives the new object its id, if the host
-   wants one at creation. The test host leaves it empty and gives ids
+   wants one at creation. It runs inside the root constructor, before the
+   subclass constructors: the object is incomplete, so write only its `id`
+   field and call no LVGL function on it. The test host leaves it empty and gives ids
    later.
    `lv_obj_free_id` runs at the end of the destructor of every object, on
    every deletion path (`delete`, a parent's deletion, `clean`, a deleted

@@ -752,8 +752,8 @@ review the `access.toml` and `events.toml` diffs.
   skipped. With `host-object-ids` the application defines the four other
   hooks and `lvgl_rust_host_assign_id`, which `lv_obj_assign_id` calls
   after it logs the construction. Never make the crate depend on the host
-  to log: a host that forgot would bring issue #131 back. Restricted handlers
-  (`query.rs`) get a `QueryEvent`: no `Lvgl` access, no views, only the
+  to log: a host that forgot would bring issue #131 back. Restricted
+  handlers (`query.rs`) get a `QueryEvent`: no `Lvgl` access, no views, only the
   code's parameter, read and written in place. Give it only accessors
   whose every value is valid for LVGL (colors, opacities, the answer of
   a query); sizes, radii, pointers and drawing stay raw. Never add a way

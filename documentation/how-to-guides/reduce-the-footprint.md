@@ -105,8 +105,8 @@ firmware it removes about a third of the crate's code (4498 B to 3010 B on
 `thumbv6m`, 5658 B to 3672 B on `riscv32imc`) and its registry takes 8 B.
 It still needs the OBJ_ID hooks (4 bytes in every LVGL object) and logs
 the objects under construction (36 B of `.bss`): the views-only rows of
-the table predate that requirement. See step 6 of [Configure LVGL](configure-lvgl.md) for the configuration it
-needs.
+the table predate that requirement. See step 6 of
+[Configure LVGL](configure-lvgl.md) for the configuration it needs.
 
 ### 5. Size the `post` queue
 

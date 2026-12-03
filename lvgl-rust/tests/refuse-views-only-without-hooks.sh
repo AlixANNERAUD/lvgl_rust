@@ -16,8 +16,10 @@ set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 export LVGL_RUST_HANDLE_SLOTS=0
 export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-$root/target/views-only}-refusal
-scratch=${XDG_CACHE_HOME:-$HOME/.cache}/lvgl_rust-scratch/refusal-$$
-trap 'rm -rf "$scratch"' EXIT
+case $CARGO_TARGET_DIR in /*) ;; *) CARGO_TARGET_DIR=$root/$CARGO_TARGET_DIR ;; esac
+# A fixed path, so the build cache can reuse the LVGL builds of the copies
+# (their -I path and DEP_LV_CONFIG_PATH must not change between runs).
+scratch=$CARGO_TARGET_DIR/configurations
 
 # refuse <label> <configuration directory> [cargo feature arguments]
 refuse() {
