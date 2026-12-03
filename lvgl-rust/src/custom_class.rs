@@ -249,7 +249,7 @@ pub(crate) fn rule_class(mut class: *const sys::lv_obj_class_t) -> *const sys::l
 ///   if the marker names a class other than the widget's.
 ///
 /// The creation functions of other widgets do more: the message box creates
-/// its content part in `lv_msgbox_create` (`lv_msgbox.c:127-134`), and
+/// its content part in `lv_msgbox_create` (`lv_msgbox.c:126-133`), and
 /// lvgl-rust wraps the tile view's scroll handler in `TileView::create`. A
 /// subclass created with the two calls would miss those steps, so these
 /// widgets are not a `CustomBase`.

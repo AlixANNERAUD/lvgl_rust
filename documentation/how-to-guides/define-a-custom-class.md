@@ -110,10 +110,11 @@ A base must implement `CustomBase`. These types do:
   `Slider`, `SpanGroup`, `Spinbox`, `Spinner`, `Switch`, `Table`,
   `TabView` and `TextArea`.
 
-No other widget is a base. `MsgBox` and `TileView` are not bases,
-because their creation does more than the two calls. `List`, `Menu` and
-`Win` are not bases, because their creation functions are deprecated and
-have no wrapper. A class over any other widget does not compile.
+No other widget is a base. `lv_msgbox_create` also creates the content
+part of the message box. `TileView::create` wraps the scroll handler of
+the tile view. `List`, `Menu` and `Win` have deprecated creation
+functions, so they have no wrapper, and `lv_list_create` also sets the
+flex flow of the list. A class over any other widget does not compile.
 
 A class over a widget has the methods of the widget through `Deref`:
 
