@@ -450,5 +450,5 @@ configuration without handles). In a checkout of the repository,
   [event handlers](../explanation/event-handlers.md).
 - See what the checks cost: on the host of the reference measurements, resolving a
   `Handle<Label>` takes 3.0 ns, and on `thumbv6m-none-eabi` the crate adds
-  5070 bytes of code and 224 bytes of `.bss` with 16 handle slots ([overhead measurements](../reference/overhead.md),
+  5150 bytes of code and 224 bytes of `.bss` with 16 handle slots ([overhead measurements](../reference/overhead.md),
   [where the overhead comes from](../explanation/overhead.md)).
