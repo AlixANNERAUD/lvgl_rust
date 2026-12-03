@@ -124,6 +124,30 @@ pub fn emit(classifier: &Classifier, plans: &BTreeMap<String, Plan>) -> String {
         let ty = class_type(classifier, class);
         quote! { impl #ty { #(#items)* } }
     });
+    // The audit proved `lv_<w>_create` to be `lv_obj_class_create_obj` and
+    // `lv_obj_class_init_obj` only, which `CustomClass::create` calls too.
+    let custom_bases: BTreeSet<&str> = methods
+        .iter()
+        .filter(|m| {
+            matches!(
+                m.shape,
+                Shape::Create {
+                    custom_base: true,
+                    ..
+                }
+            )
+        })
+        .filter_map(|m| m.class.as_deref())
+        .collect();
+    let custom_base_impls = custom_bases.iter().map(|class| {
+        let ty = class_type(classifier, class);
+        quote! {
+            // SAFETY: the access audit proved that the creation function
+            // makes an object of its own class with `lv_obj_class_create_obj`
+            // and `lv_obj_class_init_obj` and does nothing else.
+            unsafe impl crate::CustomBase for #ty {}
+        }
+    });
     let objmut_impls = by_objmut.iter().map(|(class, items)| {
         if class == "obj" {
             quote! { impl<W: crate::Widget> crate::ObjMut<'_, W> { #(#items)* } }
@@ -184,6 +208,7 @@ pub fn emit(classifier: &Classifier, plans: &BTreeMap<String, Plan>) -> String {
         }
 
         #(#class_impls)*
+        #(#custom_base_impls)*
         #(#objmut_impls)*
         #lvgl_impl
         #style_impl
@@ -467,7 +492,7 @@ fn emit_method(classifier: &Classifier, m: &Method) -> TokenStream {
     }
     let doc = doc_attrs(&doc);
 
-    if let Shape::Create { exclusive } = m.shape {
+    if let Shape::Create { exclusive, .. } = m.shape {
         return emit_create(classifier, m, exclusive, &c_fn, &doc);
     }
 

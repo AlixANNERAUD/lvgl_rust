@@ -36,7 +36,8 @@ pub struct AccessEntry {
     pub consumes: bool,
     /// `lv_<widget>_create` proved to do only `obj = create(@class,
     /// parent); init(obj)` (the audit's `plain_creation`): the global
-    /// name of the class it builds. Not read by the generator yet.
+    /// name of the class it builds. The generator implements `CustomBase`
+    /// for the widget when it equals `lv_<widget>_class`.
     #[serde(default)]
     pub plain_create: Option<String>,
 }
@@ -435,6 +436,19 @@ impl Tables {
                     "access.toml: [fn.{name}] is crate-owned (classes.toml) and cannot be shared or exclusive"
                 ));
             }
+            // `CustomBase` rests on this marker: it must name the class
+            // of the widget whose creation function carries it.
+            if let Some(marker) = &entry.plain_create {
+                let expected = name
+                    .strip_suffix("_create")
+                    .map(|widget| format!("{widget}_class"));
+                if expected.as_ref() != Some(marker) {
+                    diags.error(format!(
+                        "access.toml: [fn.{name}] plain_create is {marker:?}, expected {:?}",
+                        expected.as_deref().unwrap_or("lv_<widget>_class")
+                    ));
+                }
+            }
         }
         for (name, entry) in &self.overrides.functions {
             if !known(name) {
@@ -658,9 +672,9 @@ mod tests {
     /// The creation functions the audit proves plain for LVGL 9.6
     /// (`plain_creation` in `audit/graph.rs`) in the vendored
     /// configuration. The marker says only what the C function does: that
-    /// it makes and initialises one object of its class. Whether a widget
-    /// is a base for custom classes is decided where `CustomBase` is
-    /// implemented.
+    /// it makes and initialises one object of its class. The generator
+    /// implements `CustomBase` for each widget that has it (a function
+    /// `classes.toml` lists as `manual` has none).
     #[test]
     fn audit_marks_the_plain_creation_functions_of_lvgl_9_6() {
         let tables = Tables::parse(
