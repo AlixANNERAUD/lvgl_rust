@@ -235,9 +235,13 @@ What the suites cover:
 - `lvgl-rust/tests/custom_classes.rs`: `custom_class!` classes over `Obj`
   and over another custom class (created first, so `ready` writes the
   custom base first): the options reach LVGL (size, editable and group
-  flags, instance size), class checks, the rules of `Obj` for their
-  children and for deletion, typed handles, and a component with a custom
-  root. The handle tests do not run views-only.
+  flags, instance size), class checks, theme inheritance on and off
+  (the default theme's card style), the rules of `Obj` for their children,
+  deletion, ownership and moves (also of `Charger` over `Gauge`), a raw
+  subclass of a custom class (external: delete, own, move refused, its
+  custom parent kept), `create` refused in a tile view and a roller,
+  typed handles, and a component with a custom root. Handles and
+  ownership do not run views-only.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).

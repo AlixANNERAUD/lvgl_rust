@@ -86,7 +86,9 @@ instance data of its own: its objects are objects of its base class.
    handle then reports `Error::Dead`.
 
 `lvgl-rust/tests/custom_classes.rs` creates custom classes, a subclass of
-a custom class and a component with a custom root.
+a custom class and a component with a custom root. It also checks theme
+inheritance, the refusals inside closed widgets and that a subclass that
+raw code defines over a custom class stays external.
 
 ## Pitfalls
 
