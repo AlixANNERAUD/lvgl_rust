@@ -336,10 +336,11 @@ What the suites cover:
   closure, an event or screen kept past the handler, an exclusive call, a
   `stop_processing`, a `stop_bubbling`, an `EventCode` given for a
   `DisplayEventCode`, a boxed closure borrowing a local), `Owned`,
-  `Handle` and `StaticRx` misuse, non-`'static` retained data, custom
-  classes (`custom_class_unsupported_base`: a base that is not a
-  `CustomBase`; `custom_class_upcast_to_unrelated`: an upcast to a class
-  that is not a base). Ignored by plain `cargo test` (rustc's messages change between versions); `mise run
+  `Handle` and `StaticRx` misuse, non-`'static` retained data, a custom
+  class over a base that is not a `CustomBase`
+  (`custom_class_unsupported_base`) or upcast to a class that is not its
+  base (`custom_class_upcast_to_unrelated`). Ignored by plain `cargo test`
+  (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
   with `TRYBUILD=overwrite mise run test-compile-fail` and check that every

@@ -1,22 +1,14 @@
-//! Widget classes defined in Rust ([`custom_class!`]): a class descriptor
-//! (`lv_obj_class_t`) that the crate owns, a view type, typed creation and
-//! typed handles.
+//! Widget classes defined in Rust ([`custom_class!`]). A custom class adds
+//! no constructor, destructor or event callback to its base class, so the
+//! structural checks apply the rules of its nearest base class that is not
+//! a custom class (`base/structural.rs`).
 //!
-//! A custom class adds no constructor, destructor or event callback to its
-//! base class: its objects are objects of the base class with another class
-//! pointer. LVGL keeps no pointer that the base class does not keep, so the
-//! structural checks treat each object as an object of the nearest base
-//! class that is not a custom class (`base/structural.rs`).
-//!
-//! The descriptor is a `static` of the crate's [`ClassDescriptor`] type.
-//! Its layout is LVGL's private `lv_obj_class_t`, with bitfields and fields
-//! that depend on `lv_conf.h`, so the C shim `lvgl_sys_obj_class_init`
-//! writes it, at the first creation of an object of the class, under
-//! exclusive access. Until then only its address is used: class checks
-//! (`lv_obj_has_class`) compare addresses and never read the descriptor.
-//! Each written descriptor joins a list that the structural checks read
-//! to find its base class. The token holder alone reads and writes the
-//! list, like the construction log.
+//! The descriptor is a `static` [`ClassDescriptor`]. LVGL's `lv_obj_class_t`
+//! is private, with bitfields and fields that depend on `lv_conf.h`, so the
+//! C shim `lvgl_sys_obj_class_init` writes it at the first creation, under
+//! exclusive access. Until then only its address is used (`lv_obj_has_class`
+//! compares addresses). Each written descriptor joins a list that the
+//! structural checks read. Only the token holder uses the list.
 //!
 //! [`custom_class!`]: macro@crate::custom_class
 
@@ -35,12 +27,8 @@ use crate::Owned;
 /// context: [`custom_class!`] stores it as [`CustomClass::OPTIONS`].
 ///
 /// ```no_run
-/// use lvgl_rust::ClassOptions;
-///
-/// const OPTIONS: ClassOptions = ClassOptions::new(c"battery")
-///     .width(48)
-///     .height(24)
-///     .group_default(true);
+/// # use lvgl_rust::ClassOptions;
+/// const OPTIONS: ClassOptions = ClassOptions::new(c"battery").width(48).group_default(true);
 /// ```
 ///
 /// [`custom_class!`]: macro@crate::custom_class
@@ -359,9 +347,8 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 /// }
 /// ```
 ///
-/// With handles, `Handle<Battery>` is a typed handle and `Battery` can be
-/// the root of a `Component`: see the guide
-/// `documentation/how-to-guides/define-a-custom-class.md`.
+/// With handles, `Handle<Battery>` is typed and `Battery` can be a component
+/// root (`documentation/how-to-guides/define-a-custom-class.md`).
 ///
 /// The syntax is `$(#[attribute])* $visibility struct Name: Base =
 /// options;`, where `Base` is a [`CustomBase`] ([`Obj`] or another custom
