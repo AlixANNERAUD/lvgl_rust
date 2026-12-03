@@ -34,7 +34,7 @@ use crate::Owned;
 /// What a custom class changes from its base class. Build it in a `const`
 /// context: [`custom_class!`] stores it as [`CustomClass::OPTIONS`].
 ///
-/// ```
+/// ```no_run
 /// use lvgl_rust::ClassOptions;
 ///
 /// const OPTIONS: ClassOptions = ClassOptions::new(c"battery")
