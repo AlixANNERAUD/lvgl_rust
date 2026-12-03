@@ -107,30 +107,30 @@ typedef struct {
 } lvgl_sys_obj_class_align_t;
 
 bool lvgl_sys_obj_class_init(lv_obj_class_t * class_p, size_t capacity,
-                             const lvgl_sys_obj_class_dsc_t * dsc)
+                             const lvgl_sys_obj_class_descriptor_t * descriptor)
 {
-    if(class_p == NULL || dsc == NULL || dsc->base_class == NULL || dsc->name == NULL) return false;
+    if(class_p == NULL || descriptor == NULL || descriptor->base_class == NULL || descriptor->name == NULL) return false;
     if(capacity < sizeof(lv_obj_class_t)) return false;
     if((uintptr_t)class_p % offsetof(lvgl_sys_obj_class_align_t, descriptor) != 0) return false;
     /* The bitfields: `editable` and `group_def` have 2 bits, `instance_size`
      * 16 and `theme_inheritable` 1 (lv_obj_class_private.h). */
-    if(dsc->editable > LV_OBJ_CLASS_EDITABLE_FALSE || dsc->group_def > LV_OBJ_CLASS_GROUP_DEF_FALSE) return false;
-    if(dsc->theme_inheritable > LV_OBJ_CLASS_THEME_INHERITABLE_TRUE) return false;
-    if(dsc->instance_size > UINT16_MAX) return false;
-    if(dsc->instance_size != 0 && dsc->instance_size < lvgl_sys_obj_class_instance_size(dsc->base_class)) return false;
+    if(descriptor->editable > LV_OBJ_CLASS_EDITABLE_FALSE || descriptor->group_def > LV_OBJ_CLASS_GROUP_DEF_FALSE) return false;
+    if(descriptor->theme_inheritable > LV_OBJ_CLASS_THEME_INHERITABLE_TRUE) return false;
+    if(descriptor->instance_size > UINT16_MAX) return false;
+    if(descriptor->instance_size != 0 && descriptor->instance_size < lvgl_sys_obj_class_instance_size(descriptor->base_class)) return false;
 
     lv_memzero(class_p, sizeof(lv_obj_class_t));
-    class_p->base_class = dsc->base_class;
-    class_p->constructor_cb = dsc->constructor_cb;
-    class_p->destructor_cb = dsc->destructor_cb;
-    class_p->event_cb = dsc->event_cb;
-    class_p->name = dsc->name;
-    class_p->width_def = dsc->width_def;
-    class_p->height_def = dsc->height_def;
-    class_p->instance_size = dsc->instance_size;
-    class_p->editable = dsc->editable;
-    class_p->group_def = dsc->group_def;
-    class_p->theme_inheritable = dsc->theme_inheritable;
+    class_p->base_class = descriptor->base_class;
+    class_p->constructor_cb = descriptor->constructor_cb;
+    class_p->destructor_cb = descriptor->destructor_cb;
+    class_p->event_cb = descriptor->event_cb;
+    class_p->name = descriptor->name;
+    class_p->width_def = descriptor->width_def;
+    class_p->height_def = descriptor->height_def;
+    class_p->instance_size = descriptor->instance_size;
+    class_p->editable = descriptor->editable;
+    class_p->group_def = descriptor->group_def;
+    class_p->theme_inheritable = descriptor->theme_inheritable;
     return true;
 }
 

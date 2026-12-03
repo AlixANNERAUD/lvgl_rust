@@ -182,7 +182,7 @@ impl ClassDescriptor {
         // SAFETY: caller contract.
         let base = unsafe { <C::Base as CustomBase>::ready_class()? };
         let options = C::OPTIONS;
-        let dsc = sys::lvgl_sys_obj_class_dsc_t {
+        let descriptor = sys::lvgl_sys_obj_class_descriptor_t {
             base_class: base,
             constructor_cb: None,
             destructor_cb: None,
@@ -202,7 +202,7 @@ impl ClassDescriptor {
             sys::lvgl_sys_obj_class_init(
                 self.storage.get().cast(),
                 size_of::<[usize; STORAGE_WORDS]>(),
-                &dsc,
+                &descriptor,
             )
         };
         if !written {

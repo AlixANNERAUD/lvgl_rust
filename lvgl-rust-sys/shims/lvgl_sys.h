@@ -99,18 +99,18 @@ extern "C"
         uint8_t group_def;
         /** A `lv_obj_class_theme_inheritable_t` value. */
         uint8_t theme_inheritable;
-    } lvgl_sys_obj_class_dsc_t;
+    } lvgl_sys_obj_class_descriptor_t;
 
     /**
      * Writes a class descriptor into the `capacity` bytes at `class_p`: the
-     * fields of `dsc`, and zero in every other field. Returns false and
+     * fields of `descriptor`, and zero in every other field. Returns false and
      * writes nothing if `capacity` is smaller than `sizeof(lv_obj_class_t)`,
      * `class_p` is not aligned for it, `base_class` or `name` is NULL, a
      * value does not fit its field, or `instance_size` is not 0 and smaller
      * than the instance size of the base class.
      */
     bool lvgl_sys_obj_class_init(lv_obj_class_t * class_p, size_t capacity,
-                                 const lvgl_sys_obj_class_dsc_t * dsc);
+                                 const lvgl_sys_obj_class_descriptor_t * descriptor);
 
     /** Bytes of an instance of `class_p`: its `instance_size`, or that of
      *  the nearest base class that sets one. */
