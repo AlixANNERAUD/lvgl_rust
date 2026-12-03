@@ -730,7 +730,7 @@ impl Display {
     /// The active screen of this display (`lv_display_get_screen_active`),
     /// as a view borrowing shared access. `None` while the display has no
     /// active screen, and inside callbacks while the screen or an ancestor
-    /// is being deleted.
+    /// is being deleted or the constructors of the screen may still run.
     ///
     /// [`Lvgl::screen_active`] gives the active screen of the default
     /// display.
@@ -757,7 +757,8 @@ impl Display {
     }
 
     /// The bottom layer of this display (`lv_display_get_layer_bottom`):
-    /// an object below the screens. See [`layer_top`](Display::layer_top).
+    /// an object below the screens. `None` in the same cases as
+    /// [`layer_top`](Display::layer_top).
     pub fn layer_bottom<'a>(&self, lv: &'a Lvgl) -> Option<&'a Obj> {
         let _ = lv;
         // SAFETY: as for `screen_active`.

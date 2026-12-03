@@ -23,7 +23,7 @@ fn main() {
     println!("cargo::rustc-check-cfg=cfg(lvgl_rust_docs)");
     println!("cargo::rustc-check-cfg=cfg(lvgl_rust_growable)");
     println!("cargo::rustc-check-cfg=cfg(lvgl_rust_free_observer)");
-    println!("cargo::rustc-check-cfg=cfg(lvgl_rust_construction)");
+    println!("cargo::rustc-check-cfg=cfg(lvgl_rust_host_hooks)");
 
     let mut errors = Vec::new();
     let slots = match handle_slots(env_var(SLOTS_VAR).as_deref()) {
@@ -54,11 +54,15 @@ fn main() {
     } else {
         slots
     };
+    // Views-only mode with this feature: the application defines the five
+    // OBJ_ID hooks, instead of the crate.
+    let host_hooks = env::var_os("CARGO_FEATURE_HOST_OBJECT_IDS").is_some();
     if slots == 0 {
         println!("cargo::rustc-cfg=lvgl_rust_views_only");
+        if host_hooks {
+            println!("cargo::rustc-cfg=lvgl_rust_host_hooks");
+        }
     } else {
-        // The crate's `lv_obj_assign_id` records constructions.
-        println!("cargo::rustc-cfg=lvgl_rust_construction");
         if env::var_os("CARGO_FEATURE_GROWABLE_REGISTRY").is_some() {
             // Views-only mode has no registry to grow: the feature does
             // nothing there, so a dependency enabling it cannot break such a
@@ -100,21 +104,9 @@ fn main() {
                     .to_owned(),
             );
         }
-        if slots > 0 {
-            errors.extend(check_obj_id(&compact));
-        } else if constant(&compact, "LV_USE_OBJ_ID") == Some(1)
-            && constant(&compact, "LV_USE_OBJ_ID_BUILTIN") == Some(0)
-        {
-            errors.extend(check_host_obj_id(&compact));
-            // The host's `lv_obj_assign_id` calls `construction_started`.
-            println!("cargo::rustc-cfg=lvgl_rust_construction");
-            println!(
-                "cargo::warning=views-only mode defines no OBJ_ID hooks: the application must \
-                 define the five lv_obj_*_id functions, with lv_obj_assign_id calling \
-                 lvgl_rust::construction_started, or lv_conf.h must set \
-                 LV_USE_OBJ_ID_BUILTIN 1 (or LV_USE_OBJ_ID 0)"
-            );
-        }
+        // Both modes need the hooks: they tell the crate which objects are
+        // under construction. Only the definition differs.
+        errors.extend(check_obj_id(&compact, slots == 0 && host_hooks));
     }
 
     let out = PathBuf::from(env::var("OUT_DIR").unwrap());
@@ -205,9 +197,12 @@ fn callback_depth(raw: Option<&str>) -> Result<u32, String> {
     }
 }
 
-/// The handle registry tracks objects through LVGL's OBJ_ID hooks, which the
-/// crate defines: LVGL must call them and must not define its own.
-fn check_obj_id(bindings: &str) -> Option<String> {
+/// The crate needs LVGL's OBJ_ID hooks in both modes. They tell it which
+/// objects are under construction (`base/construction.rs`), and with handles
+/// they track the objects too. LVGL must call them and must not define its
+/// own. `host_hooks` is views-only mode with the application defining four
+/// of the hooks and `lvgl_rust_host_assign_id`.
+fn check_obj_id(bindings: &str, host_hooks: bool) -> Option<String> {
     let expected = [
         ("LV_USE_OBJ_ID", 1),
         ("LV_OBJ_ID_AUTO_ASSIGN", 1),
@@ -219,30 +214,24 @@ fn check_obj_id(bindings: &str) -> Option<String> {
     {
         return None;
     }
+    let who = if host_hooks {
+        "lvgl-rust defines lv_obj_assign_id and calls the application's \
+         lvgl_rust_host_assign_id (same arguments, no result). The application \
+         defines lvgl_rust_host_assign_id, lv_obj_free_id, lv_obj_set_id, \
+         lv_obj_id_compare and lv_obj_stringify_id, because the \
+         `host-object-ids` feature is enabled."
+    } else {
+        "lvgl-rust then defines lv_obj_assign_id, lv_obj_free_id, lv_obj_set_id, \
+         lv_obj_id_compare and lv_obj_stringify_id. To define them in the application \
+         instead (views-only mode with its own object ids), enable the \
+         `host-object-ids` feature too."
+    };
     Some(format!(
-        "lvgl-rust tracks objects through LVGL's OBJ_ID hooks. Add to lv_conf.h:\n\
+        "lvgl-rust needs LVGL's OBJ_ID hooks (views-only mode too: they tell it \
+         which objects are under construction). Add to lv_conf.h:\n\
          \n    #define LV_USE_OBJ_ID 1\n    #define LV_OBJ_ID_AUTO_ASSIGN 1\n    #define LV_USE_OBJ_ID_BUILTIN 0\n\n\
-         lvgl-rust then defines lv_obj_assign_id, lv_obj_free_id, lv_obj_set_id, \
-         lv_obj_id_compare and lv_obj_stringify_id. To keep LVGL's own OBJ_ID \
-         support instead, build with {SLOTS_VAR}=0 (views only, no handles)."
+         {who} The hooks cost 4 bytes per object (lv_obj_t::id)."
     ))
-}
-
-/// Views-only mode with OBJ_ID hooks the host defines: LVGL 9.6 calls
-/// `lv_obj_free_id` from the object destructor only under
-/// `LV_OBJ_ID_AUTO_ASSIGN` (`lv_obj.c:1561`). Without it a host table that
-/// names objects by their `id` keeps the pointers of freed objects.
-fn check_host_obj_id(bindings: &str) -> Option<String> {
-    if constant(bindings, "LV_OBJ_ID_AUTO_ASSIGN") == Some(1) {
-        return None;
-    }
-    Some(
-        "views-only mode with host-defined OBJ_ID hooks (LV_USE_OBJ_ID 1, \
-         LV_USE_OBJ_ID_BUILTIN 0) needs `#define LV_OBJ_ID_AUTO_ASSIGN 1` in lv_conf.h: \
-         without it LVGL never calls lv_obj_free_id, so the host cannot forget a \
-         deleted object"
-            .to_owned(),
-    )
 }
 
 /// Value of an integer constant in bindgen output stripped of whitespace

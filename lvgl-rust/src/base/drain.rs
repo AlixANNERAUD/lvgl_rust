@@ -6,7 +6,6 @@
 
 #[cfg(lvgl_rust_views_only)]
 pub(crate) fn drain() {
-    #[cfg(lvgl_rust_construction)]
     super::construction::settle();
     #[cfg(feature = "deferred-delete")]
     super::deferred_delete::drain();

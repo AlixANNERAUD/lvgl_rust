@@ -69,7 +69,7 @@ Why each cost is small:
   object also reads the construction log: one load when the log is empty,
   a scan of at most 8 pointers when it is not. Outside callbacks, the
   getter empties the log with one store instead. The log takes 36 B of
-  `.bss` on 32-bit targets with handles.
+  `.bss` on 32-bit targets, with handles and in views-only mode.
 - **Trampolines.** The closure is zero-sized and its 4 bytes of data are
   stored by value in LVGL's user data, so the trampoline loads nothing
   extra. The shared part (the tier mask and the depth counter) is one
@@ -88,13 +88,14 @@ Why each cost is small:
 | Item | Cost |
 | --- | --- |
 | Handle registry | 8·N + 24 B of `.bss` (280 B for the default N = 32); 8 B in views-only mode |
+| Construction log | 36 B of `.bss`, in every mode (`base/construction.rs`) |
 | `post` queue | 8·P + 4 B of `.bss` (36 B for the default P = 4) |
 | Debug counters (feature `debug-counters`) | 8 B of `.bss` |
 | Deferred-free list (feature `heap`) | 4 B of `.bss` |
 | `.data` | none |
 
 The size gate builds firmware for `thumbv6m-none-eabi` and
-`riscv32imc-unknown-none-elf` and checks the registry, the `post` queue
+`riscv32imc-unknown-none-elf` and checks the registry, the construction log, the `post` queue
 and the debug counters exactly, along with the absence of `.data`, so
 they cannot drift unnoticed. Its firmware does not enable `heap`, so the
 deferred-free list is not part of that check.
@@ -103,7 +104,7 @@ deferred-free list is not part of that check.
 
 | Item | Cost |
 | --- | --- |
-| Each LVGL object | 4 B for `lv_obj_t::id` (`LV_USE_OBJ_ID`), whether or not it has a handle; none in views-only mode, which needs no OBJ_ID hooks |
+| Each LVGL object | 4 B for `lv_obj_t::id` (`LV_USE_OBJ_ID`), whether or not it has a handle, in every mode: views-only mode needs the OBJ_ID hooks too |
 | Each object, timer or group with a handle | one registry slot, no heap |
 | `on`, `on_with`, `on_fn`, `on_static` handlers | LVGL's event descriptor only, as for a raw callback |
 | `on_boxed` (feature `heap`) | one LVGL heap block: 8 B header, then the closure |
@@ -127,8 +128,15 @@ LVGL:
 | `riscv32imc-unknown-none-elf` | 16 handle slots | 5658 B | 256368 B | 2.2 % |
 | `riscv32imc-unknown-none-elf` | views only | 2820 B | 252948 B | 1.1 % |
 
-The crate's code is held under a budget per target (4608 B and 2304 B on
-thumbv6m, 5888 B and 2944 B on riscv32imc), checked in CI by
+The views-only rows predate the requirement of OBJ_ID hooks in views-only
+mode. With the hooks and the log of objects under construction, the size
+gate measures 3010 B of code and 80 B of `.bss` on thumbv6m, and 3672 B of
+code on riscv32imc. [`reference/overhead.md`](../reference/overhead.md)
+will be regenerated.
+
+The crate's code is held under a budget per target (5120 B and 3072 B on
+thumbv6m, 6400 B and 3728 B on riscv32imc, with and without handles),
+checked in CI by
 `mise run size-gate`. A change that needs more raises the budget in the
 same change, with the reason. Generated wrappers are `#[inline]`: a
 wrapper you call compiles to the FFI call it wraps, plus any argument

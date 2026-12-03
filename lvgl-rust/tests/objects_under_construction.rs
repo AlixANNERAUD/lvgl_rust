@@ -2,22 +2,23 @@
 //! (issue #131). The text area constructor creates its label while
 //! `ta->label` is NULL (`lv_textarea.c:848-851`), and the label's
 //! `CHILD_CREATED` bubbles to the screen: every route from that handler to
-//! the text area must give `None`.
-#![cfg(not(lvgl_rust_views_only))]
+//! the text area must give `None`. The tests run with handles and in
+//! views-only mode, where the crate's OBJ_ID hook logs the constructions too.
 
 use lvgl_rust::{
     Display, DisplayCell, DrawBuf, DrawBuffers, Event, Flush, FlushRequest, Lvgl, LvglAccess, Obj,
-    RenderMode, Session, WidgetExt,
+    RenderMode, Session,
     enums::EventCode,
     sys,
-    widgets::{Button, Keyboard, TextArea},
+    widgets::{Button, TextArea},
 };
+#[cfg(not(lvgl_rust_views_only))]
+use lvgl_rust::{WidgetExt, widgets::Keyboard};
+use std::sync::{Mutex, MutexGuard};
+#[cfg(not(lvgl_rust_views_only))]
 use std::{
     ptr,
-    sync::{
-        Mutex, MutexGuard,
-        atomic::{AtomicPtr, Ordering},
-    },
+    sync::atomic::{AtomicPtr, Ordering},
 };
 
 /// Whether LVGL is initialized, under the lock.
@@ -100,6 +101,10 @@ fn record(event: &Event<'_>) {
     let lv = event.lv();
     let param = event.param_obj();
     let screen = lv.screen_active().unwrap();
+    // Without handles, the route does not exist: the same as `parent`.
+    #[cfg(lvgl_rust_views_only)]
+    let parent_by_handle = param.and_then(Obj::parent).map(read);
+    #[cfg(not(lvgl_rust_views_only))]
     let parent_by_handle = param
         .and_then(|param| param.handle().ok())
         .and_then(|handle| handle.get(lv).ok())
@@ -245,11 +250,13 @@ fn objects_raw_code_creates_are_hidden_until_safe_code_runs_at_depth_zero() {
 }
 
 /// The text area a keyboard types into, deleted by [`delete_watched`].
+#[cfg(not(lvgl_rust_views_only))]
 static WATCHED: AtomicPtr<sys::lv_obj_t> = AtomicPtr::new(ptr::null_mut());
 
 /// A raw handler that deletes [`WATCHED`] once. It runs at depth 0, inside
 /// LVGL: the crate's `DELETE` handler of the keyboard's text area then runs
 /// inside the construction of another text area.
+#[cfg(not(lvgl_rust_views_only))]
 unsafe extern "C" fn delete_watched(_: *mut sys::lv_event_t) {
     let watched = WATCHED.swap(ptr::null_mut(), Ordering::SeqCst);
     if !watched.is_null() {
@@ -258,6 +265,7 @@ unsafe extern "C" fn delete_watched(_: *mut sys::lv_event_t) {
     }
 }
 
+#[cfg(not(lvgl_rust_views_only))]
 #[test]
 fn a_crate_callback_inside_a_construction_keeps_the_object_hidden() {
     let mut guard = guard();

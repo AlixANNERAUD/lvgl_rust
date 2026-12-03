@@ -174,32 +174,34 @@ run = [
   "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/cross-arm cargo build -q -p lvgl-rust-size-gate --profile size --target thumbv7em-none-eabihf --features growable-registry,free-observer,deferred-delete",
   # Generic TARGET_* variables: see ARM_NEWLIB_FLAGS.
   "TARGET_CC=arm-none-eabi-gcc TARGET_AR=arm-none-eabi-ar TARGET_CFLAGS=\"$ARM_NEWLIB_FLAGS\" BINDGEN_EXTRA_CLANG_ARGS=\"$ARM_NEWLIB_FLAGS\" DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/cross-arm cargo build -q -p lvgl-rust-size-gate --profile size --target thumbv8m.main-none-eabihf",
-  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust-sys/conf LVGL_RUST_HANDLE_SLOTS=0 CARGO_TARGET_DIR=target/cross-arm-views cargo build -q -p lvgl-rust-size-gate --profile size --target thumbv7em-none-eabihf",
+  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf LVGL_RUST_HANDLE_SLOTS=0 CARGO_TARGET_DIR=target/cross-arm-views cargo build -q -p lvgl-rust-size-gate --profile size --target thumbv7em-none-eabihf",
 ]
 
 [tasks.size-gate]
 description = "Check lvgl-rust's footprint in thumbv6m and riscv32imc firmware (see lvgl-rust/size-gate/gate.sh)"
 env.RUSTFLAGS = "-D warnings"
 # Flash budgets include the exact class table and subtree checks for
-# host-owned objects, and the construction log with slots (hook, checks in
-# callbacks, settle stores: +172 B on thumbv6m, +168 B on riscv32imc). The
-# gate still requires zero .data and the exact .bss totals for the
-# registry, post queue, construction log and optional counters.
+# host-owned objects, and the construction log (hook, checks in callbacks,
+# settle stores: +172 B on thumbv6m, +168 B on riscv32imc with slots). Views-only
+# mode needs the OBJ_ID hooks and the log too, and 36 B more .bss. Its
+# `lv_obj_stringify_id` gives NULL (about 200 B less on thumbv6m than the version
+# that writes the id). The gate still requires zero .data and the exact .bss
+# totals for the registry, post queue, construction log and optional counters.
 run = [
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5120",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 2688",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3072",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6400",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 3456",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 3728",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5248 defmt,debug-counters",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 2752 debug-counters",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3088 debug-counters",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6528 debug-counters",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5760 growable-registry",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7680 growable-registry",
   # Host deletion queues: no compare-and-swap on either target.
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5504 deferred-delete",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3136 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3536 deferred-delete",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6912 deferred-delete",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 3968 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 4384 deferred-delete",
   # The firmware builds without `async` and `heap`: check they compile for
   # both targets too, with `growable-registry`.
   "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/size-gate/features cargo check -q -p lvgl-rust --features async,heap,growable-registry --target thumbv6m-none-eabi",
@@ -270,12 +272,12 @@ run = "cargo test -p lvgl-rust --features external-class-policy --test external_
 [tasks.test-host-object-ids]
 description = "Test views-only mode with a host that defines the OBJ_ID hooks and owns each object's id"
 env.RUSTFLAGS = "-D warnings"
-# `LV_USE_OBJ_ID_BUILTIN 0` leaves the five hooks to the host.
+# `host-object-ids` leaves four hooks and `lvgl_rust_host_assign_id` to the host.
 env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 env.CARGO_TARGET_DIR = "target/host-object-ids"
 run = [
-  "cargo clippy -p lvgl-rust --all-targets --features views-only",
-  "cargo test -p lvgl-rust --features views-only --test host_object_ids",
+  "cargo clippy -p lvgl-rust --all-targets --features views-only,host-object-ids",
+  "cargo test -p lvgl-rust --features views-only,host-object-ids --test host_object_ids",
 ]
 
 [tasks.test-deferred-delete]
@@ -286,21 +288,23 @@ env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 env.LVGL_CFLAGS = "LV_USE_PRIVATE_API=1"
 env.CARGO_TARGET_DIR = "target/deferred-delete"
 # The queues on stand-in objects (`--lib`), then a host class against
-# LVGL: with the registry and the free observer, and in views-only mode,
-# where the test defines the OBJ_ID hooks `lvgl-rust/conf` leaves to it.
+# LVGL: with the registry and the free observer, and in views-only mode
+# with `host-object-ids`, where the test defines the OBJ_ID hooks.
 run = [
   "cargo clippy -p lvgl-rust --all-targets --features deferred-delete,free-observer",
   "cargo test -p lvgl-rust --features deferred-delete,free-observer --lib deferred_delete",
   "cargo test -p lvgl-rust --features deferred-delete,free-observer --test deferred_delete",
-  "cargo clippy -p lvgl-rust --all-targets --features deferred-delete,views-only",
+  "cargo clippy -p lvgl-rust --all-targets --features deferred-delete,views-only,host-object-ids",
+  "cargo test -p lvgl-rust --features deferred-delete,views-only,host-object-ids --test deferred_delete",
+  # Views-only mode with the hooks of the crate: the host class needs no hook.
   "cargo test -p lvgl-rust --features deferred-delete,views-only --test deferred_delete",
 ]
 
 [tasks.test-views-only]
-description = "Lint and test lvgl-rust without handles, on a config that keeps LVGL's own OBJ_ID support"
+description = "Lint and test lvgl-rust without handles (the crate defines the OBJ_ID hooks), and check that a configuration without the hooks is refused"
 env.RUSTFLAGS = "-D warnings"
 env.LVGL_RUST_HANDLE_SLOTS = "0"
-env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust-sys/conf"
+env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 env.CARGO_TARGET_DIR = "target/views-only"
 run = [
   "cargo clippy -p lvgl-rust --all-targets",
@@ -310,6 +314,9 @@ run = [
   "cargo clippy -p lvgl-rust --all-targets --features async,heap,growable-registry",
   "cargo test -p lvgl-rust --features async,heap,growable-registry",
   "cargo test -p lvgl-rust --features defmt,debug-counters --test counters",
+  # `lvgl-rust-sys/conf` has no OBJ_ID hooks: the build must fail and say
+  # what to add.
+  "lvgl-rust/tests/refuse-views-only-without-hooks.sh",
 ]
 
 [tasks.test-asan]

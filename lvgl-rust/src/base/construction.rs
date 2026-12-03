@@ -32,7 +32,9 @@
 //! `Cell` fields of the registry: LVGL calls the hook inside a call that the
 //! token holder made.
 
-use super::ffi::{self, lv_obj_class_t, lv_obj_t};
+#[cfg(not(lvgl_rust_docs))]
+use super::ffi::lv_obj_class_t;
+use super::ffi::{self, lv_obj_t};
 use core::{cell::Cell, ptr};
 
 /// Number of objects the log holds before it overflows.
@@ -64,7 +66,9 @@ fn logged() -> impl Iterator<Item = &'static Cell<*mut lv_obj_t>> {
 }
 
 /// Records that the construction of `object`, of class `class`, started.
-/// Called from `lv_obj_assign_id`, under the token.
+/// Called from `lv_obj_assign_id`, under the token. The documentation build
+/// has no hooks (`base/mod.rs`): nothing calls it there.
+#[cfg(not(lvgl_rust_docs))]
 pub(crate) fn started(class: *const lv_obj_class_t, object: *mut lv_obj_t) {
     if class == ffi::obj_class() {
         return;
@@ -110,18 +114,4 @@ pub(crate) unsafe fn under_construction(o: *mut lv_obj_t) -> bool {
         return (unsafe { ffi::obj_class_of(o) }) != ffi::obj_class();
     }
     logged().any(|entry| entry.get() == o)
-}
-
-/// Records the start of a construction for a host that defines the OBJ_ID
-/// hooks in views-only mode. Call it from the host's `lv_obj_assign_id`,
-/// with the arguments LVGL passes. Without this call, a handler can get a
-/// view of an object whose constructors still run.
-///
-/// # Safety
-///
-/// Call it only from `lv_obj_assign_id`, which LVGL calls inside a call of
-/// the session holder.
-#[cfg(lvgl_rust_views_only)]
-pub unsafe fn construction_started(class: *const lv_obj_class_t, object: *mut lv_obj_t) {
-    started(class, object);
 }

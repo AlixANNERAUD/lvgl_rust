@@ -118,7 +118,6 @@ impl<W: Widget> Handle<W> {
         let _ = lv;
         // Outside callbacks, no LVGL call runs: every construction has
         // finished. (`get_mut` settles in `ObjMut::new`.)
-        #[cfg(lvgl_rust_construction)]
         if reg().hdr.depth.get() == 0 {
             super::construction::settle();
         }

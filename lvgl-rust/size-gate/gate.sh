@@ -11,11 +11,10 @@
 # LVGL_RUST_POST_SLOTS, default 4), plus the 8 bytes of counters with
 # `debug-counters` (and nothing else from them without it), plus the chain
 # head with `deferred-delete` (a pointer and a flag, 5 to 8 bytes, and none
-# without it), plus the construction log with N > 0 (36 bytes, none with
-# N = 0);
-# the crate has no .data; no core::fmt or panic code is linked; the OBJ_ID
-# hooks are defined with N > 0 and absent with N = 0; the crate's code fits
-# the budget. The C toolchain comes from the `size-gate` mise task.
+# without it), plus the construction log (36 bytes, with every N);
+# the crate has no .data; no core::fmt or panic code is linked; the five
+# OBJ_ID hooks are defined with every N (views-only mode too); the crate's
+# code fits the budget. The C toolchain comes from the `size-gate` mise task.
 #
 # It also prints the whole firmware's sizes (LVGL included), and with
 # SIZE_GATE_REPORT set to a file appends one tab-separated line there:
@@ -30,11 +29,7 @@ budget=$3
 features=${4:-}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
-if [ "$slots" = 0 ]; then
-    conf=$root/lvgl-rust-sys/conf # keeps LVGL's own OBJ_ID support
-else
-    conf=$root/lvgl-rust/conf
-fi
+conf=$root/lvgl-rust/conf # OBJ_ID hooks, needed with N = 0 too
 dir=$root/target/size-gate/n$slots
 feature_args=()
 if [ -n "$features" ]; then
@@ -104,18 +99,13 @@ else
     expected_chain=0
     [ -z "$chain" ] || fail "deferred deletion chain linked without deferred-delete"
 fi
-# The construction log: 8 object pointers and a state byte. Views-only
-# mode with LVGL's own OBJ_ID support has no construction hook and no log.
+# The construction log: 8 object pointers and a state byte. Every mode has
+# it: the crate's `lv_obj_assign_id` records the constructions.
 construction=$(grep -E ' lvgl_rust::base::construction::LOG$' <<<"$symbols" || true)
-if [ "$slots" != 0 ]; then
-    expected_log=36
-    [ -n "$construction" ] || fail "construction log not found"
-    log_size=$((16#$(awk '{print $2}' <<<"$construction")))
-    [ "$log_size" = "$expected_log" ] || fail "construction log is $log_size B, expected $expected_log B"
-else
-    expected_log=0
-    [ -z "$construction" ] || fail "construction log linked in views-only mode"
-fi
+expected_log=36
+[ -n "$construction" ] || fail "construction log not found"
+log_size=$((16#$(awk '{print $2}' <<<"$construction")))
+[ "$log_size" = "$expected_log" ] || fail "construction log is $log_size B, expected $expected_log B"
 expected_bss=$((expected_reg + expected_post + expected_counters + expected_chain + expected_log))
 bss=0
 while read -r _ size _ _; do bss=$((bss + 16#$size)); done < <(awk '$3 ~ /^[bB]$/' <<<"$crate")
@@ -125,11 +115,7 @@ panics=$("$nm" -C "$elf" | grep -E 'core::fmt|core::panicking|unwrap_failed' || 
 [ -z "$panics" ] || fail "formatting or panic code linked: $panics"
 
 defined_hooks=$(grep -cE " [tT] ($hooks)$" <<<"$symbols" || true)
-if [ "$slots" = 0 ]; then
-    [ "$defined_hooks" = 0 ] || fail "views-only mode defines OBJ_ID hooks"
-else
-    [ "$defined_hooks" = 5 ] || fail "$defined_hooks of the 5 OBJ_ID hooks are defined"
-fi
+[ "$defined_hooks" = 5 ] || fail "$defined_hooks of the 5 OBJ_ID hooks are defined"
 
 text=0
 while read -r _ size _ _; do text=$((text + 16#$size)); done < <(awk '$3 ~ /^[tTrR]$/' <<<"$crate")

@@ -53,7 +53,7 @@ Widget-specific items exist only when the widget is enabled in
 | `functions::*` | Pure or interrupt-safe functions, as free functions (`color_hex`, `color_make`, `color_mix`, `pct` with `lvgl-rust/conf`). | none | — |
 | `enums::*` | One `#[repr(transparent)]` newtype per LVGL enum, with one constant per value (`Align::CENTER`, `EventCode::CLICKED`, `Part::MAIN`, `State::PRESSED`, ...). A count that LVGL uses as an array length and that a safe function would pass on to it as if it were a value has no constant: `ImagebuttonState` has no `NUM` (`lv_imagebutton_set_src` and its variants index three arrays of that length with the state, with no bounds check). | — | 4 B |
 | `Obj::as_ptr(&self) -> *mut lv_obj_t` | The raw pointer, valid until the next exclusive call. | shared | — |
-| `unsafe Obj::from_raw(&Lvgl, NonNull<lv_obj_t>) -> &Obj` | A view of a raw object, which must be live, not being deleted, and with its constructors returned. | shared | — |
+| `unsafe Obj::from_raw(&Lvgl, NonNull<lv_obj_t>) -> &Obj` | A view of a raw object, which must be live, not being deleted, and with its constructors returned. | shared | - |
 | `Obj::downcast::<W>(&self) -> Option<&W>` | This object as a `W`, if its class is `W` or a subclass (`lv_obj_has_class`). | shared | — |
 | `Obj::child(&self, index: i32) -> Option<&Obj>` | The child at `index` (negative: from the end). | shared | — |
 | `Obj::parent(&self) -> Option<&Obj>` | The parent; `None` for a screen or a layer. | shared | — |
@@ -324,7 +324,7 @@ Grid templates and scale labels passed to other functions stay raw.
 | `Obj::on_boxed(&self, code, f)` (`heap`) | A closure with captures, on LVGL's heap until the object is deleted; dropped then, the block freed at the next drain. | shared | LVGL heap block: 8 B header, then the closure |
 | `unsafe trait UserData` | Values stored by value in a callback's user data: `Copy + Send + 'static`, at most 4 bytes, no padding. Implemented for `u8`, `u16`, `u32`, `i8`, `i16`, `i32`, `f32`, `bool`, `char`, `()`, `Handle<W>`, `Option<Handle<W>>`. | — | at most 4 B |
 | `trait HandlerResult` | What a handler returns: `()` or `Result<(), Error>` (errors are dropped). Sealed. | — | — |
-| `Event<'cb>` | `lv() -> &'cb Lvgl`, `code() -> EventCode`, `target()`, `current_target()` (`None` while being deleted or while its constructors may run), `target_is(Handle<Obj>)` (handles), `param_obj()` (`CHILD_CHANGED`, `CHILD_CREATED`; for `CHILD_CREATED`, the new widget even while the construction log hides it), `key()` (`KEY`), `point()` (pointer events from an input device), `stop_bubbling()`, `stop_processing()`. | shared | — |
+| `Event<'cb>` | `lv() -> &'cb Lvgl`, `code() -> EventCode`, `target()`, `current_target()` (`None` while being deleted or while its constructors may run), `target_is(Handle<Obj>)` (handles), `param_obj()` (`CHILD_CHANGED`, `CHILD_CREATED`; for `CHILD_CREATED`, the new widget even while the construction log hides it), `key()` (`KEY`), `point()` (pointer events from an input device), `stop_bubbling()`, `stop_processing()`. | shared | - |
 | `handler_allowed(code: EventCode) -> bool` | Whether shared handlers run for `code`: the codes `events.toml` gives the shared tier, plus codes registered with `lv_event_register_id`. Refused: query and draw codes, `CREATE`, and the codes that LVGL sends only to displays. | none | — |
 | `const fn display_handler_allowed(code: EventCode) -> bool` | Whether display handlers may run for `code` with shared access: the codes LVGL sends to displays that `events.toml` gives the shared tier. With LVGL 9.6: `SCREEN_UNLOAD_START`, `SCREEN_LOAD_START`, `SCREEN_LOADED`, `SCREEN_UNLOADED` and `DELETE`. Custom codes are refused. Driver handlers are not covered: at `DELETE`, a display handler must not read driver data or draw buffers. `DisplayEventCode` is built on it, and its constants are checked against it at build time. | none | - |
 | `EventCode` | Every code of `lv_event_code_t` in the configuration, plus `ALL`. | — | 4 B |
@@ -649,7 +649,6 @@ with shared access, and the parent used while a child's view lives.
 | `lvgl_rust::sys` | `lvgl-rust-sys`, re-exported. Raw and safe code can live side by side. |
 | `as_ptr()` | On views, `Display`, `Indev`, `Layer`, `Font`, `ImageDsc`, `ImageSrc`, `ButtonMap`, `GridTemplate`, `ScaleLabels`, `GradDsc`, `TransitionDsc`, `ColorFilter`, `ImageColorkey`, `StyleRef`. |
 | `Obj::from_raw`, `Lvgl::assume`, `Lvgl::enter_callback` | Entry points from raw code (`unsafe`). |
-| `unsafe construction_started(*const lv_obj_class_t, *mut lv_obj_t)` | Views-only mode with OBJ_ID hooks that the application defines: its `lv_obj_assign_id` calls this function with its arguments, so that handlers never get a view of an object whose constructors may run ([Host-owned object identity](../how-to-guides/host-owned-object-identity.md)). |
 | `$OUT_DIR/coverage.txt` | What happened to every bound function: wrapped (and how), raw, manual or skipped. See [Build configuration](build-configuration.md#generated-files). |
 
 Subjects (`IntSubject`, `ColorSubject`, `ObserverCtx`) are available only

@@ -83,7 +83,6 @@ impl<'cb> Event<'cb> {
             // LVGL sends it after the constructors of the child have
             // returned (`lv_obj_class.c:113-132`). A `CHILD_CHANGED` can come
             // from a constructor that resizes its object.
-            #[cfg(lvgl_rust_construction)]
             crate::base::construction::finished(child);
             return constructed_view(child);
         }

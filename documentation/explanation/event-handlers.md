@@ -306,16 +306,16 @@ trigger more. The crate bounds and polices this:
   (`lv_roller.c:365-367`). Not every getter that a handler can reach was
   audited for such set-up after the constructors.
 
-  In views-only mode the crate defines no OBJ_ID hook. With hooks that the
-  application defines, its `lv_obj_assign_id` must call
-  `lvgl_rust::construction_started` (see
+  Views-only mode needs the OBJ_ID hooks too, and the build fails without
+  them (`LV_USE_OBJ_ID 0`, `LV_USE_OBJ_ID_BUILTIN 1` or
+  `LV_OBJ_ID_AUTO_ASSIGN 0`). The crate always defines `lv_obj_assign_id`,
+  and it logs the construction there. Without handles, the crate defines
+  the four other hooks too and never reads the `id` field. A host that owns
+  that field enables the feature `host-object-ids` and defines those four
+  hooks and `lvgl_rust_host_assign_id` itself: the crate calls the last one
+  from `lv_obj_assign_id`, after it logged the construction, so the host
+  cannot skip the log (see
   [Host-owned object identity](../how-to-guides/host-owned-object-identity.md)).
-  With `LV_USE_OBJ_ID 0` or `LV_USE_OBJ_ID_BUILTIN 1` (the default
-  configuration of `lvgl-rust-sys`), nothing tells the crate that a
-  construction started, and handlers are not yet protected: do not read,
-  from a handler, an object that LVGL can be building at that time. A
-  later, breaking release will require the OBJ_ID hooks in views-only mode
-  to close this gap.
 
 ## Why closures without captures
 

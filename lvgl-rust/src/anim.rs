@@ -47,7 +47,8 @@ impl<'cb> AnimCtx<'cb> {
         unsafe { &*NonNull::<Lvgl>::dangling().as_ptr() }
     }
 
-    /// The animated object (`None` while it is being deleted).
+    /// The animated object (`None` while it is being deleted, or while its
+    /// constructors may still run).
     pub fn target(&self) -> Option<&'cb Obj> {
         // SAFETY: a live animation; its `var` is the object it was started
         // on, and LVGL deletes an object's animations with it.
