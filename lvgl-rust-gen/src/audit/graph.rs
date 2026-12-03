@@ -19,7 +19,7 @@
 //! checks); anything else is shared.
 
 use super::identity::{AnimationConfig, AnimationKey, Animations};
-use super::ir::{Arg, Ev, Function, Module, SiteKind, Stored, Target, Val};
+use super::ir::{Arg, Ev, Function, Held, Module, SiteKind, Stored, Target, Val};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -269,6 +269,110 @@ fn constructed_class(f: &Function, c: &Construction, site: usize) -> Option<Stri
     }
     let (from, to) = (create.order, held.sites[site].order);
     if from >= to || held.stores.iter().any(|(_, _, o)| (from..to).contains(o)) {
+        return None;
+    }
+    Some(class.clone())
+}
+
+/// The blocks that run from the entry to the end of the function, when
+/// every block on the way has at most one successor (`None`: a branch, a
+/// loop, or a block that is not reachable).
+fn straight_path(held: &Held) -> Option<Vec<usize>> {
+    let mut path = vec![0];
+    loop {
+        let block = *path.last()?;
+        match held.succ.get(block)?.as_slice() {
+            [] => return Some(path),
+            [next] if !path.contains(next) => path.push(*next),
+            _ => return None,
+        }
+    }
+}
+
+/// The class `f` builds when `f` is a plain creation function: it takes
+/// the parent as its only parameter and does nothing but
+/// `obj = create(@class, parent); init(obj); return obj;`. The audit
+/// records the class as `plain_create` in `access.toml`: the creation of
+/// such a widget is the same as `CustomClass::create` makes for a class of
+/// the application, so the widget can implement `CustomBase`.
+///
+/// All of the following must hold, otherwise the function does more than
+/// create (an extra call, a store, a check that returns early):
+/// - the signature is `ptr(ptr)`;
+/// - its calls are exactly `create` then `init`, with no indirect call, no
+///   store through a pointer, no store of a function address and no
+///   function address that escapes;
+/// - it has no instruction that the model does not follow
+///   (`Function::unmodelled`: inline assembly, atomic operations, fences,
+///   `llvm.*` intrinsics with effects);
+/// - no block has two successors (`-O0` keeps the empty blocks of the log
+///   macros, so one block is not required), and the blocks that run from
+///   the entry to the `ret` hold `create` and then `init`;
+/// - `create` receives the class and the local that holds the parameter,
+///   which nothing else writes and whose address does not escape;
+/// - `constructed_class` proves that `init` receives the object `create`
+///   returned;
+/// - the function returns only that object.
+pub fn plain_creation(f: &Function, c: &Construction) -> Option<String> {
+    if f.signature != "ptr(ptr)"
+        || !f.indirect.is_empty()
+        || !f.stores.is_empty()
+        || !f.unmodelled.is_empty()
+    {
+        return None;
+    }
+    let [create_call, init_call] = f.calls.as_slice() else {
+        return None;
+    };
+    if create_call.callee != c.create || init_call.callee != c.init {
+        return None;
+    }
+    let held = &f.held;
+    if !f.refs.is_empty()
+        || !held.stores.is_empty()
+        || !held.scalar_stores.is_empty()
+        || held.succ.iter().any(|succ| succ.len() > 1)
+    {
+        return None;
+    }
+    let create_site = held
+        .sites
+        .iter()
+        .position(|s| s.kind == SiteKind::Call(0))?;
+    let init_site = held
+        .sites
+        .iter()
+        .position(|s| s.kind == SiteKind::Call(1))?;
+    // The only path runs create, then init, then returns.
+    let path = straight_path(held)?;
+    if !path.last().is_some_and(|b| held.return_blocks.contains(b)) {
+        return None;
+    }
+    let place = |site: usize| {
+        let block = held
+            .events
+            .iter()
+            .position(|b| b.contains(&Ev::Call(site)))?;
+        let index = held.events[block]
+            .iter()
+            .position(|e| *e == Ev::Call(site))?;
+        Some((path.iter().position(|b| *b == block)?, index))
+    };
+    if place(create_site)? >= place(init_site)? {
+        return None;
+    }
+    let [Val::Global(class), Val::Var(parent)] = held.sites[create_site].args.as_slice() else {
+        return None;
+    };
+    let parent = held.allocas.get(parent)?;
+    if parent.stores.as_slice() != [Val::Param(0)] || parent.escaped {
+        return None;
+    }
+    let object = held.sites[init_site].args.first()?;
+    if held.returns.is_empty() || held.returns.iter().any(|r| r != object) {
+        return None;
+    }
+    if constructed_class(f, c, init_site).as_deref() != Some(class.as_str()) {
         return None;
     }
     Some(class.clone())
@@ -1881,6 +1985,397 @@ why = "test"
             graph.verdict("lv_a_create"),
             Verdict::Exclusive(_)
         ));
+    }
+
+    const PLAIN_CREATION_IR: &str = r#"
+%struct._lv_obj_t = type { ptr }
+@lv_a_class = dso_local constant { ptr, ptr } { ptr null, ptr null }, align 8
+@slot = dso_local global ptr null, align 8
+define dso_local void @other(ptr noundef %0) {
+  ret void
+}
+define dso_local ptr @lv_obj_class_create_obj(ptr noundef %0, ptr noundef %1) {
+  ret ptr null
+}
+define dso_local void @lv_obj_class_init_obj(ptr noundef %0) {
+  ret void
+}
+define dso_local ptr @lv_p_arc(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  br label %10
+
+10:
+  br label %11
+
+11:
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_intrinsics(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  call void @llvm.lifetime.start.p0(i64 8, ptr %8)
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %8, ptr align 8 %3, i64 8, i1 false)
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  call void @llvm.lifetime.end.p0(i64 8, ptr %8)
+  ret ptr %7
+}
+define dso_local ptr @lv_p_asm(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  call void asm sideeffect "cpsid i (disable)", "~{memory}"()
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_memset(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6a = load ptr, ptr %3, align 8
+  call void @llvm.memset.p0.i64(ptr align 8 %6a, i8 0, i64 8, i1 false)
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_memcpy_store(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  call void @llvm.memcpy.p0.p0.i64(ptr align 8 %7, ptr align 8 %8, i64 8, i1 false)
+  ret ptr %7
+}
+define dso_local ptr @lv_p_atomic(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %9 = atomicrmw add ptr %8, i32 1 seq_cst, align 4
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_compare_exchange(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca i32, align 4
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %9 = cmpxchg ptr %8, i32 0, i32 1 seq_cst seq_cst, align 4
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_fence(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  fence seq_cst
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_function_address(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %8 = ptrtoint ptr @other to i64
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_unreachable_calls(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  br label %20
+
+10:
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  br label %20
+
+20:
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_init_first_on_path(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  br label %30
+
+10:
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  br label %40
+
+30:
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  br label %10
+
+40:
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_init_first_in_text(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_extra_call(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %6b = load ptr, ptr %3, align 8
+  call void @other(ptr noundef %6b)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_branch(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6a = load ptr, ptr %3, align 8
+  %6c = icmp eq ptr %6a, null
+  br i1 %6c, label %12, label %13
+
+12:
+  %8 = load ptr, ptr %3, align 8
+  ret ptr %8
+
+13:
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_second_create(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %5b = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_store(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6a = load ptr, ptr %3, align 8
+  %6g = getelementptr inbounds nuw %struct._lv_obj_t, ptr %6a, i32 0, i32 0
+  store ptr @lv_a_class, ptr %6g, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_other_parent(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  store ptr null, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_other_return(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %2, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_escaped(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  store ptr %3, ptr %8, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_parent_escaped(ptr noundef %0) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  %8 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  store ptr %2, ptr %8, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_null_parent(ptr noundef %0) {
+  %3 = alloca ptr, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef null)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local ptr @lv_p_two_parameters(ptr noundef %0, i32 noundef %1) {
+  %2 = alloca ptr, align 8
+  %3 = alloca ptr, align 8
+  store ptr %0, ptr %2, align 8
+  %4 = load ptr, ptr %2, align 8
+  %5 = call ptr @lv_obj_class_create_obj(ptr noundef @lv_a_class, ptr noundef %4)
+  store ptr %5, ptr %3, align 8
+  %6 = load ptr, ptr %3, align 8
+  call void @lv_obj_class_init_obj(ptr noundef %6)
+  %7 = load ptr, ptr %3, align 8
+  ret ptr %7
+}
+define dso_local void @lv_p_void(ptr noundef %0) {
+  ret void
+}
+"#;
+
+    #[test]
+    fn plain_creation_accepts_only_create_then_init() {
+        let mut m = Module::default();
+        m.add_ir("t", PLAIN_CREATION_IR, &[]);
+        let config: AuditConfig = toml::from_str(
+            r#"
+sinks = []
+[construction]
+create = "lv_obj_class_create_obj"
+init = "lv_obj_class_init_obj"
+construct = "lv_obj_class_init_obj"
+class_structure = "_lv_obj_class_t"
+base_field = 0
+constructor_field = 1
+why = "test"
+"#,
+        )
+        .unwrap();
+        let c = config.construction.as_ref().unwrap();
+        let plain = |name: &str| plain_creation(&m.functions[name], c);
+        // The shape of `lv_arc_create` at `-O0`, with its empty blocks.
+        assert_eq!(plain("lv_p_arc").as_deref(), Some("lv_a_class"));
+        // The effects of the model that a creation function may keep:
+        // lifetime markers and a copy into a local.
+        assert_eq!(plain("lv_p_intrinsics").as_deref(), Some("lv_a_class"));
+        let rejected = [
+            "lv_p_extra_call",         // `lv_list_create` sets a flex flow
+            "lv_p_branch",             // `lv_obj_create` checks for NULL
+            "lv_p_second_create",      // a message box makes more than one object
+            "lv_p_store",              // a store through a pointer
+            "lv_p_other_parent",       // the parent is not the parameter
+            "lv_p_null_parent",        // no parent at all
+            "lv_p_other_return",       // returns a value that is not the object
+            "lv_p_escaped",            // the address of the object local escapes
+            "lv_p_parent_escaped",     // the address of the parent local escapes
+            "lv_p_two_parameters",     // more than the parent
+            "lv_p_void",               // creates nothing
+            "lv_p_asm",                // inline assembly is not modelled
+            "lv_p_memset",             // `llvm.memset` is not modelled
+            "lv_p_memcpy_store",       // `llvm.memcpy` into the object is a store
+            "lv_p_atomic",             // `atomicrmw` is not modelled
+            "lv_p_compare_exchange",   // `cmpxchg` is not modelled
+            "lv_p_fence",              // `fence` is not modelled
+            "lv_p_function_address",   // the address of a function escapes
+            "lv_p_unreachable_calls",  // the calls sit in a block that never runs
+            "lv_p_init_first_on_path", // `init` runs before `create`
+            "lv_p_init_first_in_text", // `init` comes before `create`
+        ];
+        // Collect every wrong acceptance, to see which check each case needs.
+        let accepted: Vec<&str> = rejected
+            .into_iter()
+            .filter(|name| plain(name).is_some())
+            .collect();
+        assert!(accepted.is_empty(), "accepted: {accepted:?}");
     }
 
     #[test]

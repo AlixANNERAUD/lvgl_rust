@@ -40,7 +40,7 @@ bindings of a version that has no tables.
 
 | Table | Says | Written by |
 | --- | --- | --- |
-| `access.toml` | each function's access: `shared` (view method), `exclusive` (`ObjMut` or `&mut Lvgl` method), `pure` or `isr` (free function, no token) or `raw` (stays in `sys`) | the access audit, never by hand |
+| `access.toml` | each function's access: `shared` (view method), `exclusive` (`ObjMut` or `&mut Lvgl` method), `pure` or `isr` (free function, no token) or `raw` (stays in `sys`); an `lv_<widget>_create` that only creates and initialises one object also carries `plain_create`, the name of its class (the audit proves it on `lvgl-rust/conf`, where `LV_USE_LOG` is 0; the generator does not use it yet) | the access audit, never by hand |
 | `events.toml` | each event code's handler tier, whether safe code may send it and whether LVGL sends it to displays | the access audit, never by hand |
 | `classes.toml` | the widget hierarchy and names; functions wrapped by hand (`manual`) or reserved to the crate (`crate_owned`); the composite widget rules of the structural checks | hand, from the LVGL sources |
 | `relations.toml` | functions that make one object keep a pointer to another (a keyboard's textarea) | hand |
