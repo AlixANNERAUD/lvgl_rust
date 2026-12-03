@@ -44,7 +44,7 @@ word (`generation << 16 | index + 1`). Resolving it, with
 5. for a typed handle such as `Handle<Label>`, that the object's class is
    `W` or a subclass (`Handle<Obj>` skips this).
 
-These are a few loads and compares: 2.4 ns for a `Handle<Obj>` and 3.0 ns
+These are a few loads and compares: 2.6 ns for a `Handle<Obj>` and 3.1 ns
 for a `Handle<Label>` in the benchmark.
 
 **Generations and slot reuse.** The generation is 16 bits wide and
@@ -253,7 +253,7 @@ scopes, `delete_later`, `clean_later`), a pending `load_screen_later`, the
 functions queued with `Lvgl::post` (in the order they were posted), and
 with feature `heap`, the frees of heap blocks retired by the deletions
 before it. When nothing is pending, the drain is one load of `any_req`
-and a few cheap checks; the benchmark measures a whole session at 6.4 ns
+and a few cheap checks; the benchmark measures a whole session at 6.7 ns
 ([measurements](../reference/overhead.md)).
 
 `Obj::delete_later` and `clean_later` are how shared code, event handlers

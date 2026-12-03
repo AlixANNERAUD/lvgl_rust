@@ -22,8 +22,8 @@ one path away, in `lvgl_rust::sys`.
 | Safety | Views borrow the session, deletion needs exclusive access, handles report deleted objects (`Error::Dead`) |
 | Heap | None required; closures and owned images on LVGL's heap with feature `heap`, a registry that grows from the global allocator with `growable-registry` |
 | Locking | None: implement `LvglAccess` on the guard of your own lock |
-| Speed | Setter through a view: **1.8 ns**, as the raw call. Event to a closure: **+2.0 to +2.8 ns** over a raw callback |
-| Size | **5150 B** of code, **224 B** of `.bss` on `thumbv6m-none-eabi` with 16 handle slots; **3038 B** and **80 B** with views only |
+| Speed | Setter through a view: **2.0 ns**, as the raw call. Event to a closure: **+2.0 to +3.3 ns** over a raw callback |
+| Size | **5182 B** of code, **228 B** of `.bss` on `thumbv6m-none-eabi` with 16 handle slots; **3070 B** and **84 B** with views only |
 | Handles | `Handle<W>` and `Owned<W>` are **4 bytes**, `Option` of either too |
 
 Numbers from the [overhead measurements](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/reference/overhead.md),
@@ -196,10 +196,10 @@ the [build configuration reference](https://github.com/AlixANNERAUD/lvgl_rust/bl
 
 | Operation | lvgl-rust | Raw C call |
 | --- | ---: | ---: |
-| Shared setter through a view | 1.8 ns | 1.8 ns |
-| Resolve a handle, then a shared setter | 3.6 ns | 1.8 ns |
-| Event to a handler without captures | 18.3 ns | 16.4 ns |
-| Create and delete an object | 1301.0 ns | 1133.3 ns |
+| Shared setter through a view | 2.0 ns | 2.0 ns |
+| Resolve a handle, then a shared setter | 4.2 ns | 2.0 ns |
+| Event to a handler without captures | 19.2 ns | 17.0 ns |
+| Create and delete an object | 1522.6 ns | 1363.6 ns |
 
 Host medians, release profile, on the machine the page was generated on
 (a virtualised aarch64 host): compare the two columns, not absolute times

@@ -77,7 +77,7 @@ A view is a reference to a zero-sized type (`Obj` wraps an empty
 `UnsafeCell`) placed at the object's address. It is a plain pointer, and
 a call through it is the FFI call and nothing else: the benchmark
 measures `obj.set_ext_click_area(v)` and the raw
-`lv_obj_set_ext_click_area(p, v)` at the same time (1.8 ns, see
+`lv_obj_set_ext_click_area(p, v)` at the same time (2.0 ns, see
 [the measurements](../reference/overhead.md)). Its lifetime is the
 borrow of the `Lvgl` it came from, so it cannot outlive the session, and
 it cannot survive any exclusive call: the borrow checker rejects a

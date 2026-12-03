@@ -162,8 +162,8 @@ targets:
 | `subscribe_owned` | one LVGL heap block: 4 B header, then the queue; the receiver is 8 B |
 
 LVGL's allocator adds its own block header to each, and `SizedHeader`
-one pointer more. Delivering an event to a boxed closure measured 20.3 ns
-against 17.5 ns for a raw `extern "C"` callback reading its user data, on
+one pointer more. Delivering an event to a boxed closure measured 22.3 ns
+against 19.0 ns for a raw `extern "C"` callback reading its user data, on
 the machine of that page.
 
 ## Pitfalls
