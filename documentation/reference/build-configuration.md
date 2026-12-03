@@ -125,11 +125,11 @@ build: it defines LVGL's OBJ_ID hook symbols.
 
 | Variable | Default | Values | Effect |
 | --- | --- | --- | --- |
-| `LVGL_RUST_HANDLE_SLOTS` | 32 | 0 to 32,768 | Size of the handle registry, rounded up to a power of two: `8·N + 24` B of `.bss` on 32-bit targets. With feature `growable-registry`, the static slots and the size of the first chunk: the registry then grows to 2N, 4N, ... slots, up to 65,535, from the global allocator, and its static takes `8·N + 24 + 4·(16 − log2 N) + 8` B (cfg `lvgl_rust_growable`). `0`, or the `views-only` feature, selects views-only mode (cfg `lvgl_rust_views_only`): no handles, `Owned`, timers, groups, components, deferred deletion or OBJ_ID hooks; 8 B of state. |
+| `LVGL_RUST_HANDLE_SLOTS` | 32 | 0 to 32,768 | Size of the handle registry, rounded up to a power of two: `8·N + 24` B of `.bss` on 32-bit targets. With feature `growable-registry`, the static slots and the size of the first chunk: the registry then grows to 2N, 4N, ... slots, up to 65,535, from the global allocator, and its static takes `8·N + 24 + 4·(16 − log2 N) + 8` B (cfg `lvgl_rust_growable`). `0`, or the `views-only` feature, selects views-only mode (cfg `lvgl_rust_views_only`): no handles, `Owned`, timers, groups, components or deferred deletion by handle; 8 B of state. The OBJ_ID hooks stay required. |
 | `LVGL_RUST_POST_SLOTS` | 4 | 0 to 255 | Entries of the `Lvgl::post` queue: `8·P + 4` B of `.bss`, none for 0. |
 | `LVGL_RUST_MAX_CALLBACK_DEPTH` | 16 | 1 to 254 | Nested callbacks (event handlers, timers, animations, observers) that run Rust code; deeper ones are skipped (`skipped` with `debug-counters`). |
 | `LVGL_RUST_GEN_STRICT` | unset | any non-empty value | Stale table entries (functions or parameters missing from these bindings and not in `universe.txt`) fail the build instead of printing a warning. Every mise task sets it to `1`. |
-| `DOCS_RS` | unset | any non-empty value | Documentation mode (cfg `lvgl_rust_docs`): the OBJ_ID, allocator and `build-lvgl` checks are skipped and no OBJ_ID hook is defined. |
+| `DOCS_RS` | unset | any non-empty value | Documentation mode (cfg `lvgl_rust_docs`): the OBJ_ID, allocator and `build-lvgl` checks are skipped and no OBJ_ID hook is defined (also in views-only mode). |
 | `DEP_LVGL_RUST_SYS_BINDINGS`, `DEP_LVGL_RUST_SYS_INCLUDE_PATHS`, `DEP_LVGL_RUST_SYS_LINKED` | set by `lvgl-rust-sys` | — | The bindings the generator reads, the header directories it scans (those ending in `include` or `shims`), and the linked check. |
 
 An out-of-range value is a `compile_error!` naming the variable and its
@@ -139,8 +139,7 @@ range.
 
 | Setting | Required when | Otherwise |
 | --- | --- | --- |
-| `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | handles (`LVGL_RUST_HANDLE_SLOTS` above 0) | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`; the application must not. Cost: 4 B per object. |
-| OBJ_ID off, or `LV_USE_OBJ_ID_BUILTIN 1`, or the application defines the five hooks | views-only mode | With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`, a build warning: nothing defines the hooks, and the application's `lv_obj_assign_id` must call `lvgl_rust::construction_started`. |
+| `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | always (outside `DOCS_RS`), with handles and in views-only mode | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`; the application must not, unless it enables `host-object-ids` in views-only mode, where it defines them and its `lv_obj_assign_id` calls `lvgl_rust::construction_started`. Cost: 4 B per object. |
 | `LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM` | feature `allocator` | `compile_error!`. |
 | `build-lvgl` feature of `lvgl-rust-sys` (`DEP_LVGL_RUST_SYS_LINKED=1`) | always (outside `DOCS_RS`) | `compile_error!`. |
 
@@ -199,6 +198,6 @@ fail the build.
 | --- | --- | --- |
 | `lv_use_<x>` | `lvgl-rust` | One per `LV_USE_*` constant of the bindings, set when its value is 1 (`lv_use_label`, `lv_use_chart`, `lv_use_grid`, ...). Disabled widgets are absent from the bindings, so nothing is generated for them. |
 | `lvgl_rust_views_only` | `lvgl-rust` | `LVGL_RUST_HANDLE_SLOTS=0` or the `views-only` feature. |
-| `lvgl_rust_construction` | `lvgl-rust` | Handles (the crate's `lv_obj_assign_id` logs constructions), or views-only mode with `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` (the application's hook calls `construction_started`). Enables the construction log: 36 B of `.bss` on 32-bit targets. |
+| `lvgl_rust_host_hooks` | `lvgl-rust` | Views-only mode with the `host-object-ids` feature: the crate defines no OBJ_ID hook and exports `construction_started`. The construction log (36 B of `.bss` on 32-bit targets) exists in every mode. |
 | `lvgl_rust_docs` | `lvgl-rust` | `DOCS_RS` set. |
 | `loom` | `RUSTFLAGS="--cfg loom"` | Model checking (`mise run loom`). |

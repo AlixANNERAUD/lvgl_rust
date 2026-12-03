@@ -97,9 +97,10 @@ it off on targets without an allocator, or when a fixed bound is known:
 `LVGL_RUST_HANDLE_SLOTS=0` keeps sessions, views and `ObjMut` and removes
 handles, ownership, deferred deletion, timers and groups. On the measured
 firmware it halves the crate's code (4498 B to 2246 B on `thumbv6m`, 5658
-B to 2820 B on `riscv32imc`) and its registry takes 8 B. It also lets you
-turn OBJ_ID off (`LV_USE_OBJ_ID 0`), saving 4 bytes in every LVGL object.
-See step 6 of [Configure LVGL](configure-lvgl.md) for the configuration it
+B to 2820 B on `riscv32imc`) and its registry takes 8 B. It still needs
+the OBJ_ID hooks (4 bytes in every LVGL object) and logs the objects
+under construction (36 B of `.bss`): the figures above predate that
+requirement. See step 6 of [Configure LVGL](configure-lvgl.md) for the configuration it
 needs.
 
 ### 5. Size the `post` queue

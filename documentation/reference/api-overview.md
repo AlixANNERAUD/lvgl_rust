@@ -649,7 +649,7 @@ with shared access, and the parent used while a child's view lives.
 | `lvgl_rust::sys` | `lvgl-rust-sys`, re-exported. Raw and safe code can live side by side. |
 | `as_ptr()` | On views, `Display`, `Indev`, `Layer`, `Font`, `ImageDsc`, `ImageSrc`, `ButtonMap`, `GridTemplate`, `ScaleLabels`, `GradDsc`, `TransitionDsc`, `ColorFilter`, `ImageColorkey`, `StyleRef`. |
 | `Obj::from_raw`, `Lvgl::assume`, `Lvgl::enter_callback` | Entry points from raw code (`unsafe`). |
-| `unsafe construction_started(*const lv_obj_class_t, *mut lv_obj_t)` | Views-only mode with OBJ_ID hooks that the application defines: its `lv_obj_assign_id` calls this function with its arguments, so that handlers never get a view of an object whose constructors may run ([Host-owned object identity](../how-to-guides/host-owned-object-identity.md)). |
+| `unsafe construction_started(*const lv_obj_class_t, *mut lv_obj_t)` | Views-only mode with the `host-object-ids` feature, where the application defines the OBJ_ID hooks: its `lv_obj_assign_id` calls this function with its arguments, so that handlers never get a view of an object whose constructors may run ([Host-owned object identity](../how-to-guides/host-owned-object-identity.md)). |
 | `$OUT_DIR/coverage.txt` | What happened to every bound function: wrapped (and how), raw, manual or skipped. See [Build configuration](build-configuration.md#generated-files). |
 
 Subjects (`IntSubject`, `ColorSubject`, `ObserverCtx`) are available only

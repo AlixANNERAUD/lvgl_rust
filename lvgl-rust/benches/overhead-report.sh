@@ -181,10 +181,11 @@ to a power of two, 0 for views only) and P is `LVGL_RUST_POST_SLOTS`
 | Item | Cost | Where |
 | --- | --- | --- |
 | Handle registry | 8·N + 24 B of `.bss` (280 B for N = 32); 8 B in views-only mode | `base/registry.rs`, checked by the size gate |
+| Construction log | 36 B of `.bss`, in every mode | `base/construction.rs`, checked by the size gate |
 | `post` queue | 8·P + 4 B of `.bss` (36 B for P = 4); none for P = 0 | `base/post.rs`, checked by the size gate |
 | Debug counters (feature `debug-counters`) | 8 B of `.bss` | `counters.rs`, checked by the size gate |
 | Deferred-free list (feature `heap`) | 4 B of `.bss` | `base/deferred.rs` |
-| Each LVGL object | 4 B (`lv_obj_t::id`, `LV_USE_OBJ_ID`), whether or not it has a handle | LVGL, needed by the registry |
+| Each LVGL object | 4 B (`lv_obj_t::id`, `LV_USE_OBJ_ID`), whether or not it has a handle, in every mode | LVGL, needed by the construction log and the registry |
 | Each object or timer with a handle | one registry slot, no heap | `base/registry.rs` |
 | `on`, `on_with`, `on_fn`, `on_static` | LVGL's event descriptor, as for a raw callback; no extra bytes | `event.rs` |
 | `on_boxed` (feature `heap`) | one LVGL heap block: 8 B header, then the closure | `event.rs` (`BoxedHandler`) |

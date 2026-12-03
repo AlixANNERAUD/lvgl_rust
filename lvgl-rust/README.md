@@ -144,8 +144,9 @@ puts most of the API together and also runs on `wasm32-wasip1`.
 
 ## Configuration
 
-Handles rely on LVGL's OBJ_ID hooks, which the crate defines. Add to your
-`lv_conf.h`:
+The crate relies on LVGL's OBJ_ID hooks, which it defines: handles find
+objects through them, and every mode (views-only mode too) knows which
+objects are under construction. Add to your `lv_conf.h`:
 
 ```c
 #define LV_USE_OBJ_ID 1
@@ -155,9 +156,9 @@ Handles rely on LVGL's OBJ_ID hooks, which the crate defines. Add to your
 
 Without them the build stops with a `compile_error!` that says what to add.
 This costs 4 bytes per LVGL object (`lv_obj_t::id`). With
-`LVGL_RUST_HANDLE_SLOTS=0` the crate keeps only views and defines no hook:
-use a configuration where LVGL provides them (`LV_USE_OBJ_ID_BUILTIN 1`),
-where OBJ_ID is off, or where your application defines them.
+`LVGL_RUST_HANDLE_SLOTS=0` the crate keeps only views and needs the same
+three lines. An application that owns the `id` field in that mode enables
+the `host-object-ids` feature and defines the five hooks itself.
 `conf/lv_conf.h` is the vendored configuration used by this crate's tests.
 
 | Build variable | Default | Effect |

@@ -30,8 +30,9 @@ LV_OS_NONE`). Change anything else as you would for a C project.
 
 ### 2. Enable the OBJ_ID hooks
 
-Handles find objects through LVGL's OBJ_ID hooks, which lvgl-rust defines.
-Your `lv_conf.h` must contain:
+lvgl-rust finds objects (handles) and knows which objects LVGL is still
+constructing (every mode, views-only mode too) through LVGL's OBJ_ID
+hooks, which lvgl-rust defines. Your `lv_conf.h` must contain:
 
 ```c
 #define LV_USE_OBJ_ID 1
@@ -48,17 +49,18 @@ If one of the three values differs, the build of lvgl-rust stops with a
 `compile_error!` that says:
 
 ```text
-lvgl-rust tracks objects through LVGL's OBJ_ID hooks. Add to lv_conf.h:
+lvgl-rust needs LVGL's OBJ_ID hooks (views-only mode too: they tell it which objects are under construction). Add to lv_conf.h:
 
     #define LV_USE_OBJ_ID 1
     #define LV_OBJ_ID_AUTO_ASSIGN 1
     #define LV_USE_OBJ_ID_BUILTIN 0
 
-lvgl-rust then defines lv_obj_assign_id, lv_obj_free_id, lv_obj_set_id,
-lv_obj_id_compare and lv_obj_stringify_id. To keep LVGL's own OBJ_ID
-support instead, build with LVGL_RUST_HANDLE_SLOTS=0 (views only, no
-handles).
+lvgl-rust then defines lv_obj_assign_id, lv_obj_free_id, lv_obj_set_id, lv_obj_id_compare and lv_obj_stringify_id. To define them in the application instead (views-only mode with its own object ids), enable the `host-object-ids` feature too. The hooks cost 4 bytes per object (lv_obj_t::id).
 ```
+
+There is no way around this in views-only mode: a configuration with
+`LV_USE_OBJ_ID 0`, or with LVGL's own hooks (`LV_USE_OBJ_ID_BUILTIN 1`), is
+refused.
 
 The build reads these values from the generated bindings, so they are the
 values LVGL was really compiled with, `LVGL_CFLAGS` included.
@@ -148,17 +150,18 @@ With `LVGL_RUST_HANDLE_SLOTS=0`, lvgl-rust keeps only sessions, views and
 `OwnedQueue`. `Lvgl::create_screen` then returns an `ObjMut` instead of an
 `Owned<Obj>`.
 
-This mode defines no OBJ_ID hook, so `lv_conf.h` must do one of:
+This mode needs the same three OBJ_ID lines as handles (step 2). The
+crate logs the objects under construction in its `lv_obj_assign_id`, so
+that event handlers never get a view of an object whose constructors still
+run. It defines the five hooks and never reads the `id` field. If your
+application owns that field, enable the `host-object-ids` feature and
+define the five functions yourself (see
+[Host-owned object identity](host-owned-object-identity.md)).
 
-- keep LVGL's own hooks: `LV_USE_OBJ_ID 1` with `LV_USE_OBJ_ID_BUILTIN 1`;
-- turn OBJ_ID off: `LV_USE_OBJ_ID 0` (objects stay 4 bytes smaller);
-- leave both at the lvgl-rust values and define the five functions in
-  your application.
-
-With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`, the build prints a
-warning that reminds you of this. The vendored
+The vendored
 [`lvgl-rust-sys/conf/lv_conf.h`](../../lvgl-rust-sys/conf/lv_conf.h)
-turns OBJ_ID off (`LV_USE_OBJ_ID 0`) and works in this mode.
+turns OBJ_ID off (`LV_USE_OBJ_ID 0`): the build refuses it in this mode
+too. Use [`lvgl-rust/conf/lv_conf.h`](../../lvgl-rust/conf/lv_conf.h).
 
 Build scripts of crates that depend on lvgl-rust read the slot count as
 `DEP_LVGL_RUST_HANDLE_SLOTS` (0 in views-only mode).
@@ -180,8 +183,8 @@ LVGL_CFLAGS="LV_USE_CHART=0,LV_USE_CALENDAR=0" cargo build
   no `widgets::Chart`. Code that uses a widget fails to compile until you
   enable it in `lv_conf.h`.
 - **The `use-vendored-config` feature of `lvgl-rust-sys` does not help.**
-  Its vendored configuration turns OBJ_ID off, so lvgl-rust refuses it
-  unless you build in views-only mode.
+  Its vendored configuration turns OBJ_ID off, so lvgl-rust refuses it in
+  every mode.
 - **The `allocator` feature needs `LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM`.**
   The build stops with a `compile_error!` otherwise. See
   [Use the heap](use-the-heap.md).

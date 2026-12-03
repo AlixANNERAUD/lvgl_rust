@@ -30,10 +30,11 @@ In `lv_conf.h`:
 lvgl-rust defines the five OBJ_ID functions (`lv_obj_assign_id`,
 `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare`,
 `lv_obj_stringify_id`): remove any definition of them from your
-application. Each object grows by 4 bytes on 32-bit targets. If you
-cannot change the configuration yet, build with
-`LVGL_RUST_HANDLE_SLOTS=0` (views only, see
-[Configure LVGL](configure-lvgl.md)).
+application. Each object grows by 4 bytes on 32-bit targets. Views-only
+mode (`LVGL_RUST_HANDLE_SLOTS=0`, see [Configure LVGL](configure-lvgl.md))
+needs the same lines. If your application defines the five functions
+itself, enable the `host-object-ids` feature (see
+[Host-owned object identity](host-owned-object-identity.md)).
 
 ### 2. Depend on lvgl-rust and reach the raw API through it
 

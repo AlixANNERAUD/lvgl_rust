@@ -11,12 +11,16 @@ object that LVGL already has when `LV_USE_OBJ_ID` is on.
 
 ## Steps
 
-1. Select views-only mode: the `views-only` feature of `lvgl-rust`, or
-   `LVGL_RUST_HANDLE_SLOTS=0`. The crate then defines no OBJ_ID hooks.
+1. Select views-only mode with the `views-only` feature of `lvgl-rust`
+   (or `LVGL_RUST_HANDLE_SLOTS=0`), and enable the `host-object-ids`
+   feature. The crate then defines no OBJ_ID hooks. Without
+   `host-object-ids`, the crate defines them and your definitions fail at
+   link time.
 2. In `lv_conf.h`, set `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1` and
-   `LV_USE_OBJ_ID_BUILTIN 0`. The build script warns that the host must
-   define the five hooks, and fails without `LV_OBJ_ID_AUTO_ASSIGN 1`:
-   LVGL calls `lv_obj_free_id` from the destructor only with it.
+   `LV_USE_OBJ_ID_BUILTIN 0`. Views-only mode needs these three lines
+   with or without `host-object-ids`: the build fails without them.
+   LVGL calls `lv_obj_free_id` from the destructor only with
+   `LV_OBJ_ID_AUTO_ASSIGN 1`.
 3. Define `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`,
    `lv_obj_id_compare` and `lv_obj_stringify_id` with `#[unsafe(no_mangle)]`.
    `lv_obj_assign_id` calls `lvgl_rust::construction_started` with its two
@@ -53,6 +57,10 @@ object that LVGL already has when `LV_USE_OBJ_ID` is on.
   carries an old identity.
 - A build either uses the registry (`lvgl-rust` stores slot indices in the
   `id` field and defines the hooks) or this setup. Two definitions of the
-  hooks fail at link time.
+  hooks fail at link time. The feature `host-object-ids` has no effect with
+  handles: `lvgl-rust` then defines the hooks.
+- A host that built in views-only mode before this requirement and defined
+  the hooks must enable `host-object-ids` now. Without it, the crate defines
+  the same symbols and the link fails.
 
 `lvgl-rust/tests/host_object_ids.rs` is a complete host.
