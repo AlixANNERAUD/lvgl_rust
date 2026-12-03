@@ -5,7 +5,7 @@
 
 use lvgl_rust::{
     ClassOptions, CustomClass, Error, Lvgl, LvglAccess, Obj, Session, Widget, custom_class, sys,
-    widgets::{Roller, TileView},
+    widgets::{Arc, Keyboard, Roller, TabView, Table, TextArea, TileView},
 };
 use std::{
     mem::MaybeUninit,
@@ -40,6 +40,44 @@ custom_class! {
 custom_class! {
     /// A class that the theme does not style as its base class.
     struct Unstyled: Obj = ClassOptions::new(c"unstyled").theme_inheritable(false);
+}
+
+custom_class! {
+    /// A class over a generated widget whose creation the audit proved
+    /// plain.
+    struct Dial: Arc = ClassOptions::new(c"dial");
+}
+
+custom_class! {
+    /// A class over a custom class over `Arc`: `rule_class` and the theme
+    /// walk two levels.
+    struct Knob: Dial = ClassOptions::new(c"knob");
+}
+
+custom_class! {
+    /// A text area with its own class name.
+    struct Notes: TextArea = ClassOptions::new(c"notes");
+}
+
+custom_class! {
+    /// A roller, a closed widget.
+    struct Wheel: Roller = ClassOptions::new(c"wheel");
+}
+
+custom_class! {
+    /// A tab view, whose bar and content LVGL finds by index.
+    struct Pages: TabView = ClassOptions::new(c"pages");
+}
+
+custom_class! {
+    /// A keyboard, whose exclusive methods are on `ObjMut<'_, Keyboard>`.
+    #[cfg_attr(lvgl_rust_views_only, allow(dead_code))]
+    struct Keys: Keyboard = ClassOptions::new(c"keys");
+}
+
+custom_class! {
+    /// A table, whose constructor makes one cell.
+    struct Grid: Table = ClassOptions::new(c"grid");
 }
 
 /// Storage for a class that raw code derives from `Battery`, as an
@@ -263,6 +301,123 @@ fn custom_objects_are_not_created_in_closed_widgets() {
     lv.screen_active_mut().unwrap().clean().unwrap();
 }
 
+#[test]
+fn a_class_over_arc_is_an_arc_with_its_theme_and_size() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let (plain, dial, knob) = {
+        let mut screen = lv.screen_active_mut().unwrap();
+        let plain = Arc::create(&mut screen).unwrap().as_ptr();
+        let dial = Dial::create(&mut screen).unwrap().as_ptr();
+        let knob = Knob::create(&mut screen).unwrap().as_ptr();
+        (plain, dial, knob)
+    };
+    // SAFETY: live objects, session held.
+    unsafe {
+        let indicator = sys::lv_part_t_LV_PART_INDICATOR;
+        // The default theme gives an arc a width for its indicator.
+        let width = sys::lv_obj_get_style_arc_width(plain, indicator);
+        assert!(width > 0);
+        for custom in [dial, knob] {
+            assert_eq!(sys::lv_obj_get_style_arc_width(custom, indicator), width);
+            assert!(sys::lv_obj_has_class(custom, &raw const sys::lv_arc_class));
+            assert!(sys::lv_obj_has_class(custom, Dial::class()));
+            assert!(sys::lv_obj_has_class(custom, &raw const sys::lv_obj_class));
+        }
+        assert!(sys::lv_obj_has_class(knob, Knob::class()));
+        assert!(!sys::lv_obj_has_class(dial, Knob::class()));
+        assert!(!sys::lv_obj_has_class(plain, Dial::class()));
+    }
+    // The default size of the arc.
+    assert_eq!(size(dial), size(plain));
+    assert_eq!(size(knob), size(plain));
+
+    // The methods of `Arc` through `Deref`, and exclusive access as an
+    // `ObjMut<'_, Arc>`.
+    let view = lv.screen_active().unwrap().child(-2).unwrap();
+    let dial_view: &Dial = view.downcast::<Dial>().unwrap();
+    dial_view.set_range(0, 50);
+    dial_view.set_value(20);
+    assert_eq!(dial_view.get_value(), 20);
+    let mut arc = lv
+        .edit(|lv| lv.screen_active()?.child(-2)?.downcast::<Dial>())
+        .unwrap()
+        .into_base::<Arc>();
+    assert_eq!(arc.view().get_value(), 20);
+    // The rules of `Obj` for an arc.
+    Obj::create(&mut arc).unwrap();
+    arc.clean().unwrap();
+    lv.screen_active_mut().unwrap().clean().unwrap();
+}
+
+#[test]
+fn a_class_over_text_area_keeps_the_label_part() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    Notes::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    let notes: fn(&Lvgl) -> Option<&Notes> =
+        |lv| lv.screen_active()?.child(-1)?.downcast::<Notes>();
+    assert!(notes(&lv).unwrap().get_label().is_some());
+    // The text area holds a pointer to its label: it stays, and so does
+    // the object that holds it.
+    let label = lv.edit(|lv| notes(lv)?.get_label()).unwrap();
+    assert_eq!(label.delete(), Err(Error::Internal));
+    let mut edit = lv.edit(notes).unwrap();
+    assert_eq!(edit.clean(), Err(Error::Internal));
+    edit.delete().unwrap();
+}
+
+#[test]
+fn a_class_over_roller_is_closed() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    Wheel::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    // A roller finds its label by position.
+    let mut wheel = lv.edit(|lv| lv.screen_active()?.child(-1)).unwrap();
+    assert_eq!(Obj::create(&mut wheel).err(), Some(Error::Internal));
+    assert_eq!(Battery::create(&mut wheel).err(), Some(Error::Internal));
+    wheel.delete().unwrap();
+}
+
+#[test]
+fn a_class_over_tab_view_adds_tabs_and_keeps_its_indexed_parts() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    Pages::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    let pages: fn(&Lvgl) -> Option<&Pages> =
+        |lv| lv.screen_active()?.child(-1)?.downcast::<Pages>();
+    {
+        let mut edit = lv.edit(pages).unwrap().into_base::<TabView>();
+        assert!(edit.add_tab(Some(c"One")).is_some());
+        assert!(edit.add_tab(Some(c"Two")).is_some());
+    }
+    assert_eq!(pages(&lv).unwrap().get_tab_count(), 2);
+    // LVGL finds the bar and the content by index and the pages by count:
+    // no child can be added to the view, and its two parts stay.
+    let mut edit = lv.edit(pages).unwrap();
+    assert_eq!(Obj::create(&mut edit).err(), Some(Error::Internal));
+    assert_eq!(edit.clean(), Err(Error::Internal));
+    for index in 0..2 {
+        let part = lv.edit(|lv| pages(lv)?.child(index)).unwrap();
+        assert_eq!(part.delete(), Err(Error::Internal), "part {index}");
+    }
+    lv.edit(pages).unwrap().delete().unwrap();
+}
+
+#[test]
+fn a_class_over_table_reaches_the_cell_of_the_constructor() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    Grid::create(&mut lv.screen_active_mut().unwrap()).unwrap();
+    let grid: fn(&Lvgl) -> Option<&Grid> = |lv| lv.screen_active()?.child(-1)?.downcast::<Grid>();
+    // The constructor makes one row and one column.
+    grid(&lv).unwrap().set_cell_value(0, 0, c"cell").unwrap();
+    let mut table = lv.edit(grid).unwrap().into_base::<Table>();
+    assert_eq!(table.get_cell_value(0, 0).unwrap(), c"cell");
+    assert_eq!(table.get_cell_value(0, 1).err(), Some(Error::InvalidArg));
+    table.delete().unwrap();
+}
+
 #[cfg(not(lvgl_rust_views_only))]
 mod handles {
     use super::*;
@@ -315,6 +470,48 @@ mod handles {
         assert_eq!(battery.get(&lv).err(), Some(Error::Dead));
         drop(owned);
         lv.timer_handler();
+    }
+
+    #[test]
+    fn a_keyboard_class_types_into_a_text_area_class() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        let notes = Notes::create_owned(&mut lv.screen_active_mut().unwrap()).unwrap();
+        let keys = Keys::create_owned(&mut lv.screen_active_mut().unwrap()).unwrap();
+        // The exclusive methods of a keyboard are on `ObjMut<'_, Keyboard>`.
+        keys.handle()
+            .get_mut(&mut lv)
+            .unwrap()
+            .into_base::<Keyboard>()
+            .set_textarea(Some(notes.handle().upcast::<TextArea>()))
+            .unwrap();
+        let (keyboard, textarea) = (
+            keys.handle().get(&lv).unwrap().as_ptr(),
+            notes.handle().get(&lv).unwrap().as_ptr(),
+        );
+        // SAFETY: live objects, session held.
+        assert_eq!(unsafe { sys::lv_keyboard_get_textarea(keyboard) }, textarea);
+        // The keyboard forgets a text area that goes away.
+        notes.delete(&mut lv).unwrap();
+        // SAFETY: as above.
+        assert!(unsafe { sys::lv_keyboard_get_textarea(keyboard) }.is_null());
+        keys.delete(&mut lv).unwrap();
+    }
+
+    #[test]
+    fn exclusive_arc_methods_work_on_a_class_over_arc() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        let dial = Dial::create_owned(&mut lv.screen_active_mut().unwrap()).unwrap();
+        let marker = Obj::create_owned(&mut lv.screen_active_mut().unwrap()).unwrap();
+        dial.handle()
+            .get_mut(&mut lv)
+            .unwrap()
+            .into_base::<Arc>()
+            .rotate_obj_to_angle(marker.handle(), 0)
+            .unwrap();
+        marker.delete(&mut lv).unwrap();
+        dial.delete(&mut lv).unwrap();
     }
 
     #[test]
