@@ -218,8 +218,11 @@ impl ClassDescriptor {
             // SAFETY: a written descriptor; exclusive access.
             let base_size = unsafe { sys::lvgl_sys_obj_class_instance_size(base) } as usize;
             let offset = region_start::<C::State>(base_size);
-            let end = offset + region_size::<C::State>();
-            let (Ok(offset), Ok(end)) = (u16::try_from(offset), u16::try_from(end)) else {
+            // `base_size` is at most 65,535 (16 bits), so the sum cannot
+            // overflow on a 32-bit target either; the check costs nothing.
+            let end = offset.checked_add(region_size::<C::State>());
+            let (Ok(offset), Some(Ok(end))) = (u16::try_from(offset), end.map(u16::try_from))
+            else {
                 return Err(Error::InvalidArg);
             };
             (offset, u32::from(end))
