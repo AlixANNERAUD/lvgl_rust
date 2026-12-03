@@ -345,7 +345,8 @@ What the suites cover:
   enforced by types gets a case here.
 - `lvgl-rust/size-gate/gate.sh`: links firmware for thumbv6m and riscv32imc
   (16 slots and views-only) and checks the crate's symbols: registry size and
-  `.bss` placement, the construction log (36 B, in every mode), no `.data`,
+  `.bss` placement, the construction log (36 B, in every mode), the head
+  of the custom class list (4 B, in every mode), no `.data`,
   no `core::fmt` or panic code, the OBJ_ID hooks (defined in every mode),
   and a code budget per target (set in the `size-gate` task). Raise a
   budget only in the change that needs it, and say why. The task also
