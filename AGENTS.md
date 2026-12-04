@@ -303,9 +303,19 @@ What the suites cover:
   a function of its own, and so does a raw subclass that calls
   `lv_obj_event_base`; a raw handler that deletes the object inside the
   base processing (`VALUE_CHANGED` of a checkable object) stops the
-  function for the outer `KEY`; recursion stops at the depth limit; a
-  class over `Arc` sees the new value at `KEY`; a restricted function
-  answers `GET_SELF_SIZE`.
+  function for the outer `KEY`, also when an ancestor is deleted and the
+  `KEY` bubbled from a child; in the `bubbling_deletion` module, a raw
+  handler that deletes its object, its parent or an ancestor stops the
+  bubbling: each function runs at most once and none runs for a freed
+  object (the control test shows both running without a deletion); in
+  the `state_deletion` module, a state is dropped exactly once when its
+  object, or an ancestor, is deleted in the base processing, and the
+  function never runs after the drop; recursion stops at the depth limit,
+  and past it the base processing (an arc's value) and raw handlers
+  still run for every event; a class over `Arc` sees the new value at
+  `KEY`; a restricted function answers `GET_SELF_SIZE`. The use after
+  free that a missing `LV_RESULT_INVALID` check would cause shows only
+  under `mise run test-asan`.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -415,9 +425,10 @@ What the suites cover:
   (`custom_class_state_borrowed_across_state_mut`, E0502), or on a view
   (`custom_class_state_mut_on_view`), and class event functions that make
   an exclusive call (`custom_class_event_exclusive_call`), capture a value
-  (`custom_class_event_capturing_closure`) or belong to another class
-  (`custom_class_event_other_class`). Ignored by plain `cargo test`
-  (rustc's messages change between versions); `mise run
+  (`custom_class_event_capturing_closure`), belong to another class
+  (`custom_class_event_other_class`) or keep the object of the event past
+  the call (`custom_class_event_object_kept`, E0521). Ignored by plain
+  `cargo test` (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
   with `TRYBUILD=overwrite mise run test-compile-fail` and check that every
