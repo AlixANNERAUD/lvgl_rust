@@ -288,10 +288,67 @@ gets the parameter of the code only, with no access to LVGL and no view.
 It runs also while the object is under construction: LVGL asks the new
 object for its size and its extra draw size during the creation.
 
-A class without `on_event` and `on_query` has no callback: LVGL calls the
-callback of the base class directly, and the events of its objects cost
-nothing more. With them, every event of the class's objects goes through
-the callback, draw events included: keep `f` short.
+A class without `on_event`, `on_draw` and `on_query` has no callback:
+LVGL calls the callback of the base class directly, and the events of its
+objects cost nothing more. With them, every event of the class's objects
+goes through the callback, draw events included: keep `f` short.
+
+## Drawing
+
+`ClassOptions::on_draw(f)` gives the class a draw function. `f` takes
+`&DrawEvent<'_, Class>`. LVGL calls it while it draws an object of the
+class, for `DRAW_MAIN_BEGIN`, `DRAW_MAIN`, `DRAW_MAIN_END`,
+`DRAW_POST_BEGIN`, `DRAW_POST` and `DRAW_POST_END`, after the base class
+has drawn the object and before the handlers of the object:
+
+```rust
+use core::cell::Cell;
+use lvgl_rust::{ClassOptions, DrawEvent, Obj, custom_class, enums::EventCode, sys};
+
+/// The charge of a gauge, in percent.
+pub struct Level {
+    percent: Cell<u8>,
+}
+
+fn gauge_draw(e: &DrawEvent<'_, Gauge>) {
+    if e.code() != EventCode::DRAW_MAIN {
+        return;
+    }
+    let area = e.coords();
+    let clip = e.layer().clip_area();
+    let percent = e.state().percent.get();
+    // Draw the bar of `percent` inside `area`: drawing calls are raw for
+    // now (`sys::lv_draw_*` with `e.layer().as_ptr()`).
+    let _ = (area, clip, percent);
+}
+
+custom_class! {
+    pub struct Gauge: Obj { state: Level } = ClassOptions::new(c"gauge").on_draw(gauge_draw);
+}
+```
+
+The `DrawEvent` gives:
+
+- `code()`: the draw code;
+- `layer()`: the layer that LVGL renders into, with `clip_area()`, the
+  area of the object extended by its extra draw size and limited to what
+  LVGL redraws, and `as_ptr()` for raw drawing;
+- `coords()`: the area of the object, in absolute coordinates;
+- `state()`: the state of the object, for a class with state. Change it
+  through `Cell` and similar types.
+
+The function runs in the middle of rendering, like a restricted handler:
+it has no access to LVGL and no view, and `Lvgl::enter` fails in it. It
+runs only for events sent with a layer (safe code can send some draw
+codes, with no parameter), and only while the object could have a view:
+not while it or an ancestor is being deleted, and not while its
+constructors may still run. A subclass with its own draw function runs
+the function of its custom base class first. The object keeps its typed
+handles (`Handle<Gauge>`) and can be a component root, as any object of a
+custom class.
+
+LVGL draws only the area that changed. After a change of the state, call
+`invalidate()` on the object so that LVGL draws it again.
 
 ## Pitfalls
 

@@ -1,0 +1,111 @@
+error[E0277]: `NonNull<_lv_obj_t>` cannot be shared between threads safely
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |               ----- ^^^^^^^^^^^^^^^ `NonNull<_lv_obj_t>` cannot be shared between threads safely
+  |               |
+  |               required by a bound introduced by this call
+  |
+  = help: within `DrawEvent<'_, Gauge>`, the trait `Sync` is not implemented for `NonNull<_lv_obj_t>`
+note: required because it appears within the type `DrawEvent<'_, Gauge>`
+ --> src/draw.rs
+  |
+  | pub struct DrawEvent<'e, C> {
+  |            ^^^^^^^^^
+  = note: required for `&DrawEvent<'_, Gauge>` to implement `Send`
+note: required because it's used within this closure
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |                     ^^
+note: required by a bound in `Scope::<'scope, 'env>::spawn`
+ --> $RUST/std/src/thread/scoped.rs
+
+error[E0277]: `NonNull<_lv_layer_t>` cannot be shared between threads safely
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |               ----- ^^^^^^^^^^^^^^^ `NonNull<_lv_layer_t>` cannot be shared between threads safely
+  |               |
+  |               required by a bound introduced by this call
+  |
+  = help: within `DrawEvent<'_, Gauge>`, the trait `Sync` is not implemented for `NonNull<_lv_layer_t>`
+note: required because it appears within the type `Layer<'_>`
+ --> src/query.rs
+  |
+  | pub struct Layer<'e> {
+  |            ^^^^^
+note: required because it appears within the type `DrawEvent<'_, Gauge>`
+ --> src/draw.rs
+  |
+  | pub struct DrawEvent<'e, C> {
+  |            ^^^^^^^^^
+  = note: required for `&DrawEvent<'_, Gauge>` to implement `Send`
+note: required because it's used within this closure
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |                     ^^
+note: required by a bound in `Scope::<'scope, 'env>::spawn`
+ --> $RUST/std/src/thread/scoped.rs
+
+error[E0277]: `NonNull<_lv_event_t>` cannot be shared between threads safely
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |               ----- ^^^^^^^^^^^^^^^ `NonNull<_lv_event_t>` cannot be shared between threads safely
+  |               |
+  |               required by a bound introduced by this call
+  |
+  = help: within `DrawEvent<'_, Gauge>`, the trait `Sync` is not implemented for `NonNull<_lv_event_t>`
+note: required because it appears within the type `QueryEvent<'_>`
+ --> src/query.rs
+  |
+  | pub struct QueryEvent<'cb> {
+  |            ^^^^^^^^^^
+  = note: required because it appears within the type `&QueryEvent<'_>`
+note: required because it appears within the type `DrawEvent<'_, Gauge>`
+ --> src/draw.rs
+  |
+  | pub struct DrawEvent<'e, C> {
+  |            ^^^^^^^^^
+  = note: required for `&DrawEvent<'_, Gauge>` to implement `Send`
+note: required because it's used within this closure
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |                     ^^
+note: required by a bound in `Scope::<'scope, 'env>::spawn`
+ --> $RUST/std/src/thread/scoped.rs
+
+error[E0277]: `*mut ()` cannot be shared between threads safely
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |               ----- ^^^^^^^^^^^^^^^ `*mut ()` cannot be shared between threads safely
+  |               |
+  |               required by a bound introduced by this call
+  |
+  = help: within `DrawEvent<'_, Gauge>`, the trait `Sync` is not implemented for `*mut ()`
+  = note: required because it appears within the type `(&(), *mut ())`
+note: required because it appears within the type `PhantomData<(&(), *mut ())>`
+ --> $RUST/core/src/marker.rs
+note: required because it appears within the type `QueryEvent<'_>`
+ --> src/query.rs
+  |
+  | pub struct QueryEvent<'cb> {
+  |            ^^^^^^^^^^
+  = note: required because it appears within the type `&QueryEvent<'_>`
+note: required because it appears within the type `DrawEvent<'_, Gauge>`
+ --> src/draw.rs
+  |
+  | pub struct DrawEvent<'e, C> {
+  |            ^^^^^^^^^
+  = note: required for `&DrawEvent<'_, Gauge>` to implement `Send`
+note: required because it's used within this closure
+ --> tests/compile-fail/custom_class_draw_event_sent_to_thread.rs:8:21
+  |
+8 |         scope.spawn(|| event.code());
+  |                     ^^
+note: required by a bound in `Scope::<'scope, 'env>::spawn`
+ --> $RUST/std/src/thread/scoped.rs

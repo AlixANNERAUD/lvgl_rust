@@ -2,9 +2,10 @@
 //! no constructor to its base class, so the structural checks apply the
 //! rules of its nearest base class that is not a custom class
 //! (`base/structural.rs`). A class with state adds a destructor, which drops
-//! the state. A class with [`ClassOptions::on_event`] or
-//! [`ClassOptions::on_query`] adds an event callback, which runs the event
-//! processing of its base class first (see [`ClassEvent`]).
+//! the state. A class with [`ClassOptions::on_event`],
+//! [`ClassOptions::on_draw`] or [`ClassOptions::on_query`] adds an event
+//! callback, which runs the event processing of its base class first (see
+//! [`ClassEvent`] and [`DrawEvent`]).
 //!
 //! The state of a class is stored in the object, after the instance of its
 //! base class. A state aligned at most to the heap (`HEAP_ALIGN`, a
@@ -47,7 +48,7 @@
 //! [`custom_class!`]: macro@crate::custom_class
 
 use crate::{
-    Error, Event, Obj, ObjMut, QueryEvent, Widget, base::gen_support, enums::EventCode,
+    DrawEvent, Error, Event, Obj, ObjMut, QueryEvent, Widget, base::gen_support, enums::EventCode,
     heap_align::HEAP_ALIGN, sys,
 };
 use core::{
@@ -82,6 +83,7 @@ pub struct ClassOptions<C> {
     group_default: Option<bool>,
     theme_inheritable: bool,
     on_event: Option<fn(&ClassEvent<'_, C>)>,
+    on_draw: Option<fn(&DrawEvent<'_, C>)>,
     on_query: Option<fn(&QueryEvent<'_>)>,
 }
 
@@ -103,6 +105,7 @@ impl<C> fmt::Debug for ClassOptions<C> {
             .field("group_default", &self.group_default)
             .field("theme_inheritable", &self.theme_inheritable)
             .field("on_event", &self.on_event.is_some())
+            .field("on_draw", &self.on_draw.is_some())
             .field("on_query", &self.on_query.is_some())
             .finish()
     }
@@ -123,6 +126,7 @@ impl<C> ClassOptions<C> {
             group_default: None,
             theme_inheritable: true,
             on_event: None,
+            on_draw: None,
             on_query: None,
         }
     }
@@ -171,11 +175,30 @@ impl<C> ClassOptions<C> {
     /// with shared access, and the same rules: see [`ClassEvent`].
     ///
     /// `f` is a function or a closure without captures. Without
-    /// `on_event` and [`on_query`](ClassOptions::on_query), the class has
-    /// no event callback and its events cost nothing more than those of
-    /// its base class.
+    /// `on_event`, [`on_draw`](ClassOptions::on_draw) and
+    /// [`on_query`](ClassOptions::on_query), the class has no event
+    /// callback and its events cost nothing more than those of its base
+    /// class.
     pub const fn on_event(mut self, f: fn(&ClassEvent<'_, C>)) -> Self {
         self.on_event = Some(f);
+        self
+    }
+
+    /// The draw function of the class: LVGL calls it while it draws an
+    /// object of the class (or of a subclass), for `DRAW_MAIN_BEGIN`,
+    /// `DRAW_MAIN`, `DRAW_MAIN_END`, `DRAW_POST_BEGIN`, `DRAW_POST` and
+    /// `DRAW_POST_END`, after the event processing of the base class (which
+    /// draws the base widget) and before the restricted function and the
+    /// handlers of the object. It gets a [`DrawEvent`]: the layer and its
+    /// clip area, the area of the object and its state, and no access to
+    /// LVGL.
+    ///
+    /// LVGL calls it only for events sent with a layer, and only while the
+    /// object could have a view: not while it or an ancestor is being
+    /// deleted, and not while its constructors may still run. Past
+    /// `LVGL_RUST_MAX_CALLBACK_DEPTH` nested callbacks, it is skipped.
+    pub const fn on_draw(mut self, f: fn(&DrawEvent<'_, C>)) -> Self {
+        self.on_draw = Some(f);
         self
     }
 
@@ -306,7 +329,10 @@ impl ClassDescriptor {
             // A class without event functions keeps no callback: LVGL then
             // calls the callback of the base class directly
             // (`lv_obj_event.c:85-96`).
-            event_cb: if options.on_event.is_some() || options.on_query.is_some() {
+            event_cb: if options.on_event.is_some()
+                || options.on_draw.is_some()
+                || options.on_query.is_some()
+            {
                 Some(class_event::<C>)
             } else {
                 None
@@ -628,7 +654,8 @@ impl<'cb, C> Deref for ClassEvent<'cb, C> {
 }
 
 /// LVGL's event callback of a class with an event function
-/// ([`ClassOptions::on_event`] or [`ClassOptions::on_query`]).
+/// ([`ClassOptions::on_event`], [`ClassOptions::on_draw`] or
+/// [`ClassOptions::on_query`]).
 ///
 /// LVGL calls it from `lv_obj_event_base` (`lv_obj_event.c:78-103`): from
 /// `event_send_core`, for each object that receives an event, between the
@@ -648,9 +675,10 @@ impl<'cb, C> Deref for ClassEvent<'cb, C> {
 /// `lv_obj_destructor` marks the events of the object
 /// (`lv_event_mark_deleted`, `lv_obj.c:1523`) and `lv_obj_event_base` then
 /// returns `LV_RESULT_INVALID` (`lv_obj_event.c:100-101`). Then it runs the
-/// event function as a shared handler ([`ClassEvent`]) and the restricted
-/// function as a restricted handler ([`QueryEvent`]). The two sets of codes
-/// do not overlap.
+/// event function as a shared handler ([`ClassEvent`]), and the draw
+/// function ([`DrawEvent`]) and the restricted function ([`QueryEvent`]) as
+/// restricted handlers, in one callback level. The shared and restricted
+/// sets of codes do not overlap.
 ///
 /// The event function runs where a handler of the object would run, so the
 /// tiers of `events.toml` hold for it. A raw subclass reaches it from its
@@ -690,8 +718,16 @@ unsafe extern "C" fn class_event<C: CustomClass>(
             });
         }
     }
-    if let Some(f) = C::OPTIONS.on_query {
-        crate::query::dispatch(e, &mut |event| f(event));
+    let (on_draw, on_query) = (C::OPTIONS.on_draw, C::OPTIONS.on_query);
+    if on_draw.is_some() || on_query.is_some() {
+        crate::query::dispatch(e, &mut |event| {
+            if let Some(f) = on_draw {
+                crate::draw::run(event, f);
+            }
+            if let Some(f) = on_query {
+                f(event);
+            }
+        });
     }
 }
 
@@ -720,6 +756,17 @@ unsafe extern "C" fn drop_state<C: CustomClass>(
     // of `C` is in its class chain), whose state `create_with` wrote, once.
     // No view of it exists: the object is being deleted.
     unsafe { ptr::drop_in_place(state_ptr::<C>(object)) }
+}
+
+/// The state of `object`, shared, for the draw function.
+///
+/// # Safety
+///
+/// `object` is a live object of class `C` or of a subclass, not being
+/// deleted, and no `&mut` to its state exists for `'a`.
+pub(crate) unsafe fn state_at<'a, C: CustomClass>(object: *mut sys::lv_obj_t) -> &'a C::State {
+    // SAFETY: caller contract; `create_with` wrote the state.
+    unsafe { &*state_ptr::<C>(object) }
 }
 
 /// The state of a view's object (`state` of a class with state). Not for
