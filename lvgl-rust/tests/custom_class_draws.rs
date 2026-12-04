@@ -355,6 +355,84 @@ mod drawing {
         delete_last(&mut lv);
     }
 
+    /// What a `Both` object ran for `DRAW_MAIN`, in order, and the codes its
+    /// restricted function saw.
+    static ORDER: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    static QUERIED: Mutex<Vec<EventCode>> = Mutex::new(Vec::new());
+
+    fn both_draw(e: &DrawEvent<'_, Both>) {
+        if e.code() == EventCode::DRAW_MAIN {
+            ORDER.lock().unwrap().push("draw function");
+        }
+    }
+
+    fn both_query(e: &QueryEvent<'_>) {
+        QUERIED.lock().unwrap().push(e.code());
+        if e.code() == EventCode::DRAW_MAIN {
+            ORDER.lock().unwrap().push("restricted function");
+        }
+    }
+
+    custom_class! {
+        /// A class with a draw function and a restricted function.
+        pub struct Both: Obj = ClassOptions::new(c"both").on_draw(both_draw).on_query(both_query);
+    }
+
+    #[test]
+    fn the_draw_function_runs_before_the_restricted_function_of_its_class() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        let object = {
+            let mut screen = lv.screen_active_mut().unwrap();
+            let both = Both::create(&mut screen).unwrap();
+            let object = both.as_ptr();
+            // SAFETY: session held, a live object.
+            unsafe { sys::lv_obj_set_size(object, 60, 40) };
+            object
+        };
+        last(&lv)
+            .unwrap()
+            .on_query(QueryCode::DRAW_MAIN, |_: &QueryEvent<'_>| {
+                ORDER.lock().unwrap().push("handler");
+            })
+            .unwrap();
+        ORDER.lock().unwrap().clear();
+        QUERIED.lock().unwrap().clear();
+        render(&mut lv);
+        // The draw function, then the restricted function of the class, then
+        // the handlers of the object (`lv_obj_event.c:364-370`).
+        assert_eq!(
+            *ORDER.lock().unwrap(),
+            ["draw function", "restricted function", "handler"]
+        );
+        // The restricted function still sees the six draw codes, once each.
+        let queried = QUERIED.lock().unwrap().clone();
+        for code in [
+            EventCode::DRAW_MAIN_BEGIN,
+            EventCode::DRAW_MAIN,
+            EventCode::DRAW_MAIN_END,
+            EventCode::DRAW_POST_BEGIN,
+            EventCode::DRAW_POST,
+            EventCode::DRAW_POST_END,
+        ] {
+            assert_eq!(queried.iter().filter(|c| **c == code).count(), 1);
+        }
+        // A restricted code that is not a draw code reaches the restricted
+        // function and not the draw function.
+        ORDER.lock().unwrap().clear();
+        QUERIED.lock().unwrap().clear();
+        // SAFETY: session held, a live object.
+        unsafe { sys::lv_obj_refresh_ext_draw_size(object) };
+        assert!(
+            QUERIED
+                .lock()
+                .unwrap()
+                .contains(&EventCode::REFR_EXT_DRAW_SIZE)
+        );
+        assert!(ORDER.lock().unwrap().is_empty());
+        delete_last(&mut lv);
+    }
+
     static CHIP_CALLS: AtomicU32 = AtomicU32::new(0);
     static CHIP_STEP: AtomicU32 = AtomicU32::new(0);
 
