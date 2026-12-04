@@ -345,6 +345,12 @@ mod subclasses {
 }
 
 mod deletion {
+    //! The counts show that the function does not run for a deleted
+    //! object. They do not show which check stops it: without the
+    //! `LV_RESULT_INVALID` check of `class_event`, the view check of
+    //! `current_target` refuses too, after a read of the freed object.
+    //! Only `mise run test-asan` sees that read.
+
     use super::*;
 
     static KEYS: AtomicU32 = AtomicU32::new(0);
@@ -454,6 +460,12 @@ mod deletion {
 }
 
 mod state_deletion {
+    //! The counts show that the function does not run for a deleted
+    //! object. They do not show which check stops it: without the
+    //! `LV_RESULT_INVALID` check of `class_event`, the view check of
+    //! `current_target` refuses too, after a read of the freed object.
+    //! Only `mise run test-asan` sees that read.
+
     use super::*;
 
     /// The state of a `Latch`: it counts its drops.
@@ -585,6 +597,11 @@ mod state_deletion {
 }
 
 mod bubbling_deletion {
+    //! Raw handlers delete objects after the function of their object
+    //! ran, not inside the base processing: these tests cover the
+    //! bubbling. The `deletion` module covers a deletion inside the base
+    //! processing of a bubbled event.
+
     use super::*;
 
     static OUTER: AtomicU32 = AtomicU32::new(0);
@@ -632,8 +649,8 @@ mod bubbling_deletion {
         unsafe { sys::lv_obj_delete(sys::lv_event_get_current_target_obj(e)) };
     }
 
-    /// Builds the screen, `Outer`, `Inner`, a raw child, each of the last
-    /// three bubbling `CANCEL`. Returns the three pointers.
+    /// Creates `Outer` on the active screen, `Inner` in it and a raw child
+    /// in `Inner`. The three objects bubble events. Returns their pointers.
     fn build(lv: &mut Lvgl) -> (*mut sys::lv_obj_t, *mut sys::lv_obj_t, *mut sys::lv_obj_t) {
         let outer = Outer::create(&mut lv.screen_active_mut().unwrap())
             .unwrap()
@@ -730,7 +747,7 @@ mod bubbling_deletion {
     }
 
     #[test]
-    fn a_handler_of_the_target_that_deletes_its_ancestors_stops_every_function() {
+    fn a_handler_of_the_target_that_deletes_its_parent_stops_every_function() {
         let mut guard = guard();
         let mut lv = session(&mut guard);
         let (_, _, child) = build(&mut lv);
@@ -823,6 +840,8 @@ mod depth {
         };
         let limit: u32 = option_env!("LVGL_RUST_MAX_CALLBACK_DEPTH")
             .map_or(16, |depth| depth.trim().parse().unwrap_or(16));
+        PUMP_CALLS.store(0, Relaxed);
+        RAW_KEYS.store(0, Relaxed);
         assert_eq!(
             send_key(pump, sys::lv_key_t_LV_KEY_RIGHT),
             sys::lv_result_t_LV_RESULT_OK

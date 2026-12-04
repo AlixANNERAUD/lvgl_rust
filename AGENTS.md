@@ -303,19 +303,22 @@ What the suites cover:
   a function of its own, and so does a raw subclass that calls
   `lv_obj_event_base`; a raw handler that deletes the object inside the
   base processing (`VALUE_CHANGED` of a checkable object) stops the
-  function for the outer `KEY`, also when an ancestor is deleted and the
-  `KEY` bubbled from a child; in the `bubbling_deletion` module, a raw
-  handler that deletes its object, its parent or an ancestor stops the
-  bubbling: each function runs at most once and none runs for a freed
-  object (the control test shows both running without a deletion); in
-  the `state_deletion` module, a state is dropped exactly once when its
-  object, or an ancestor, is deleted in the base processing, and the
-  function never runs after the drop; recursion stops at the depth limit,
-  and past it the base processing (an arc's value) and raw handlers
-  still run for every event; a class over `Arc` sees the new value at
-  `KEY`; a restricted function answers `GET_SELF_SIZE`. The use after
-  free that a missing `LV_RESULT_INVALID` check would cause shows only
-  under `mise run test-asan`.
+  function for the outer `KEY`. The same holds when an ancestor is
+  deleted and the `KEY` bubbled from a child. In the `bubbling_deletion`
+  module, raw handlers delete their object, its parent or the parent of
+  the target after the functions of their objects ran (not in the base
+  processing). The bubbling stops, each function runs at most once and
+  none runs for a freed object. Its control test shows both functions
+  running without a deletion. In the `state_deletion` module, an object
+  or its ancestor is deleted in the base processing: the state is
+  dropped exactly once, and the function never runs after the drop.
+  Recursion stops at the depth limit. Past the limit, the base
+  processing (an arc's value) and raw handlers still run for every
+  event. A class over `Arc` sees the new value at `KEY`. A restricted
+  function answers `GET_SELF_SIZE`. The counts of these tests do not
+  show which check stops the function after a deletion: without the
+  `LV_RESULT_INVALID` check, the view check refuses after a read of the
+  freed object, which only `mise run test-asan` sees.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
