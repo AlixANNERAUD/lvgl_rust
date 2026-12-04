@@ -1,0 +1,9 @@
+error[E0502]: cannot borrow `*battery` as mutable because it is also borrowed as immutable
+  --> tests/compile-fail/custom_class_state_borrowed_across_state_mut.rs:15:5
+   |
+14 |     let before = battery.view().state();
+   |                  ------- immutable borrow occurs here
+15 |     battery.state_mut().0 = 100;
+   |     ^^^^^^^^^^^^^^^^^^^ mutable borrow occurs here
+16 |     before.0
+   |     -------- immutable borrow later used here
