@@ -695,8 +695,10 @@ mod state {
     struct Intruder;
 
     // SAFETY: `Intruder` locks nothing itself. The tests that use it hold
-    // the lock of `guard` (the mutual exclusion the contract asks for) for
-    // as long as a value exists, and never leak one for `'static`.
+    // the lock of `guard` for as long as a value exists and never leak one
+    // for `'static`. They call `Lvgl::enter` with it only inside a state's
+    // drop, where a held session or the destructor's callback level makes
+    // it fail, so no session ever runs under `Intruder`.
     unsafe impl LvglAccess for Intruder {}
 
     /// A state whose drop tries to start a session.

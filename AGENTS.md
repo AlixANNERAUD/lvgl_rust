@@ -282,15 +282,17 @@ What the suites cover:
   already refuses in the safe case and in the raw case with the session
   held. The raw case after the session was dropped (raw code that holds
   LVGL under the lock, at depth 0) is the one that proves the callback
-  level of `drop_state`: without the level, `enter` succeeds there.
+  level of `drop_state`: without the level, `enter` succeeds there. Both
+  tests then end the session and check that a new one starts, so the
+  level is left after the drop.
   `an_owned_dropped_by_a_state_is_deleted_at_the_next_drain` and
   `an_owned_dropped_by_a_state_in_a_raw_deletion_waits_for_the_drain` (not
   views-only) give the state an `Owned` of another object: right after
   the deletion the object is still a child but its handle is dead (the
   request is recorded), and the next drain (`timer_handler`, or
   `Lvgl::enter` after a raw deletion) deletes it. The drop at `lv_deinit`
-  is in `lifecycle.rs`. `mise run test-asan` runs `custom_classes.rs` and
-  `lifecycle.rs`.
+  is in `lifecycle.rs`. `mise run test-asan` runs every `lvgl-rust` test,
+  these two files included.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
