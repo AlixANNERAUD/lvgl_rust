@@ -1,0 +1,13 @@
+error[E0521]: borrowed data escapes outside of function
+  --> tests/compile-fail/custom_class_event_object_kept.rs:12:5
+   |
+11 | fn gauge_event(event: &ClassEvent<'_, Gauge>) {
+   |                -----
+   |                |
+   |                `event` is a reference that is only valid in the function body
+   |                has type `&ClassEvent<'1, Gauge>`
+12 |     KEPT.set(Some(event.object()));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     `event` escapes the function body here
+   |     argument requires that `'1` must outlive `'static`
