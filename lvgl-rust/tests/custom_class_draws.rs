@@ -331,10 +331,10 @@ mod drawing {
                 HANDLER_STEP.store(step(), Relaxed);
             })
             .unwrap();
+        DRAW_STEP.store(0, Relaxed);
         render(&mut lv);
-        // The base class draws first, inside `lv_obj_event_base`, then the
-        // function, then the handlers (`lv_obj_event.c:364-370`).
-        assert!(DRAW_STEP.load(Relaxed) < HANDLER_STEP.load(Relaxed));
+        // Base processing, function, handlers: `lv_obj_event.c:364-370`.
+        assert!((1..HANDLER_STEP.load(Relaxed)).contains(&DRAW_STEP.load(Relaxed)));
         delete_last(&mut lv);
     }
 
