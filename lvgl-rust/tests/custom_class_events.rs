@@ -431,8 +431,7 @@ mod depth {
             .unwrap()
             .send_event(SafeEventCode::REFRESH)
             .unwrap();
-        // The limit of the build: `LVGL_RUST_MAX_CALLBACK_DEPTH`, 16 by
-        // default. The build script of the crate reads the same variable.
+        // `LVGL_RUST_MAX_CALLBACK_DEPTH` of the build, 16 by default.
         let limit =
             option_env!("LVGL_RUST_MAX_CALLBACK_DEPTH").map_or(16, |depth| depth.parse().unwrap());
         assert_eq!(CALLS.load(Relaxed), limit);
