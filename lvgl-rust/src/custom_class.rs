@@ -606,6 +606,10 @@ impl<'cb, C: CustomClass> ClassEvent<'cb, C> {
     /// The object of the class that receives the event: the current target
     /// ([`Event::current_target`]), which is the target or, when the event
     /// bubbles, the ancestor of the target that is of this class.
+    ///
+    /// Raw code must not derive a class of its own from a class with
+    /// state: the objects of that raw class have no state written, and
+    /// `state()` would read it through this view.
     pub fn object(&self) -> &'cb C {
         // SAFETY: `class_event` made the view of the current target, an
         // object of class `C` or of a subclass, for the duration of the
@@ -655,13 +659,13 @@ impl<'cb, C> Deref for ClassEvent<'cb, C> {
 ///
 /// A panic aborts: the function is `extern "C"`.
 unsafe extern "C" fn class_event<C: CustomClass>(
-    _: *const sys::lv_obj_class_t,
+    class: *const sys::lv_obj_class_t,
     e: *mut sys::lv_event_t,
 ) {
     // SAFETY: a live event whose current target is an object of class `C`
-    // or of a subclass (above), inside the LVGL call that sent it. The
-    // descriptor of `C` is written: an object of the class exists.
-    if unsafe { sys::lv_obj_event_base(C::class(), e) } != sys::lv_result_t_LV_RESULT_OK {
+    // or of a subclass (above), inside the LVGL call that sent it. LVGL
+    // passes the class whose callback this is, the descriptor of `C`.
+    if unsafe { sys::lv_obj_event_base(class, e) } != sys::lv_result_t_LV_RESULT_OK {
         return;
     }
     if let Some(f) = C::OPTIONS.on_event {
@@ -1049,8 +1053,9 @@ macro_rules! custom_class {
 
         // SAFETY: the two creation calls are what `CustomClass::create_with`
         // makes; the class adds no constructor to its base, only the
-        // destructor of its state and the event callback of its options. The chain is `WithState<Self>` for a class with
-        // state, the base's otherwise.
+        // destructor of its state and the event callback of its options.
+        // The chain is `WithState<Self>` for a class with state, the
+        // base's otherwise.
         unsafe impl $crate::CustomBase for $name {
             type Chain = $chain;
             unsafe fn ready_class()

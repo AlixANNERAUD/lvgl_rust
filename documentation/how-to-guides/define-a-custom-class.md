@@ -307,7 +307,8 @@ the callback, draw events included: keep `f` short.
   derives from a class with `on_event` must call `lv_obj_event_base`
   from its own event callback before it keeps pointers that a shared call
   could free: the function of the custom class runs inside that call.
-
+  That raw class must not derive from a class with state: its objects
+  would have no state written, and `object().state()` would read it.
 - **Only `CustomBase` classes are bases.** `Obj`, custom classes and
   the widgets listed above are. The creation of other widgets does more
   than `lv_obj_class_create_obj` and `lv_obj_class_init_obj`: the message
