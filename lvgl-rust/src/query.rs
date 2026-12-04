@@ -488,7 +488,7 @@ impl DrawTask<'_> {
 /// Runs `body` for the event `e` if its code is a restricted one and the
 /// callback depth limit is not reached. Entering a callback level makes
 /// [`Lvgl::enter`] fail inside the handler.
-fn dispatch(e: *mut sys::lv_event_t, body: &mut dyn FnMut(&QueryEvent<'_>)) {
+pub(crate) fn dispatch(e: *mut sys::lv_event_t, body: &mut dyn FnMut(&QueryEvent<'_>)) {
     let Some(e) = NonNull::new(e) else { return };
     let event = QueryEvent { e, _p: PhantomData };
     if !query_handler_allowed(event.code()) {
