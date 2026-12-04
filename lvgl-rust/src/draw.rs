@@ -1,6 +1,7 @@
 //! The draw function of custom classes ([`ClassOptions::on_draw`]).
 //!
-//! LVGL draws an object in `lv_obj_refr` (`lv_refr.c:110-270`): it sends
+//! LVGL draws an object in `lv_obj_redraw` (`lv_refr.c:105-270`; `lv_obj_refr`,
+//! `lv_refr.c:510`, only chooses the layer and calls it): it sends
 //! `DRAW_MAIN_BEGIN`, `DRAW_MAIN` and `DRAW_MAIN_END` with the layer it
 //! renders into, draws the children, then sends `DRAW_POST_BEGIN`,
 //! `DRAW_POST` and `DRAW_POST_END`. These codes are in the restricted tier
@@ -27,6 +28,17 @@
 //! borrowed for less than `'static`), and a restricted handler can already
 //! reach any such value through a `static`.
 //!
+//! A class without state of its own cannot read the state of its base class
+//! from its draw function. `DrawEvent::state` exists only for a class
+//! declared with a state (`Chain = WithState<C>`), and `DrawEvent` has no
+//! `Deref` to the event of the base class, as a view has to the view of its
+//! base. The function of the base class sees its own state. A subclass that
+//! needs the data declares a state of its own.
+//!
+//! Each draw code makes one ancestor walk (`getter_view`: the checks for
+//! construction and deletion), and an object makes six draw codes in each
+//! refresh: keep the function short.
+//!
 //! Drawing into the layer stays raw ([`Layer::as_ptr`]).
 //!
 //! [`ClassOptions::on_draw`]: crate::ClassOptions::on_draw
@@ -47,9 +59,10 @@ use core::{marker::PhantomData, ptr::NonNull};
 /// no [`Lvgl`](crate::Lvgl) access and no view: the function runs in the
 /// middle of rendering. `!Send`, and borrowed for the call only.
 ///
-/// LVGL never bubbles these codes (`lv_obj_event.c:419-438`), so the object
-/// is always the target of the event: an object of class `C` or of a
-/// subclass.
+/// LVGL neither bubbles these codes (`event_is_bubbled`,
+/// `lv_obj_event.c:419-438`) nor trickles them down (`event_is_trickled`,
+/// `lv_obj_event.c:444-474`), so the object is always the target of the
+/// event: an object of class `C` or of a subclass.
 pub struct DrawEvent<'e, C> {
     event: &'e QueryEvent<'e>,
     layer: Layer<'e>,
@@ -65,7 +78,7 @@ impl<'e, C: CustomClass> DrawEvent<'e, C> {
     }
 
     /// The layer that LVGL renders into, with the clip area of the object
-    /// ([`Layer::clip_area`]): `lv_obj_refr` limits it to the area of the
+    /// ([`Layer::clip_area`]): `lv_obj_redraw` limits it to the area of the
     /// object extended by its extra draw size (`lv_refr.c:118-129`).
     pub fn layer(&self) -> &Layer<'e> {
         &self.layer

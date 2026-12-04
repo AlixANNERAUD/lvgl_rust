@@ -335,7 +335,11 @@ The `DrawEvent` gives:
   LVGL redraws, and `as_ptr()` for raw drawing;
 - `coords()`: the area of the object, in absolute coordinates;
 - `state()`: the state of the object, for a class with state. Change it
-  through `Cell` and similar types.
+  through `Cell` and similar types. A class without a state of its own
+  has no `state()`, even over a class with state: the draw function of
+  the subclass cannot read the state of its base (a view reaches it
+  through `Deref`, a `DrawEvent` has none). Give the subclass its own
+  state, or draw from the function of the base class.
 
 The function runs in the middle of rendering, like a restricted handler:
 it has no access to LVGL and no view, and `Lvgl::enter` fails in it. It
@@ -346,6 +350,10 @@ constructors may still run. A subclass with its own draw function runs
 the function of its custom base class first. The object keeps its typed
 handles (`Handle<Gauge>`) and can be a component root, as any object of a
 custom class.
+
+Each draw code makes an ancestor walk (the check that the object could
+have a view), and LVGL sends six draw codes to an object in each refresh:
+keep the function short.
 
 LVGL draws only the area that changed. After a change of the state, call
 `invalidate()` on the object so that LVGL draws it again.
@@ -360,10 +368,11 @@ LVGL draws only the area that changed. After a change of the state, call
 - **The event function has shared access only.** It cannot make an
   exclusive call (delete, create, move) directly. Use `delete_later`, or
   `Lvgl::post` for exclusive work, as in a handler.
-- **A raw subclass reaches the event function.** A class that raw code
-  derives from a class with `on_event` must call `lv_obj_event_base`
-  from its own event callback before it keeps pointers that a shared call
-  could free: the function of the custom class runs inside that call.
+- **A raw subclass reaches the event function and the draw function.** A
+  class that raw code derives from a class with `on_event` or `on_draw`
+  must call `lv_obj_event_base` from its own event callback before it
+  keeps pointers that a shared call could free: the functions of the
+  custom class run inside that call.
   That raw class must not derive from a class with state: its objects
   would have no state written, and `object().state()` would read it.
 - **Only `CustomBase` classes are bases.** `Obj`, custom classes and
