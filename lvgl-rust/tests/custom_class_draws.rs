@@ -248,7 +248,15 @@ mod drawing {
         object
     }
 
-    /// The extra draw size the first test asks for.
+    const DRAW_CODES: [EventCode; 6] = [
+        EventCode::DRAW_MAIN_BEGIN,
+        EventCode::DRAW_MAIN,
+        EventCode::DRAW_MAIN_END,
+        EventCode::DRAW_POST_BEGIN,
+        EventCode::DRAW_POST,
+        EventCode::DRAW_POST_END,
+    ];
+
     const EXTRA: i32 = 9;
 
     #[test]
@@ -256,7 +264,7 @@ mod drawing {
         let mut guard = guard();
         let mut lv = session(&mut guard);
         let object = new_swatch(&mut lv, RED);
-        // An extra draw size, so that the clip area differs from the object.
+        // An extra draw size: the clip area then differs from the object.
         // SAFETY: session held, a live object.
         unsafe {
             sys::lv_obj_set_ext_draw_size(object, EXTRA);
@@ -267,17 +275,7 @@ mod drawing {
         let codes = CODES.lock().unwrap().clone();
         // The six codes, in the order `lv_obj_redraw` sends them
         // (`lv_refr.c:131-133, 165-167`): the object has no child.
-        assert_eq!(
-            codes,
-            [
-                EventCode::DRAW_MAIN_BEGIN,
-                EventCode::DRAW_MAIN,
-                EventCode::DRAW_MAIN_END,
-                EventCode::DRAW_POST_BEGIN,
-                EventCode::DRAW_POST,
-                EventCode::DRAW_POST_END,
-            ]
-        );
+        assert_eq!(codes, DRAW_CODES);
         let coords = COORDS.lock().unwrap().unwrap();
         let expected = area(object);
         let corners = |a: sys::lv_area_t| (a.x1, a.y1, a.x2, a.y2);
@@ -300,8 +298,7 @@ mod drawing {
                 coords.y2 + extra
             )
         );
-        // The buffer of the layer holds everything drawn into it: the clip
-        // area, and so the object. It lies on the screen.
+        // The buffer holds the clip area and lies on the screen.
         let buffer = BUFFER_AREA.lock().unwrap().unwrap();
         assert!(buffer.x1 <= clip.x1 && buffer.y1 <= clip.y1);
         assert!(buffer.x2 >= clip.x2 && buffer.y2 >= clip.y2);
@@ -382,14 +379,8 @@ mod drawing {
     fn the_draw_function_runs_before_the_restricted_function_of_its_class() {
         let mut guard = guard();
         let mut lv = session(&mut guard);
-        let object = {
-            let mut screen = lv.screen_active_mut().unwrap();
-            let both = Both::create(&mut screen).unwrap();
-            let object = both.as_ptr();
-            // SAFETY: session held, a live object.
-            unsafe { sys::lv_obj_set_size(object, 60, 40) };
-            object
-        };
+        let mut screen = lv.screen_active_mut().unwrap();
+        let object = Both::create(&mut screen).unwrap().as_ptr();
         last(&lv)
             .unwrap()
             .on_query(QueryCode::DRAW_MAIN, |_: &QueryEvent<'_>| {
@@ -407,14 +398,7 @@ mod drawing {
         );
         // The restricted function still sees the six draw codes, once each.
         let queried = QUERIED.lock().unwrap().clone();
-        for code in [
-            EventCode::DRAW_MAIN_BEGIN,
-            EventCode::DRAW_MAIN,
-            EventCode::DRAW_MAIN_END,
-            EventCode::DRAW_POST_BEGIN,
-            EventCode::DRAW_POST,
-            EventCode::DRAW_POST_END,
-        ] {
+        for code in DRAW_CODES {
             assert_eq!(queried.iter().filter(|c| **c == code).count(), 1);
         }
         // A restricted code that is not a draw code reaches the restricted
@@ -423,12 +407,8 @@ mod drawing {
         QUERIED.lock().unwrap().clear();
         // SAFETY: session held, a live object.
         unsafe { sys::lv_obj_refresh_ext_draw_size(object) };
-        assert!(
-            QUERIED
-                .lock()
-                .unwrap()
-                .contains(&EventCode::REFR_EXT_DRAW_SIZE)
-        );
+        let queried = QUERIED.lock().unwrap().clone();
+        assert!(queried.contains(&EventCode::REFR_EXT_DRAW_SIZE));
         assert!(ORDER.lock().unwrap().is_empty());
         delete_last(&mut lv);
     }
@@ -499,11 +479,10 @@ mod drawing {
     static FLUSHED_IN_DELETE: AtomicU32 = AtomicU32::new(0);
 
     /// A swatch in a parent. A raw handler redraws the screen while LVGL
-    /// sends `DELETE` to the parent (`delete_parent`) or to the swatch.
-    /// `lv_obj_delete` invalidates the object, then `obj_delete_core` marks
-    /// it before it sends `DELETE` (`lv_obj_tree.c:60, 670-673`): the
-    /// handler redraws the swatch while it, or its ancestor, is being
-    /// deleted. The function must not run for any of those draws.
+    /// sends `DELETE` to the parent or to the swatch. `lv_obj_delete`
+    /// invalidates the object, and `obj_delete_core` marks it before it
+    /// sends `DELETE` (`lv_obj_tree.c:60, 670-673`): the swatch is redrawn
+    /// while it, or its ancestor, is being deleted.
     fn redraw_during_deletion(delete_parent: bool) {
         let mut guard = guard();
         let mut lv = session(&mut guard);
@@ -541,12 +520,10 @@ mod drawing {
         assert!(!CODES.lock().unwrap().is_empty());
         CODES.lock().unwrap().clear();
         let flushes = FLUSHES.load(Relaxed);
-        if delete_parent {
-            delete_last(&mut lv);
-        } else {
+        if !delete_parent {
             lv.edit(|lv| last(lv)?.child(-1)).unwrap().delete().unwrap();
-            delete_last(&mut lv);
         }
+        delete_last(&mut lv);
         assert!(FLUSHED_IN_DELETE.load(Relaxed) > flushes);
         assert!(CODES.lock().unwrap().is_empty());
     }

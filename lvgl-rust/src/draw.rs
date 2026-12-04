@@ -12,32 +12,20 @@
 //! What it gets in addition is its object, as values: the area of the
 //! object and, for a class with state, a shared reference to the state.
 //! The state is valid whenever LVGL reaches the callback of the class:
-//! [`CustomClass::create_with`] writes it before the constructors run,
-//! and the destructor drops it last, after which `obj->class_p` is the base
-//! class (`lv_obj_class.c:151-158`). The crate also calls the function only
-//! when a view of the object would be allowed (not under construction, no
-//! deleting ancestor), as for the event function. A shared reference never
-//! meets a `&mut` to the same state: `state_mut` borrows an
-//! [`ObjMut`](crate::ObjMut), which borrows the `Lvgl` access, so no LVGL
-//! call (and no draw) runs while it lives. The state is `Send + 'static`
-//! but need not be `Sync`: LVGL draws on the thread that holds the access,
-//! and the reference does not outlive the call.
+//! [`CustomClass::create_with`] writes it before the constructors run, and
+//! the destructor drops it last (`lv_obj_class.c:151-158`). The crate also
+//! skips the function while a view of the object would be refused (under
+//! construction, or itself or an ancestor being deleted). No `&mut` to the
+//! state exists meanwhile: `state_mut` borrows an [`ObjMut`](crate::ObjMut),
+//! which borrows the `Lvgl` access, so no LVGL call runs while it lives.
+//! The state is `Send + 'static`, so it holds no view and no `Lvgl`, and it
+//! need not be `Sync`: LVGL draws on the thread that holds the access.
 //!
-//! The reference gives no more than a restricted handler already has: a
-//! `Send + 'static` value cannot hold a view or an `Lvgl` (they are
-//! borrowed for less than `'static`), and a restricted handler can already
-//! reach any such value through a `static`.
-//!
-//! A class without state of its own cannot read the state of its base class
-//! from its draw function. `DrawEvent::state` exists only for a class
-//! declared with a state (`Chain = WithState<C>`), and `DrawEvent` has no
-//! `Deref` to the event of the base class, as a view has to the view of its
-//! base. The function of the base class sees its own state. A subclass that
-//! needs the data declares a state of its own.
-//!
-//! Each draw code makes one ancestor walk (`getter_view`: the checks for
-//! construction and deletion), and an object makes six draw codes in each
-//! refresh: keep the function short.
+//! A class without a state of its own cannot read the state of its base
+//! class: `DrawEvent::state` needs `Chain = WithState<C>`, and `DrawEvent`
+//! has no `Deref` to the event of the base class, as a view has to the view
+//! of its base. Each draw code makes an ancestor walk (`getter_view`), six
+//! times for an object in each refresh: keep the function short.
 //!
 //! Drawing into the layer stays raw ([`Layer::as_ptr`]).
 //!

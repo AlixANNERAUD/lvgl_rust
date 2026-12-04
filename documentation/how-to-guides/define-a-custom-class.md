@@ -336,10 +336,9 @@ The `DrawEvent` gives:
 - `coords()`: the area of the object, in absolute coordinates;
 - `state()`: the state of the object, for a class with state. Change it
   through `Cell` and similar types. A class without a state of its own
-  has no `state()`, even over a class with state: the draw function of
-  the subclass cannot read the state of its base (a view reaches it
-  through `Deref`, a `DrawEvent` has none). Give the subclass its own
-  state, or draw from the function of the base class.
+  has no `state()`, even over a class with state (a view reaches the
+  state of its base through `Deref`, a `DrawEvent` has none): give the
+  subclass its own state, or draw from the function of the base class.
 
 The function runs in the middle of rendering, like a restricted handler:
 it has no access to LVGL and no view, and `Lvgl::enter` fails in it. It
@@ -351,9 +350,8 @@ the function of its custom base class first. The object keeps its typed
 handles (`Handle<Gauge>`) and can be a component root, as any object of a
 custom class.
 
-Each draw code makes an ancestor walk (the check that the object could
-have a view), and LVGL sends six draw codes to an object in each refresh:
-keep the function short.
+Each draw code makes an ancestor walk, six times for an object in each
+refresh: keep the function short.
 
 LVGL draws only the area that changed. After a change of the state, call
 `invalidate()` on the object so that LVGL draws it again.
