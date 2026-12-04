@@ -323,14 +323,22 @@ What the suites cover:
 - `lvgl-rust/tests/custom_class_draws.rs`: `ClassOptions::on_draw`
   against LVGL's refresh, with no handles (also views-only), on a display
   whose buffer holds the whole screen (one drawing per refresh): the six
-  draw codes in order, the area of the object and the clip area, the
-  state read and changed through its `Cell`, a raw `lv_draw_fill` into
-  the layer checked in the flushed pixels (also after a change of the
-  state), the function before a restricted handler of the object, no call
-  for draw codes that safe code sends without a layer, a subclass without
-  state over a class with state (the base function first, with the base
-  state), and no call while LVGL redraws the object during the `DELETE`
-  of its parent (a raw handler calls `lv_refr_now`).
+  draw codes in order, the area of the object, the clip area (equal to
+  the area extended by an extra draw size the test sets, `lv_obj_redraw`)
+  and the buffer area (it holds the clip area and lies on the screen),
+  the state read and changed through its `Cell`, a raw `lv_draw_fill`
+  into the layer checked in the flushed pixels (also after a change of
+  the state), the function before a restricted handler of the object, a
+  class with a draw function and a restricted function (the draw function,
+  the restricted function, then the handler for `DRAW_MAIN`; the
+  restricted function sees the six draw codes and `REFR_EXT_DRAW_SIZE`,
+  the draw function only the draw codes), no call for draw codes that
+  safe code sends without a layer, a subclass without state over a class
+  with state (the base function first, with the base state), and no call
+  while LVGL redraws the object during a `DELETE` (a raw handler calls
+  `lv_refr_now`) of its parent or of the object itself. Each deletion
+  test first redraws outside a deletion and expects calls (a control), and
+  both fail when the deletion check of `draw::run` is removed.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
