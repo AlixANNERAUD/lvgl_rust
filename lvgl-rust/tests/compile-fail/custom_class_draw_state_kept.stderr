@@ -1,0 +1,13 @@
+error[E0521]: borrowed data escapes outside of function
+  --> tests/compile-fail/custom_class_draw_state_kept.rs:15:5
+   |
+14 | fn gauge_draw(event: &DrawEvent<'_, Gauge>) {
+   |               -----
+   |               |
+   |               `event` is a reference that is only valid in the function body
+   |               has type `&DrawEvent<'1, Gauge>`
+15 |     KEPT.set(Some(event.state()));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |     |
+   |     `event` escapes the function body here
+   |     argument requires that `'1` must outlive `'static`

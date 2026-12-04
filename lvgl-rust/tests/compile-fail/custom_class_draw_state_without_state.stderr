@@ -1,0 +1,13 @@
+error[E0599]: the method `state` exists for reference `&DrawEvent<'_, Lamp>`, but its trait bounds were not satisfied
+  --> tests/compile-fail/custom_class_draw_state_without_state.rs:7:19
+   |
+ 7 |       let _ = event.state();
+   |                     ^^^^^ method cannot be called on `&DrawEvent<'_, Lamp>` due to unsatisfied trait bounds
+...
+10 | / custom_class! {
+11 | |     struct Lamp: Obj = ClassOptions::new(c"lamp").on_draw(lamp_draw);
+12 | | }
+   | |_- doesn't satisfy `<_ as CustomBase>::Chain = WithState<Lamp>`
+   |
+   = note: the following trait bounds were not satisfied:
+           `<Lamp as CustomBase>::Chain = lvgl_rust::WithState<Lamp>`

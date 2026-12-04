@@ -1,0 +1,15 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/custom_class_draw_other_class.rs:18:59
+   |
+18 |     struct Lamp: Obj = ClassOptions::new(c"lamp").on_draw(gauge_draw);
+   |                                                   ------- ^^^^^^^^^^ expected fn pointer, found fn item
+   |                                                   |
+   |                                                   arguments to this method are incorrect
+   |
+   = note: expected fn pointer `for<'a, 'b> fn(&'a DrawEvent<'b, Lamp>)`
+                 found fn item `for<'a, 'b> fn(&'a DrawEvent<'b, Gauge>) {gauge_draw}`
+note: method defined here
+  --> src/custom_class.rs
+   |
+   |     pub const fn on_draw(mut self, f: fn(&DrawEvent<'_, C>)) -> Self {
+   |                  ^^^^^^^

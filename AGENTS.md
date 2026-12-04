@@ -48,6 +48,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-sys/tests/fixtures/font_incremental/` | Package used by the incremental rebuild test. |
 | `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), the log of objects under construction (`construction.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
 | `lvgl-rust/src/custom_class.rs` | Custom classes: `custom_class!`, `ClassOptions`, `CustomClass` (typed `create`), `CustomBase`, the `ClassDescriptor` statics and the list of written descriptors that the structural checks read, and the class event callback (`class_event`, `ClassEvent`). |
+| `lvgl-rust/src/draw.rs` | The draw function of custom classes: `DrawEvent` (code, layer, area of the object, state) and `run`, which `class_event` calls for the draw codes. |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
 | `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
@@ -319,6 +320,19 @@ What the suites cover:
   show which check stops the function after a deletion: without the
   `LV_RESULT_INVALID` check, the view check refuses after a read of the
   freed object, which only `mise run test-asan` sees.
+- `lvgl-rust/tests/custom_class_draws.rs`: `ClassOptions::on_draw`
+  against LVGL's refresh, with no handles (also views-only), on a display
+  whose buffer holds the whole screen: the six draw codes in order, the
+  area of the object, the clip area (the area extended by an extra draw
+  size) and the buffer area, the state read and changed through its
+  `Cell`, a raw `lv_draw_fill` into the layer checked in the flushed
+  pixels, the function before the restricted function of its class and the
+  handlers of the object, no call for draw codes sent without a layer, a
+  subclass without state over a class with state (the base function
+  first), and no call while a raw `DELETE` handler redraws the screen
+  during the deletion of the object or of its parent. Each deletion test
+  has a control (a redraw outside a deletion calls the function) and fails
+  without the check of `draw::run`.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -430,7 +444,13 @@ What the suites cover:
   an exclusive call (`custom_class_event_exclusive_call`), capture a value
   (`custom_class_event_capturing_closure`), belong to another class
   (`custom_class_event_other_class`) or keep the object of the event past
-  the call (`custom_class_event_object_kept`, E0521). Ignored by plain
+  the call (`custom_class_event_object_kept`, E0521), and draw functions
+  that keep the state past the call (`custom_class_draw_state_kept`,
+  E0521), capture a value (`custom_class_draw_capturing_closure`), belong
+  to another class (`custom_class_draw_other_class`), read the state of a
+  class without state (`custom_class_draw_state_without_state`) or send
+  the event to another thread (`custom_class_draw_event_sent_to_thread`).
+  Ignored by plain
   `cargo test` (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
@@ -1012,22 +1032,39 @@ review the `access.toml` and `events.toml` diffs.
   V), so never before it is written or after it is dropped. Raw code
   must never create objects of a class with state, nor derive a raw
   class from one: the state would be unwritten.
-- **Class event callbacks.** `ClassOptions::on_event` and `on_query`
-  make `ready` write `class_event::<C>` as the descriptor's `event_cb`;
+- **Class event callbacks.** `ClassOptions::on_event`, `on_draw` and
+  `on_query` make `ready` write `class_event::<C>` as the descriptor's
+  `event_cb`;
   without them it stays NULL (no cost: `lv_obj_event_base` skips the
   class). `class_event` calls `lv_obj_event_base(C::class(), e)` first
   and returns on `LV_RESULT_INVALID` (the object was deleted), then runs
   the event function through `event::dispatch` (the shared tier, a
   callback level) for every code but `DELETE`, only when
   `Event::current_target()` gives a view (not under construction, no
-  deleting ancestor), and the restricted function through
-  `query::dispatch`. It reads the functions from `C::OPTIONS`, a
+  deleting ancestor), then the draw function (`draw::run`) and the
+  restricted function in one `query::dispatch`. It reads the functions
+  from `C::OPTIONS`, a
   constant, so the descriptor keeps its 72 B. `ClassOptions<C>` is
   generic so that a function of another class does not compile. The
   function runs where a handler of the object runs
   (`lv_obj_event.c:364-370`), which is why the tiers of `events.toml`
   hold for it: never call it from another place, and never give it
   more than a handler gets.
+- **Draw functions.** `draw::run` calls the draw function only for the
+  six `DRAW_MAIN*` and `DRAW_POST*` codes with a layer
+  (`QueryEvent::layer`), and only when `getter_view` of the target
+  succeeds (the view is dropped at once): the state is valid whenever the
+  callback of the class is reachable, but the drop of the state runs
+  inside the deletion, so the deletion check keeps the function away
+  from a state being dropped. `DrawEvent::state` gives `&State` in a
+  restricted function. That is sound because the only `&mut State` comes
+  from `state_mut` on an `ObjMut`, which borrows the `Lvgl` access (no
+  LVGL call runs meanwhile), and because a `Send + 'static` state holds
+  no view and no `Lvgl`. Never give `DrawEvent` a view, an `Lvgl`, a
+  handle resolution or a method that reaches a shared call: the frames of
+  the refresh keep layers and tasks across the draw codes
+  (`events.toml`). Drawing calls (`lv_draw_*`) stay raw through
+  `Layer::as_ptr` until the audit proves them for the draw codes.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

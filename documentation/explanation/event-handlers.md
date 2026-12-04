@@ -44,7 +44,7 @@ tier for every event code, in `events.toml`.
 | Tier | Codes (LVGL 9.6) | Handler gets | Registered with |
 | --- | --- | --- | --- |
 | shared | input, value, state, focus, scroll, child, screen, size, style and layout codes, `DELETE`, and custom codes from `lv_event_register_id` | an `Event` with shared access | `on`, `on_with`, `on_static`, `on_fn`, `on_removable`, `on_boxed`; `ClassOptions::on_event` for every object of a custom class |
-| restricted | `HIT_TEST`, `COVER_CHECK`, `REFR_EXT_DRAW_SIZE`, `GET_SELF_SIZE`, the `DRAW_*` codes, `DRAW_TASK_ADDED` | a `QueryEvent`: the typed parameter only | `on_query`, `on_query_with`, `on_query_fn`; `ClassOptions::on_query` for every object of a custom class |
+| restricted | `HIT_TEST`, `COVER_CHECK`, `REFR_EXT_DRAW_SIZE`, `GET_SELF_SIZE`, the `DRAW_*` codes, `DRAW_TASK_ADDED` | a `QueryEvent`: the typed parameter only | `on_query`, `on_query_with`, `on_query_fn`; `ClassOptions::on_query` for every object of a custom class, and `ClassOptions::on_draw` (a `DrawEvent`) for its draw codes |
 | none | `CREATE`, and display and refresh codes (`INVALIDATE_AREA`, `REFR_*`, `RENDER_*`, `FLUSH_*`, `VSYNC`, ...) | nothing | refused |
 
 Codes that LVGL sends to displays have their own registration, described
@@ -90,7 +90,7 @@ delivered.
 ### Class event functions
 
 A custom class can give LVGL an event callback
-(`ClassOptions::on_event` and `on_query`,
+(`ClassOptions::on_event`, `on_draw` and `on_query`,
 [Define a custom class](../how-to-guides/define-a-custom-class.md#events)).
 LVGL calls the event callback of a class from `lv_obj_event_base`
 (`lv_obj_event.c:78-103`): `event_send_core` calls it for each object that
@@ -100,7 +100,14 @@ handlers. So the function of a class is one more handler of each object of
 the class, and follows the same tiers: the event function gets a
 `ClassEvent` (an `Event` and the typed object) for shared codes, the
 restricted function a `QueryEvent` for restricted codes, and neither runs
-for the codes of the none tier.
+for the codes of the none tier. The draw function is a restricted function
+for the six `DRAW_MAIN*` and `DRAW_POST*` codes. It gets a `DrawEvent`:
+the layer, the area of the object and its state, as values. A restricted
+function can read the state because nothing can change it during the
+drawing: `state_mut` borrows an `ObjMut`, which borrows the `Lvgl` access,
+so no LVGL call, and no drawing, runs while a `&mut` to the state lives.
+The state is `Send + 'static`, so it holds no view and no `Lvgl`: it gives
+the function no more than a `static` gives a restricted handler.
 
 The crate's callback first calls `lv_obj_event_base` with its own class,
 as LVGL's widgets do, so the base class processes the event before the

@@ -104,6 +104,11 @@ impl QueryEvent<'_> {
         self.e.as_ptr()
     }
 
+    /// The event, for the crate's dispatch code.
+    pub(crate) fn as_raw(&self) -> *mut sys::lv_event_t {
+        self.raw()
+    }
+
     /// The code (`lv_event_get_code`).
     pub fn code(&self) -> EventCode {
         // SAFETY: a live event, during its dispatch.
