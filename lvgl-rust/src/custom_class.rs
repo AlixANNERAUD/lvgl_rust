@@ -1,8 +1,10 @@
 //! Widget classes defined in Rust ([`custom_class!`]). A custom class adds
-//! no constructor or event callback to its base class, so the structural
-//! checks apply the rules of its nearest base class that is not a custom
-//! class (`base/structural.rs`). A class with state adds only a destructor,
-//! which drops the state.
+//! no constructor to its base class, so the structural checks apply the
+//! rules of its nearest base class that is not a custom class
+//! (`base/structural.rs`). A class with state adds a destructor, which drops
+//! the state. A class with [`ClassOptions::on_event`] or
+//! [`ClassOptions::on_query`] adds an event callback, which runs the event
+//! processing of its base class first (see [`ClassEvent`]).
 //!
 //! The state of a class is stored in the object, after the instance of its
 //! base class. A state aligned at most to the heap (`HEAP_ALIGN`, a
@@ -44,42 +46,74 @@
 //!
 //! [`custom_class!`]: macro@crate::custom_class
 
-use crate::{Error, Obj, ObjMut, Widget, base::gen_support, heap_align::HEAP_ALIGN, sys};
+use crate::{
+    Error, Event, Obj, ObjMut, QueryEvent, Widget, base::gen_support, enums::EventCode,
+    heap_align::HEAP_ALIGN, sys,
+};
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::CStr,
+    fmt,
     marker::PhantomData,
     mem::MaybeUninit,
+    ops::Deref,
     ptr::{self, NonNull},
 };
 
 #[cfg(not(lvgl_rust_views_only))]
 use crate::Owned;
 
-/// What a custom class changes from its base class. Build it in a `const`
-/// context: [`custom_class!`] stores it as [`CustomClass::OPTIONS`].
+/// What a custom class `C` changes from its base class. Build it in a
+/// `const` context: [`custom_class!`] stores it as [`CustomClass::OPTIONS`].
 ///
 /// ```no_run
-/// # use lvgl_rust::ClassOptions;
-/// const OPTIONS: ClassOptions = ClassOptions::new(c"battery").width(48).group_default(true);
+/// # use lvgl_rust::{ClassOptions, Obj, custom_class};
+/// custom_class! {
+///     struct Battery: Obj = ClassOptions::new(c"battery").width(48).group_default(true);
+/// }
 /// ```
 ///
 /// [`custom_class!`]: macro@crate::custom_class
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ClassOptions {
+pub struct ClassOptions<C> {
     name: &'static CStr,
     width: i32,
     height: i32,
     editable: Option<bool>,
     group_default: Option<bool>,
     theme_inheritable: bool,
+    on_event: Option<fn(&ClassEvent<'_, C>)>,
+    on_query: Option<fn(&QueryEvent<'_>)>,
 }
 
-impl ClassOptions {
+impl<C> Clone for ClassOptions<C> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<C> Copy for ClassOptions<C> {}
+
+impl<C> fmt::Debug for ClassOptions<C> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ClassOptions")
+            .field("name", &self.name)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("editable", &self.editable)
+            .field("group_default", &self.group_default)
+            .field("theme_inheritable", &self.theme_inheritable)
+            .field("on_event", &self.on_event.is_some())
+            .field("on_query", &self.on_query.is_some())
+            .finish()
+    }
+}
+
+impl<C> ClassOptions<C> {
     /// Options that change only the name of the class (`name` in
     /// `lv_obj_class_t`, used by LVGL's logs and object names): the class
     /// takes the default size, the editable flag and the group flag of its
-    /// base class, and the theme styles it as its base class.
+    /// base class, the theme styles it as its base class, and it has no
+    /// event callback.
     pub const fn new(name: &'static CStr) -> Self {
         Self {
             name,
@@ -88,6 +122,8 @@ impl ClassOptions {
             editable: None,
             group_default: None,
             theme_inheritable: true,
+            on_event: None,
+            on_query: None,
         }
     }
 
@@ -125,6 +161,32 @@ impl ClassOptions {
     /// object of the custom class.
     pub const fn theme_inheritable(mut self, theme_inheritable: bool) -> Self {
         self.theme_inheritable = theme_inheritable;
+        self
+    }
+
+    /// The event function of the class: LVGL calls it for every event of
+    /// every object of the class (and of its subclasses), after the event
+    /// processing of the base class and before the handlers of the object
+    /// (`lv_obj_event.c:364-370`). It is one more handler of each object,
+    /// with shared access, and the same rules: see [`ClassEvent`].
+    ///
+    /// `f` is a function or a closure without captures. Without
+    /// `on_event` and [`on_query`](ClassOptions::on_query), the class has
+    /// no event callback and its events cost nothing more than those of
+    /// its base class.
+    pub const fn on_event(mut self, f: fn(&ClassEvent<'_, C>)) -> Self {
+        self.on_event = Some(f);
+        self
+    }
+
+    /// The restricted function of the class: LVGL calls it for the query
+    /// and draw codes ([`query_handler_allowed`](crate::query_handler_allowed))
+    /// of every object of the class, after the event processing of the base
+    /// class. It gets a [`QueryEvent`], as a restricted handler
+    /// ([`Obj::on_query`]) does: the parameter of the code, and no access
+    /// to LVGL.
+    pub const fn on_query(mut self, f: fn(&QueryEvent<'_>)) -> Self {
+        self.on_query = Some(f);
         self
     }
 
@@ -241,7 +303,14 @@ impl ClassDescriptor {
             } else {
                 None
             },
-            event_cb: None,
+            // A class without event functions keeps no callback: LVGL then
+            // calls the callback of the base class directly
+            // (`lv_obj_event.c:85-96`).
+            event_cb: if options.on_event.is_some() || options.on_query.is_some() {
+                Some(class_event::<C>)
+            } else {
+                None
+            },
             name: options.name.as_ptr(),
             width_def: options.width,
             height_def: options.height,
@@ -502,6 +571,130 @@ unsafe fn state_ptr<C: CustomClass>(object: *mut sys::lv_obj_t) -> *mut C::State
     unsafe { start.add(padding).cast() }
 }
 
+/// An event delivered to the event function of a custom class
+/// ([`ClassOptions::on_event`]): the [`Event`] (through `Deref`) and the
+/// object of the class that receives it, typed.
+///
+/// The function is one more handler of every object of the class, and gets
+/// what a handler gets: shared access ([`Event::lv`]), views, and the
+/// accessors of [`Event`]. LVGL calls it only for the codes that shared
+/// handlers receive ([`handler_allowed`](crate::handler_allowed)), never for
+/// `DELETE`, and only while its object has a view: not while the object or
+/// an ancestor is being deleted, and not while the constructors of the
+/// object may still run. So it never sees its object during the creation:
+/// the events that `lv_obj_class_init_obj` sends to the object (the style
+/// refresh, the focus of the default group) arrive while the object is
+/// under construction, and LVGL 9.6 sends no `CREATE` to objects. It runs
+/// inside a callback level: past `LVGL_RUST_MAX_CALLBACK_DEPTH` nested
+/// callbacks, LVGL's processing still runs and the function is skipped.
+///
+/// LVGL runs the event processing of the base class first (for a class
+/// over `Arc`, the arc has already changed its value for a `KEY` event),
+/// then the function, then the handlers of the object. A function of a
+/// subclass runs after the function of its custom base class, once per
+/// event. [`stop_processing`](Event::stop_processing) skips the handlers
+/// of the object and the bubbling to its parent, not the functions of the
+/// subclasses. A panic in the function aborts the program: LVGL calls it
+/// through an `extern "C"` function.
+pub struct ClassEvent<'cb, C> {
+    event: &'cb Event<'cb>,
+    object: NonNull<sys::lv_obj_t>,
+    _class: PhantomData<fn() -> C>,
+}
+
+impl<'cb, C: CustomClass> ClassEvent<'cb, C> {
+    /// The object of the class that receives the event: the current target
+    /// ([`Event::current_target`]), which is the target or, when the event
+    /// bubbles, the ancestor of the target that is of this class.
+    ///
+    /// Raw code must not derive a class of its own from a class with
+    /// state: the objects of that raw class have no state written, and
+    /// `state()` would read it through this view.
+    pub fn object(&self) -> &'cb C {
+        // SAFETY: `class_event` made the view of the current target, an
+        // object of class `C` or of a subclass, for the duration of the
+        // callback. `C` is zero-sized: a non-null pointer makes a valid
+        // reference.
+        unsafe { &*self.object.as_ptr().cast::<C>() }
+    }
+}
+
+impl<'cb, C> Deref for ClassEvent<'cb, C> {
+    type Target = Event<'cb>;
+
+    fn deref(&self) -> &Event<'cb> {
+        self.event
+    }
+}
+
+/// LVGL's event callback of a class with an event function
+/// ([`ClassOptions::on_event`] or [`ClassOptions::on_query`]).
+///
+/// LVGL calls it from `lv_obj_event_base` (`lv_obj_event.c:78-103`): from
+/// `event_send_core`, for each object that receives an event, between the
+/// preprocess handlers and the other handlers of the object
+/// (`lv_obj_event.c:364-370`), and from the event callback of a subclass,
+/// which calls `lv_obj_event_base` with its own class. In both cases
+/// `lv_obj_event_base` finds this callback in the class chain of the current
+/// target, so the current target is an object of class `C` or of a subclass.
+/// LVGL's own widget callbacks rely on the same fact (`lv_arc_event` casts
+/// the target to `lv_arc_t`). While the constructors of the base classes
+/// run, and once the destructor of `C` has run, `obj->class_p` is a base
+/// class (`lv_obj_class.c:153-158, 219-230`) and LVGL does not reach this
+/// callback.
+///
+/// The callback runs the event processing of the base class first, as
+/// LVGL's widgets do, and stops if the object was deleted meanwhile:
+/// `lv_obj_destructor` marks the events of the object
+/// (`lv_event_mark_deleted`, `lv_obj.c:1523`) and `lv_obj_event_base` then
+/// returns `LV_RESULT_INVALID` (`lv_obj_event.c:100-101`). Then it runs the
+/// event function as a shared handler ([`ClassEvent`]) and the restricted
+/// function as a restricted handler ([`QueryEvent`]). The two sets of codes
+/// do not overlap.
+///
+/// The event function runs where a handler of the object would run, so the
+/// tiers of `events.toml` hold for it. A raw subclass reaches it from its
+/// own event callback: that callback must call `lv_obj_event_base` before it
+/// keeps pointers that a shared call could free, as LVGL's widgets do.
+///
+/// A panic aborts: the function is `extern "C"`.
+unsafe extern "C" fn class_event<C: CustomClass>(
+    class: *const sys::lv_obj_class_t,
+    e: *mut sys::lv_event_t,
+) {
+    // SAFETY: a live event whose current target is an object of class `C`
+    // or of a subclass (above), inside the LVGL call that sent it. LVGL
+    // passes the class whose callback this is, the descriptor of `C`.
+    if unsafe { sys::lv_obj_event_base(class, e) } != sys::lv_result_t_LV_RESULT_OK {
+        return;
+    }
+    if let Some(f) = C::OPTIONS.on_event {
+        // SAFETY: as above.
+        let code = unsafe { sys::lv_event_get_code(e) } as u32;
+        // `DELETE` is a shared code, but the object is being deleted: the
+        // view below would be refused.
+        if code != EventCode::DELETE.bits() {
+            crate::event::dispatch(e, &mut |event| {
+                // The view of the current target: none while it or an
+                // ancestor is being deleted, or while its constructors may
+                // still run. `dispatch` entered a callback level, so this
+                // never empties the construction log.
+                let Some(object) = event.current_target() else {
+                    return;
+                };
+                f(&ClassEvent {
+                    event,
+                    object: NonNull::from(object).cast(),
+                    _class: PhantomData,
+                });
+            });
+        }
+    }
+    if let Some(f) = C::OPTIONS.on_query {
+        crate::query::dispatch(e, &mut |event| f(event));
+    }
+}
+
 /// LVGL's destructor of a class whose state needs a drop: drops the state
 /// in place. LVGL calls it in `lv_obj_destruct`, after the `DELETE` event
 /// and the deletion of the children, before the destructors of the base
@@ -591,7 +784,7 @@ pub const fn check_state<S>() {
 /// [`custom_class!`]: macro@crate::custom_class
 pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
     /// What the class changes from its base class.
-    const OPTIONS: ClassOptions;
+    const OPTIONS: ClassOptions<Self>;
 
     /// The state of each object of the class, `()` for a class declared
     /// without state.
@@ -739,6 +932,24 @@ pub unsafe trait CustomClass: CustomBase<Base: CustomBase> + Sized {
 /// }
 /// ```
 ///
+/// A class with an event function ([`ClassOptions::on_event`]) handles the
+/// events of all its objects, after its base class:
+///
+/// ```no_run
+/// use lvgl_rust::{ClassEvent, ClassOptions, Obj, custom_class, enums::EventCode};
+///
+/// custom_class! {
+///     /// An object that counts its clicks.
+///     pub struct Counter: Obj { state: core::cell::Cell<u32> } = ClassOptions::new(c"counter")
+///         .on_event(|e: &ClassEvent<'_, Counter>| {
+///             if e.code() == EventCode::CLICKED {
+///                 let clicks = e.object().state();
+///                 clicks.set(clicks.get() + 1);
+///             }
+///         });
+/// }
+/// ```
+///
 /// With handles, `Handle<Battery>` is typed and `Battery` can be a component
 /// root (`documentation/how-to-guides/define-a-custom-class.md`).
 ///
@@ -841,9 +1052,10 @@ macro_rules! custom_class {
         }
 
         // SAFETY: the two creation calls are what `CustomClass::create_with`
-        // makes; the class adds no callback to its base but the destructor
-        // of its state. The chain is `WithState<Self>` for a class with
-        // state, the base's otherwise.
+        // makes; the class adds no constructor to its base, only the
+        // destructor of its state and the event callback of its options.
+        // The chain is `WithState<Self>` for a class with state, the
+        // base's otherwise.
         unsafe impl $crate::CustomBase for $name {
             type Chain = $chain;
             unsafe fn ready_class()
@@ -856,7 +1068,7 @@ macro_rules! custom_class {
         // SAFETY: the descriptor is this class's own `static`, written by
         // `ready_class` above.
         unsafe impl $crate::CustomClass for $name {
-            const OPTIONS: $crate::ClassOptions = $options;
+            const OPTIONS: $crate::ClassOptions<Self> = $options;
             type State = $state;
             fn descriptor() -> &'static $crate::ClassDescriptor {
                 static DESCRIPTOR: $crate::ClassDescriptor = $crate::ClassDescriptor::new();

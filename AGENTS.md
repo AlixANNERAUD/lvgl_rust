@@ -47,7 +47,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-sys/tests/common/mod.rs` | Shared helpers for the integration tests. |
 | `lvgl-rust-sys/tests/fixtures/font_incremental/` | Package used by the incremental rebuild test. |
 | `lvgl-rust/src/base/` | Safe core: session and token (`session.rs`), handle registry (`registry.rs`), OBJ_ID hooks (`hook.rs`), the log of objects under construction (`construction.rs`), deferred requests (`drain.rs`), the deferred-free list of the `heap` feature (`deferred.rs`), the host deletion queues of `deferred-delete` (`deferred_delete.rs`), structural checks (`structural.rs`), views and handles. |
-| `lvgl-rust/src/custom_class.rs` | Custom classes: `custom_class!`, `ClassOptions`, `CustomClass` (typed `create`), `CustomBase`, the `ClassDescriptor` statics and the list of written descriptors that the structural checks read. |
+| `lvgl-rust/src/custom_class.rs` | Custom classes: `custom_class!`, `ClassOptions`, `CustomClass` (typed `create`), `CustomBase`, the `ClassDescriptor` statics and the list of written descriptors that the structural checks read, and the class event callback (`class_event`, `ClassEvent`). |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
 | `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
@@ -293,6 +293,19 @@ What the suites cover:
   `Lvgl::enter` after a raw deletion) deletes it. The drop at `lv_deinit`
   is in `lifecycle.rs`. `mise run test-asan` runs every `lvgl-rust` test,
   these two files included.
+- `lvgl-rust/tests/custom_class_events.rs`: `ClassOptions::on_event`
+  and `on_query` against LVGL, with no handles (also views-only): the
+  function sees its object, its state and the target of a bubbled event,
+  and runs before the handlers of the object; it never runs during the
+  creation (the restricted function does: the style refresh of
+  `lv_obj_class_init_obj` sends `REFR_EXT_DRAW_SIZE`) nor for `DELETE`;
+  a subclass runs the function of its base once and first, also without
+  a function of its own, and so does a raw subclass that calls
+  `lv_obj_event_base`; a raw handler that deletes the object inside the
+  base processing (`VALUE_CHANGED` of a checkable object) stops the
+  function for the outer `KEY`; recursion stops at the depth limit; a
+  class over `Arc` sees the new value at `KEY`; a restricted function
+  answers `GET_SELF_SIZE`.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -400,7 +413,10 @@ What the suites cover:
   base (`custom_class_upcast_to_unrelated`), `state_mut` called while a
   reference from `state()` is alive
   (`custom_class_state_borrowed_across_state_mut`, E0502), or on a view
-  (`custom_class_state_mut_on_view`). Ignored by plain `cargo test`
+  (`custom_class_state_mut_on_view`), and class event functions that make
+  an exclusive call (`custom_class_event_exclusive_call`), capture a value
+  (`custom_class_event_capturing_closure`) or belong to another class
+  (`custom_class_event_other_class`). Ignored by plain `cargo test`
   (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
@@ -924,8 +940,8 @@ review the `access.toml` and `events.toml` diffs.
   to the screens loaded later (a shared call: the screen's list is not the
   one LVGL walks, and `Obj::on` returns `Busy` otherwise). Do not add a
   display-level child event.
-- **Custom classes.** `custom_class!` writes no constructor or event
-  callback into the descriptor (`lvgl_sys_obj_class_init`), so an object
+- **Custom classes.** `custom_class!` writes no constructor into the
+  descriptor (`lvgl_sys_obj_class_init`), so an object
   of a custom class is an object of its base class, and `structural.rs` (`rule_class`)
   applies the rules of the nearest base that is not a custom class. A
   base must implement `CustomBase`: `CustomClass::create` makes only
@@ -982,6 +998,22 @@ review the `access.toml` and `events.toml` diffs.
   V), so never before it is written or after it is dropped. Raw code
   must never create objects of a class with state, nor derive a raw
   class from one: the state would be unwritten.
+- **Class event callbacks.** `ClassOptions::on_event` and `on_query`
+  make `ready` write `class_event::<C>` as the descriptor's `event_cb`;
+  without them it stays NULL (no cost: `lv_obj_event_base` skips the
+  class). `class_event` calls `lv_obj_event_base(C::class(), e)` first
+  and returns on `LV_RESULT_INVALID` (the object was deleted), then runs
+  the event function through `event::dispatch` (the shared tier, a
+  callback level) for every code but `DELETE`, only when
+  `Event::current_target()` gives a view (not under construction, no
+  deleting ancestor), and the restricted function through
+  `query::dispatch`. It reads the functions from `C::OPTIONS`, a
+  constant, so the descriptor keeps its 72 B. `ClassOptions<C>` is
+  generic so that a function of another class does not compile. The
+  function runs where a handler of the object runs
+  (`lv_obj_event.c:364-370`), which is why the tiers of `events.toml`
+  hold for it: never call it from another place, and never give it
+  more than a handler gets.
 - **Deferred deletion queues.** `deferred_delete.rs` touches its queues
   and links only inside `locked` (`critical_section::with`, a loom mutex
   under loom): no atomics there. The drain deletes outside the section;

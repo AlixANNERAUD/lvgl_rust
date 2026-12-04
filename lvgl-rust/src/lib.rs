@@ -210,7 +210,7 @@ pub use custom_class::{
     ClassDescriptor, NoState, StateChain, WithState, check_state as check_custom_class_state,
     state_of as custom_class_state,
 };
-pub use custom_class::{ClassOptions, CustomBase, CustomClass, StateInit};
+pub use custom_class::{ClassEvent, ClassOptions, CustomBase, CustomClass, StateInit};
 pub use display::{
     Display, DisplayCell, DisplayFormat, DrawBuffers, Flush, FlushDone, FlushRequest, RenderMode,
     Rotation,

@@ -1,0 +1,23 @@
+error[E0308]: mismatched types
+  --> tests/compile-fail/custom_class_event_capturing_closure.rs:8:41
+   |
+ 8 |       ClassOptions::new(c"lamp").on_event(move |_: &ClassEvent<'_, Lamp>| {
+   |  ________________________________--------_^
+   | |                                |
+   | |                                arguments to this method are incorrect
+ 9 | |         let _ = level;
+10 | |     })
+   | |_____^ expected fn pointer, found closure
+   |
+   = note: expected fn pointer `for<'a, 'b> fn(&'a ClassEvent<'b, Lamp>)`
+                 found closure `{closure@$DIR/tests/compile-fail/custom_class_event_capturing_closure.rs:8:41: 8:72}`
+note: closures can only be coerced to `fn` types if they do not capture any variables
+  --> tests/compile-fail/custom_class_event_capturing_closure.rs:9:17
+   |
+ 9 |         let _ = level;
+   |                 ^^^^^ `level` captured here
+note: method defined here
+  --> src/custom_class.rs
+   |
+   |     pub const fn on_event(mut self, f: fn(&ClassEvent<'_, C>)) -> Self {
+   |                  ^^^^^^^^
