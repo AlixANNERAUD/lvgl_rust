@@ -186,8 +186,10 @@ fn recursion_stops_at_the_depth_limit() {
         })
         .unwrap();
     send(object, EventCode::REFRESH);
-    // `LVGL_RUST_MAX_CALLBACK_DEPTH` defaults to 16.
-    assert_eq!(DEPTH.load(Relaxed), 16);
+    // `LVGL_RUST_MAX_CALLBACK_DEPTH` of the build, 16 by default.
+    let limit = option_env!("LVGL_RUST_MAX_CALLBACK_DEPTH")
+        .map_or(16, |depth| depth.trim().parse().unwrap_or(16));
+    assert_eq!(DEPTH.load(Relaxed), limit);
     lv.edit(last).unwrap().delete().unwrap();
 }
 
