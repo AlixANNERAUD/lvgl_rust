@@ -694,8 +694,9 @@ mod state {
     /// invent to call `Lvgl::enter`.
     struct Intruder;
 
-    // SAFETY: `enter` checks the state of the session itself; the value is
-    // never borrowed for `'static`.
+    // SAFETY: `Intruder` locks nothing itself. The tests that use it hold
+    // the lock of `guard` (the mutual exclusion the contract asks for) for
+    // as long as a value exists, and never leak one for `'static`.
     unsafe impl LvglAccess for Intruder {}
 
     /// A state whose drop tries to start a session.
@@ -1334,7 +1335,7 @@ mod state {
     }
 
     #[test]
-    fn a_state_in_a_class_over_arc_sits_at_the_end_of_the_arc() {
+    fn a_state_in_a_class_over_arc_sits_at_the_arc_size_rounded_up() {
         let mut guard = guard();
         let mut lv = session(&mut guard);
         dropped();
@@ -1415,8 +1416,11 @@ mod state {
         // refuses: the next test checks the level of the destructor.
         assert_eq!(entered(), [Some(Error::Reentrant)]);
         edit::<Obj>(&mut lv, parent).delete().unwrap();
-        // The level was left.
-        assert_eq!(Lvgl::enter(&mut Intruder).err(), Some(Error::Reentrant));
+        // The level was left: once the caller's session ends, a session
+        // starts.
+        drop(lv);
+        let lv = session(&mut guard);
+        drop(lv);
     }
 
     #[test]
@@ -1426,7 +1430,9 @@ mod state {
         entered();
         let parent = container(&mut lv);
         let spy = new_spy(&mut lv, parent);
-        // Raw deletion with the session held.
+        // Raw deletion with the session held. As in the safe case, the
+        // held session already refuses, so this part does not prove the
+        // level of the destructor.
         // SAFETY: a live object, session held, outside a callback.
         unsafe { sys::lv_obj_delete(spy) };
         assert_eq!(entered(), [Some(Error::Reentrant)]);

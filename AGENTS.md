@@ -269,10 +269,13 @@ What the suites cover:
   16, or `LV_STDLIB_CUSTOM` of `test-allocator`) that assertion is
   skipped, and it does not apply to a `u64` whose alignment is at most a
   pointer. Under every heap, `check_paddings` asserts that no padding is
-  larger than the slack. `a_state_in_a_class_over_arc_sits_at_the_end_of_the_arc`
-  (class `Spinner`, a state that is not over-aligned) checks that the
-  state starts at the arc instance size rounded up to its alignment and
-  that `lv_arc_*` calls leave it alone. The drop of a state calls
+  larger than the slack.
+
+  Other state tests in the same module:
+  `a_state_in_a_class_over_arc_sits_at_the_arc_size_rounded_up` (class
+  `Spinner`, a state that is not over-aligned) checks that the state
+  starts at the arc instance size rounded up to its alignment and that
+  `lv_arc_*` calls leave it alone. The drop of a state calls
   `Lvgl::enter`: `a_drop_started_by_safe_code_cannot_enter_a_session` and
   `a_drop_started_by_raw_code_cannot_enter_a_session` record its result in
   a static and expect `Error::Reentrant`. The session of the caller
@@ -286,7 +289,8 @@ What the suites cover:
   the deletion the object is still a child but its handle is dead (the
   request is recorded), and the next drain (`timer_handler`, or
   `Lvgl::enter` after a raw deletion) deletes it. The drop at `lv_deinit`
-  is in `lifecycle.rs`. `mise run test-asan` runs both.
+  is in `lifecycle.rs`. `mise run test-asan` runs `custom_classes.rs` and
+  `lifecycle.rs`.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
