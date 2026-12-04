@@ -125,20 +125,23 @@ pub(crate) fn run<C: CustomClass>(event: &QueryEvent<'_>, f: fn(&DrawEvent<'_, C
     let Some(layer) = event.layer() else {
         return;
     };
-    // SAFETY: a live event during its dispatch. These codes never bubble,
-    // so the current target is the target, an object of class `C` or of a
-    // subclass (LVGL found the callback of `C` in its class chain).
+    // SAFETY: a live event during its dispatch. These codes neither bubble
+    // nor trickle, so the current target is the target, an object of class
+    // `C` or of a subclass (LVGL found the callback of `C` in its class
+    // chain).
     let object = unsafe { sys::lv_event_get_current_target_obj(event.as_raw()) };
-    // The checks of a view: not while the object's constructors may still
-    // run, and not while it or an ancestor is being deleted (the state is
-    // dropped in the deletion). No view is made: `dispatch` entered a
-    // callback level, so this never empties the construction log.
-    if getter_view(object).is_none() {
-        return;
-    }
     let Some(object) = NonNull::new(object) else {
         return;
     };
+    // The checks of a view: not while the object's constructors may still
+    // run, and not while it or an ancestor is being deleted (the state is
+    // dropped in the deletion). `getter_view` makes a view and the check
+    // drops it at once. `dispatch` entered a callback level, so it never
+    // empties the construction log. The raw pointer is kept: a pointer
+    // made from the zero-sized view would cover no byte of the object.
+    if getter_view(object.as_ptr()).is_none() {
+        return;
+    }
     f(&DrawEvent {
         event,
         layer,
