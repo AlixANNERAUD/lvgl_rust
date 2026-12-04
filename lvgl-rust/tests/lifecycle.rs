@@ -45,6 +45,11 @@ fn init_enter_deinit() {
     // `lv_deinit` deletes the objects of a custom class with state: their
     // states are dropped there.
     Meter::create(&mut lv.screen_active_mut().unwrap(), Level).unwrap();
+    // A state that is not zero-sized sits at an offset in the instance:
+    // `deinit` reads it there.
+    let mut screen = lv.screen_active_mut().unwrap();
+    let counter = Counter::create(&mut screen, Stamp(0xCAFE)).unwrap();
+    assert_eq!(counter.state().0, 0xCAFE);
     #[cfg(not(lvgl_rust_views_only))]
     let owned = lv.create_screen().unwrap();
     // Owned sources retired during `deinit` (after its last drain) are
@@ -124,6 +129,8 @@ fn init_enter_deinit() {
 
     Lvgl::deinit(lv).unwrap();
     assert_eq!(LEVEL_DROPS.load(Relaxed), 1);
+    assert_eq!(STAMP_DROPS.load(Relaxed), 1);
+    assert_eq!(STAMP_VALUE.load(Relaxed), 0xCAFE);
     let expected = if cfg!(feature = "heap") { 2 } else { 1 };
     assert_eq!(DISPLAY_DELETES.load(Relaxed), expected);
     #[cfg(feature = "heap")]
@@ -171,6 +178,25 @@ impl Drop for Level {
 custom_class! {
     /// A class with state.
     struct Meter: Obj { state: Level } = ClassOptions::new(c"meter");
+}
+
+/// A state with a value, so that it is not zero-sized: it lies at an offset
+/// after the instance of `Obj`. Its drop records the value it reads there.
+struct Stamp(u32);
+
+static STAMP_DROPS: AtomicU32 = AtomicU32::new(0);
+static STAMP_VALUE: AtomicU32 = AtomicU32::new(0);
+
+impl Drop for Stamp {
+    fn drop(&mut self) {
+        STAMP_VALUE.store(self.0, Relaxed);
+        STAMP_DROPS.fetch_add(1, Relaxed);
+    }
+}
+
+custom_class! {
+    /// A class whose state is not zero-sized.
+    struct Counter: Obj { state: Stamp } = ClassOptions::new(c"counter");
 }
 
 struct Panel;

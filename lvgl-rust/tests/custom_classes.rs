@@ -677,6 +677,57 @@ mod state {
         pub struct Ring: Arc { state: Wide } = ClassOptions::new(c"ring");
     }
 
+    custom_class! {
+        /// A state that is not over-aligned, over a generated widget.
+        pub struct Spinner: Arc { state: Probe } = ClassOptions::new(c"spinner");
+    }
+
+    /// What `Lvgl::enter` returned inside each drop of an `Entry`, in
+    /// order. Written under the lock; each test empties it first.
+    static ENTERED: Mutex<Vec<Option<Error>>> = Mutex::new(Vec::new());
+
+    fn entered() -> Vec<Option<Error>> {
+        std::mem::take(&mut *ENTERED.lock().unwrap())
+    }
+
+    /// An access that no session backs, as code inside a destructor would
+    /// invent to call `Lvgl::enter`.
+    struct Intruder;
+
+    // SAFETY: `Intruder` locks nothing itself. The tests that use it hold
+    // the lock of `guard` for as long as a value exists and never leak one
+    // for `'static`. They call `Lvgl::enter` with it only inside a state's
+    // drop, where a held session or the destructor's callback level makes
+    // it fail, so no session ever runs under `Intruder`.
+    unsafe impl LvglAccess for Intruder {}
+
+    /// A state whose drop tries to start a session.
+    pub struct Entry(#[allow(dead_code)] u8);
+
+    impl Drop for Entry {
+        fn drop(&mut self) {
+            ENTERED
+                .lock()
+                .unwrap()
+                .push(Lvgl::enter(&mut Intruder).err());
+        }
+    }
+
+    custom_class! {
+        /// A class whose state calls `Lvgl::enter` when it drops.
+        pub struct Spy: Obj { state: Entry } = ClassOptions::new(c"spy");
+    }
+
+    /// A state that owns another object. `Owned` is `Send`, as a state must be.
+    #[cfg(not(lvgl_rust_views_only))]
+    pub struct Keeper(#[allow(dead_code)] lvgl_rust::Owned<Obj>);
+
+    #[cfg(not(lvgl_rust_views_only))]
+    custom_class! {
+        /// A class whose state owns another object.
+        pub struct Warden: Obj { state: Keeper } = ClassOptions::new(c"warden");
+    }
+
     /// Fits the state check (at most 65,535 bytes), but not with the
     /// instance of `Obj` before it. (An instance that fits but that LVGL's
     /// heap cannot hold would stop in `LV_ASSERT_MALLOC`, which loops.)
@@ -1283,6 +1334,184 @@ mod state {
         ids.retain(|&id| id != 0);
         ids.sort_unstable();
         assert_eq!(ids, (2..=16).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_state_in_a_class_over_arc_sits_at_the_arc_size_rounded_up() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        dropped();
+        let parent = container(&mut lv);
+        // SAFETY: the class of `Arc` is always written.
+        let arc =
+            unsafe { sys::lvgl_sys_obj_class_instance_size(&raw const sys::lv_arc_class) } as usize;
+        // A state that is not over-aligned sits at the end of the base
+        // instance, rounded up to its own alignment: no slack, no padding.
+        let offset = arc.next_multiple_of(align_of::<Probe>());
+        let mut objects = Vec::new();
+        for id in 1..=8 {
+            let mut parent = edit::<Obj>(&mut lv, parent);
+            let spinner = Spinner::create(&mut parent, Probe::new(id)).unwrap();
+            let object = spinner.as_ptr();
+            let address = spinner.state() as *const Probe as usize;
+            assert_eq!(address, object.addr() + offset);
+            assert_inside(object, Spinner::class(), address, size_of::<Probe>(), arc);
+            // SAFETY: a written class.
+            let instance =
+                unsafe { sys::lvgl_sys_obj_class_instance_size(Spinner::class()) } as usize;
+            assert_eq!(instance, offset + size_of::<Probe>());
+            objects.push(object);
+            shift_the_heap(&mut parent, id as usize);
+        }
+        for (index, &object) in objects.iter().enumerate() {
+            let id = index as u32 + 1;
+            // The arc's calls leave the state alone, and the state's
+            // changes leave the arc alone.
+            // SAFETY: a live arc, session held.
+            unsafe {
+                sys::lv_arc_set_range(object, 0, 1000);
+                sys::lv_arc_set_value(object, 900);
+                sys::lv_arc_set_bg_angles(object, 10, 350);
+            }
+            let mut view = edit::<Spinner>(&mut lv, object);
+            assert_eq!(
+                (view.view().state().id, view.view().state().value.get()),
+                (id, id * 10)
+            );
+            view.state_mut().value.set(u32::MAX);
+            // SAFETY: as above.
+            unsafe {
+                assert_eq!(sys::lv_arc_get_value(object), 900);
+                assert_eq!(sys::lv_arc_get_bg_angle_start(object), 10);
+                assert_eq!(sys::lv_arc_get_bg_angle_end(object), 350);
+            }
+            assert_eq!(view.view().state().value.get(), u32::MAX);
+        }
+        assert!(dropped().is_empty());
+        let first = objects[0];
+        edit::<Spinner>(&mut lv, first).delete().unwrap();
+        assert_eq!(dropped(), [1]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        let mut ids = dropped();
+        // `shift_the_heap` made objects whose state has the id 0.
+        ids.retain(|&id| id != 0);
+        ids.sort_unstable();
+        assert_eq!(ids, (2..=8).collect::<Vec<_>>());
+    }
+
+    /// A new `Spy` under `parent`.
+    fn new_spy(lv: &mut Lvgl, parent: *mut sys::lv_obj_t) -> *mut sys::lv_obj_t {
+        Spy::create(&mut edit::<Obj>(lv, parent), Entry(1))
+            .unwrap()
+            .as_ptr()
+    }
+
+    #[test]
+    fn a_drop_started_by_safe_code_cannot_enter_a_session() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        entered();
+        let parent = container(&mut lv);
+        let spy = new_spy(&mut lv, parent);
+        edit::<Spy>(&mut lv, spy).delete().unwrap();
+        // The session of the caller is held, so `entered` alone already
+        // refuses: the next test checks the level of the destructor.
+        assert_eq!(entered(), [Some(Error::Reentrant)]);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        // The level was left: once the caller's session ends, a session
+        // starts.
+        drop(lv);
+        let lv = session(&mut guard);
+        drop(lv);
+    }
+
+    #[test]
+    fn a_drop_started_by_raw_code_cannot_enter_a_session() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        entered();
+        let parent = container(&mut lv);
+        let spy = new_spy(&mut lv, parent);
+        // Raw deletion with the session held. As in the safe case, the
+        // held session already refuses, so this part does not prove the
+        // level of the destructor.
+        // SAFETY: a live object, session held, outside a callback.
+        unsafe { sys::lv_obj_delete(spy) };
+        assert_eq!(entered(), [Some(Error::Reentrant)]);
+        let spy = new_spy(&mut lv, parent);
+        // Raw deletion at depth 0 by code that holds LVGL without a session
+        // (the lock serializes the tests): only the level of the destructor
+        // refuses the session here.
+        drop(lv);
+        // SAFETY: a live object; the test holds the lock, and LVGL runs
+        // nowhere else.
+        unsafe { sys::lv_obj_delete(spy) };
+        assert_eq!(entered(), [Some(Error::Reentrant)]);
+        // The level is left: a session starts.
+        let mut lv = session(&mut guard);
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+        assert_eq!(entered(), []);
+    }
+
+    /// The children of `parent`: a `Warden` that owns the other one, and the
+    /// owned object. Returns the pointer of the `Warden` and the handle of
+    /// the owned object.
+    #[cfg(not(lvgl_rust_views_only))]
+    fn warden_with_owned(
+        lv: &mut Lvgl,
+        parent: *mut sys::lv_obj_t,
+    ) -> (*mut sys::lv_obj_t, lvgl_rust::Handle<Obj>) {
+        let other = Obj::create_owned(&mut edit::<Obj>(lv, parent)).unwrap();
+        let handle = other.handle();
+        let warden = Warden::create(&mut edit::<Obj>(lv, parent), Keeper(other))
+            .unwrap()
+            .as_ptr();
+        // SAFETY: a live object, session held.
+        assert_eq!(unsafe { sys::lv_obj_get_child_count(parent) }, 2);
+        (warden, handle)
+    }
+
+    #[cfg(not(lvgl_rust_views_only))]
+    #[test]
+    fn an_owned_dropped_by_a_state_is_deleted_at_the_next_drain() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        let parent = container(&mut lv);
+        let (warden, handle) = warden_with_owned(&mut lv, parent);
+        edit::<Warden>(&mut lv, warden).delete().unwrap();
+        // `Owned::drop` ran inside the destructor and only recorded a
+        // request: the object is still a child, but its handle is already
+        // dead.
+        // SAFETY: a live object, session held.
+        assert_eq!(unsafe { sys::lv_obj_get_child_count(parent) }, 1);
+        assert!(handle.get(&lv).is_err());
+        lv.timer_handler();
+        // SAFETY: as above.
+        assert_eq!(unsafe { sys::lv_obj_get_child_count(parent) }, 0);
+        assert!(handle.get(&lv).is_err());
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
+    }
+
+    #[cfg(not(lvgl_rust_views_only))]
+    #[test]
+    fn an_owned_dropped_by_a_state_in_a_raw_deletion_waits_for_the_drain() {
+        let mut guard = guard();
+        let mut lv = session(&mut guard);
+        let parent = container(&mut lv);
+        let (warden, handle) = warden_with_owned(&mut lv, parent);
+        drop(lv);
+        // SAFETY: a live object; the test holds the lock, and LVGL runs
+        // nowhere else.
+        unsafe { sys::lv_obj_delete(warden) };
+        // No session started since, so nothing drained.
+        // SAFETY: as above.
+        assert_eq!(unsafe { sys::lv_obj_get_child_count(parent) }, 1);
+        let mut lv = session(&mut guard);
+        // `Lvgl::enter` carried out the request.
+        // SAFETY: as above.
+        assert_eq!(unsafe { sys::lv_obj_get_child_count(parent) }, 0);
+        assert!(handle.get(&lv).is_err());
+        edit::<Obj>(&mut lv, parent).delete().unwrap();
     }
 
     #[test]

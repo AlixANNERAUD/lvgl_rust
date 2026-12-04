@@ -269,8 +269,30 @@ What the suites cover:
   16, or `LV_STDLIB_CUSTOM` of `test-allocator`) that assertion is
   skipped, and it does not apply to a `u64` whose alignment is at most a
   pointer. Under every heap, `check_paddings` asserts that no padding is
-  larger than the slack. The drop at `lv_deinit` is
-  in `lifecycle.rs`. `mise run test-asan` runs both.
+  larger than the slack.
+
+  Other state tests in the same module:
+  `a_state_in_a_class_over_arc_sits_at_the_arc_size_rounded_up` (class
+  `Spinner`, a state that is not over-aligned) checks that the state
+  starts at the arc instance size rounded up to its alignment and that
+  `lv_arc_*` calls leave it alone. The drop of a state calls
+  `Lvgl::enter`: `a_drop_started_by_safe_code_cannot_enter_a_session` and
+  `a_drop_started_by_raw_code_cannot_enter_a_session` record its result in
+  a static and expect `Error::Reentrant`. The session of the caller
+  already refuses in the safe case and in the raw case with the session
+  held. The raw case after the session was dropped (raw code that holds
+  LVGL under the lock, at depth 0) is the one that proves the callback
+  level of `drop_state`: without the level, `enter` succeeds there. Both
+  tests then end the session and check that a new one starts, so the
+  level is left after the drop.
+  `an_owned_dropped_by_a_state_is_deleted_at_the_next_drain` and
+  `an_owned_dropped_by_a_state_in_a_raw_deletion_waits_for_the_drain` (not
+  views-only) give the state an `Owned` of another object: right after
+  the deletion the object is still a child but its handle is dead (the
+  request is recorded), and the next drain (`timer_handler`, or
+  `Lvgl::enter` after a raw deletion) deletes it. The drop at `lv_deinit`
+  is in `lifecycle.rs`. `mise run test-asan` runs every `lvgl-rust` test,
+  these two files included.
 - `lvgl-rust/tests/clients.rs`: the per-client handle table of
   `documentation/how-to-guides/host-several-clients.md` (its `host`
   module is the guide's code: keep the two in step).
@@ -355,7 +377,9 @@ What the suites cover:
   `deinit`, a boxed closure is dropped there, and a handler that
   invalidates an object at `DELETE` sends events to the display after the
   boxed closure is dropped (its block must stay readable: run under
-  `mise run test-asan`).
+  `mise run test-asan`). Two classes with state: one of size 0 and one
+  with a `u32` (not zero-sized, so `deinit` finds it at the offset in the
+  instance), which must be dropped once with its value.
 - `lvgl-rust/tests/compile_fail.rs`: trybuild cases
   (`tests/compile-fail/**/*.rs`, with `async/` and `heap/` for those
   features) that must fail to build, each with its expected `.stderr`: views
@@ -373,7 +397,10 @@ What the suites cover:
   class over a base that is not a `CustomBase` (`TileView`:
   `custom_class_unsupported_base`, `MsgBox`:
   `custom_class_message_box_base`) or upcast to a class that is not its
-  base (`custom_class_upcast_to_unrelated`). Ignored by plain `cargo test`
+  base (`custom_class_upcast_to_unrelated`), `state_mut` called while a
+  reference from `state()` is alive
+  (`custom_class_state_borrowed_across_state_mut`, E0502), or on a view
+  (`custom_class_state_mut_on_view`). Ignored by plain `cargo test`
   (rustc's messages change between versions); `mise run
   test-compile-fail` runs it on a pinned compiler. When raising that
   version, or after changing a message the cases hit, refresh the snapshots
