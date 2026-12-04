@@ -199,6 +199,7 @@ mod drawing {
     static CODES: Mutex<Vec<EventCode>> = Mutex::new(Vec::new());
     static COORDS: Mutex<Option<sys::lv_area_t>> = Mutex::new(None);
     static CLIP: Mutex<Option<sys::lv_area_t>> = Mutex::new(None);
+    static BUFFER_AREA: Mutex<Option<sys::lv_area_t>> = Mutex::new(None);
     static DRAW_STEP: AtomicU32 = AtomicU32::new(0);
 
     fn swatch_draw(e: &DrawEvent<'_, Swatch>) {
@@ -210,6 +211,7 @@ mod drawing {
         let coords = e.coords();
         *COORDS.lock().unwrap() = Some(coords);
         *CLIP.lock().unwrap() = Some(e.layer().clip_area());
+        *BUFFER_AREA.lock().unwrap() = Some(e.layer().buffer_area());
         let paint = e.state();
         paint.draws.set(paint.draws.get() + 1);
         // Inside the border of the base object.
@@ -246,15 +248,24 @@ mod drawing {
         object
     }
 
+    /// The extra draw size the first test asks for.
+    const EXTRA: i32 = 9;
+
     #[test]
     fn the_function_draws_the_state_in_the_area_of_the_object() {
         let mut guard = guard();
         let mut lv = session(&mut guard);
         let object = new_swatch(&mut lv, RED);
+        // An extra draw size, so that the clip area differs from the object.
+        // SAFETY: session held, a live object.
+        unsafe {
+            sys::lv_obj_set_ext_draw_size(object, EXTRA);
+            sys::lv_obj_refresh_ext_draw_size(object);
+        }
         CODES.lock().unwrap().clear();
         render(&mut lv);
         let codes = CODES.lock().unwrap().clone();
-        // The six codes, in the order `lv_obj_refr` sends them
+        // The six codes, in the order `lv_obj_redraw` sends them
         // (`lv_refr.c:131-133, 165-167`): the object has no child.
         assert_eq!(
             codes,
@@ -272,11 +283,30 @@ mod drawing {
         let corners = |a: sys::lv_area_t| (a.x1, a.y1, a.x2, a.y2);
         assert_eq!(corners(coords), corners(expected));
         assert_eq!(corners(coords), (20, 30, 79, 69));
-        // `lv_obj_refr` clips to the object, extended by its extra draw
-        // size: the clip area overlaps the object.
+        // `lv_obj_redraw` limits the clip area to the object extended by its
+        // extra draw size (`lv_refr.c:118-129`). The whole screen is
+        // invalid, so the clip area is that extended area (the object is
+        // far from the screen edges).
+        // SAFETY: session held, a live object.
+        let style_size = unsafe { sys::lv_obj_calculate_ext_draw_size(object, 0) };
+        let extra = EXTRA.max(style_size);
         let clip = CLIP.lock().unwrap().unwrap();
-        assert!(clip.x1 <= coords.x1 + 4 && clip.x2 >= coords.x2 - 4);
-        assert!(clip.y1 <= coords.y1 + 4 && clip.y2 >= coords.y2 - 4);
+        assert_eq!(
+            corners(clip),
+            (
+                coords.x1 - extra,
+                coords.y1 - extra,
+                coords.x2 + extra,
+                coords.y2 + extra
+            )
+        );
+        // The buffer of the layer holds everything drawn into it: the clip
+        // area, and so the object. It lies on the screen.
+        let buffer = BUFFER_AREA.lock().unwrap().unwrap();
+        assert!(buffer.x1 <= clip.x1 && buffer.y1 <= clip.y1);
+        assert!(buffer.x2 >= clip.x2 && buffer.y2 >= clip.y2);
+        assert!(buffer.x1 >= 0 && buffer.y1 >= 0);
+        assert!(buffer.x2 < WIDTH as i32 && buffer.y2 < HEIGHT as i32);
         // The fill is drawn over the background of the base object.
         assert_eq!(pixel(50, 50), bytes_of(RED));
         assert_ne!(pixel(10, 10), bytes_of(RED));
