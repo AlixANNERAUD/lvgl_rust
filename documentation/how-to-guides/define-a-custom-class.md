@@ -8,9 +8,9 @@ deletes them like any other widget.
 A custom class is a class descriptor (`lv_obj_class_t`) that lvgl-rust
 owns, made by the `custom_class!` macro. It changes only what
 `ClassOptions` sets (name, default size, editable and group flags, theme
-inheritance) and, optionally, adds a state: a Rust value in each object.
-It has no constructor or event callback of its own: its objects are
-objects of its base class.
+inheritance, event functions) and, optionally, adds a state: a Rust value
+in each object. It has no constructor of its own: its objects are objects
+of its base class.
 
 ## What you need
 
@@ -90,7 +90,29 @@ objects of its base class.
    A view gives `&Level`: change it through `Cell`, `RefCell` and similar
    types. `ObjMut<'_, Gauge>::state_mut` gives `&mut Level` with
    exclusive access. See [State](#state).
-5. Make the class the root of a component, so the component has a typed
+5. Optionally, give the class an event function. LVGL calls it for every
+   event of every object of the class, after the base class has processed
+   the event:
+
+   ```rust
+   use lvgl_rust::{ClassEvent, ClassOptions, Obj, custom_class, enums::EventCode};
+
+   fn gauge_event(e: &ClassEvent<'_, Gauge>) {
+       if e.code() == EventCode::CLICKED {
+           let level = &e.object().state().percent;
+           level.set(level.get().saturating_add(5).min(100));
+       }
+   }
+
+   custom_class! {
+       pub struct Gauge: Obj { state: Level } =
+           ClassOptions::new(c"gauge").on_event(gauge_event);
+   }
+   ```
+
+   The function gets a `ClassEvent`: the `Event` of a handler and
+   `object()`, the object of the class, typed. See [Events](#events).
+6. Make the class the root of a component, so the component has a typed
    root handle and goes with it:
 
    ```rust
@@ -119,7 +141,9 @@ and the drop of the state on each deletion path. It also checks theme
 inheritance, the refusals inside closed widgets and that a subclass that
 raw code defines over a custom class stays external. Classes over `Arc`,
 `TextArea`, `Roller`, `TabView`, `Keyboard` and `Table` check the widget
-bases.
+bases. `lvgl-rust/tests/custom_class_events.rs` checks the event
+functions: the codes and objects they see, their order, subclasses, the
+depth limit and a class over `Arc`.
 
 ## Choose the base class
 
@@ -234,7 +258,55 @@ The object and its states then stay alive in the tree, and nothing drops
 them. Delete its parent or clean the parent to drop them, or use `create`
 and call `own()` when a slot is free.
 
+## Events
+
+`ClassOptions::on_event(f)` gives the class an event callback. `f` is a
+function, or a closure without captures, that takes
+`&ClassEvent<'_, Class>`. LVGL calls the callback of a class for each
+event of an object of the class, and the crate's callback does this:
+
+1. It calls the event processing of the base class first
+   (`lv_obj_event_base`), as LVGL's widgets do. For a class over `Arc`,
+   the arc has already changed its value when `f` sees a `KEY` event. If
+   the object was deleted during that processing, `f` does not run.
+2. It calls `f` for the codes that shared handlers receive
+   (`handler_allowed`), except `DELETE`, and only while the object has a
+   view: not while it or an ancestor is being deleted, and not while its
+   constructors may still run. `f` then runs as a handler of the object,
+   with shared access (`e.lv()`), inside a callback level.
+
+`f` runs before the handlers of the object (`Obj::on`) and, for an event
+that bubbles, for each ancestor of the class with that ancestor as
+`object()` and the child as `target()`. A subclass with its own function
+runs the function of its custom base class first, once.
+`stop_processing` skips the handlers of the object and the bubbling, not
+the functions of subclasses.
+
+`ClassOptions::on_query(f)` gives the restricted codes (query and draw
+codes) to `f`, as `Obj::on_query` does: `f` takes `&QueryEvent<'_>` and
+gets the parameter of the code only, with no access to LVGL and no view.
+It runs also while the object is under construction: LVGL asks the new
+object for its size and its extra draw size during the creation.
+
+A class without `on_event` and `on_query` has no callback: LVGL calls the
+callback of the base class directly, and the events of its objects cost
+nothing more. With them, every event of the class's objects goes through
+the callback, draw events included: keep `f` short.
+
 ## Pitfalls
+
+- **The event function is not a constructor.** It never sees its object
+  during the creation: LVGL 9.6 sends no `CREATE` to objects, and the
+  events that `lv_obj_class_init_obj` sends to the new object arrive
+  while it is under construction. Set up the object after `create`
+  returns, or in `create` of a wrapper function.
+- **The event function has shared access only.** It cannot make an
+  exclusive call (delete, create, move) directly. Use `delete_later`, or
+  `Lvgl::post` for exclusive work, as in a handler.
+- **A raw subclass reaches the event function.** A class that raw code
+  derives from a class with `on_event` must call `lv_obj_event_base`
+  from its own event callback before it keeps pointers that a shared call
+  could free: the function of the custom class runs inside that call.
 
 - **Only `CustomBase` classes are bases.** `Obj`, custom classes and
   the widgets listed above are. The creation of other widgets does more
@@ -277,7 +349,8 @@ and call `own()` when a slot is free.
   can update its own data, drop an `Owned` (the deletion it requests runs
   at the next drain) or queue a notification. A panic in it aborts the
   program.
-- **`RefCell` panics when two borrows overlap.** A handler that runs while
+- **`RefCell` panics when two borrows overlap.** A handler or an event
+  function that runs while
   the state is borrowed (a re-entrant event) and calls `borrow_mut` again
   panics. The crate's callbacks are `extern "C"` functions and do not
   catch panics, so a panic in a handler aborts the program. Keep borrows

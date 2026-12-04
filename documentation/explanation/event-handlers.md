@@ -43,8 +43,8 @@ tier for every event code, in `events.toml`.
 
 | Tier | Codes (LVGL 9.6) | Handler gets | Registered with |
 | --- | --- | --- | --- |
-| shared | input, value, state, focus, scroll, child, screen, size, style and layout codes, `DELETE`, and custom codes from `lv_event_register_id` | an `Event` with shared access | `on`, `on_with`, `on_static`, `on_fn`, `on_removable`, `on_boxed` |
-| restricted | `HIT_TEST`, `COVER_CHECK`, `REFR_EXT_DRAW_SIZE`, `GET_SELF_SIZE`, the `DRAW_*` codes, `DRAW_TASK_ADDED` | a `QueryEvent`: the typed parameter only | `on_query`, `on_query_with`, `on_query_fn` |
+| shared | input, value, state, focus, scroll, child, screen, size, style and layout codes, `DELETE`, and custom codes from `lv_event_register_id` | an `Event` with shared access | `on`, `on_with`, `on_static`, `on_fn`, `on_removable`, `on_boxed`; `ClassOptions::on_event` for every object of a custom class |
+| restricted | `HIT_TEST`, `COVER_CHECK`, `REFR_EXT_DRAW_SIZE`, `GET_SELF_SIZE`, the `DRAW_*` codes, `DRAW_TASK_ADDED` | a `QueryEvent`: the typed parameter only | `on_query`, `on_query_with`, `on_query_fn`; `ClassOptions::on_query` for every object of a custom class |
 | none | `CREATE`, and display and refresh codes (`INVALIDATE_AREA`, `REFR_*`, `RENDER_*`, `FLUSH_*`, `VSYNC`, ...) | nothing | refused |
 
 Codes that LVGL sends to displays have their own registration, described
@@ -86,6 +86,34 @@ the tier check in every trampoline is a shift and a mask. Registering a
 handler for a code outside the shared tier returns `Error::InvalidArg`;
 `EventCode::ALL` registers for every code but only shared ones are
 delivered.
+
+### Class event functions
+
+A custom class can give LVGL an event callback
+(`ClassOptions::on_event` and `on_query`,
+[Define a custom class](../how-to-guides/define-a-custom-class.md#events)).
+LVGL calls the event callback of a class from `lv_obj_event_base`
+(`lv_obj_event.c:78-103`): `event_send_core` calls it for each object that
+receives an event, after the preprocess handlers of the object and before
+its other handlers (`lv_obj_event.c:364-370`), at the same send sites as
+handlers. So the function of a class is one more handler of each object of
+the class, and follows the same tiers: the event function gets a
+`ClassEvent` (an `Event` and the typed object) for shared codes, the
+restricted function a `QueryEvent` for restricted codes, and neither runs
+for the codes of the none tier.
+
+The crate's callback first calls `lv_obj_event_base` with its own class,
+as LVGL's widgets do, so the base class processes the event before the
+function runs, and a function of a custom base class runs once, before the
+function of its subclass. If the object was deleted meanwhile,
+`lv_obj_event_base` reports it and the function does not run. The event
+function also never runs for `DELETE`, nor while its object or an ancestor
+is being deleted or its constructors may still run: it needs a view of its
+object. LVGL sends no `CREATE` to objects in 9.6, and the events of
+`lv_obj_class_init_obj` reach the object while it is under construction,
+so a class function cannot act as a constructor. A class without these
+options has no callback, and LVGL calls the callback of its base class
+directly.
 
 ### Display events
 
@@ -287,7 +315,8 @@ trigger more. The crate bounds and polices this:
 
   Depth 0 must always mean that no LVGL call runs. Every callback that
   lvgl-rust gives LVGL and that can reach code that empties the log enters
-  a callback level first: event, query and display handlers, timers,
+  a callback level first: event, query and display handlers, the event
+  callbacks of custom classes, timers,
   animations, subject observers, and the `DELETE` handler that
   `Keyboard::set_textarea` adds. The other callbacks call no such code
   (the scroll check of the tile view, the `DELETE` handler of images, the
