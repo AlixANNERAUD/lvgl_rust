@@ -488,7 +488,8 @@ mod drawing {
         delete_last(&mut lv);
     }
 
-    /// Redraws the screen while LVGL sends `DELETE` to the parent.
+    /// Redraws the screen while LVGL sends `DELETE` to the object that has
+    /// this handler.
     unsafe extern "C" fn redraw_in_delete(_: *mut sys::lv_event_t) {
         // SAFETY: inside the deletion that the test made, under its session.
         unsafe { sys::lv_refr_now(core::ptr::null_mut()) };
@@ -497,24 +498,19 @@ mod drawing {
 
     static FLUSHED_IN_DELETE: AtomicU32 = AtomicU32::new(0);
 
-    #[test]
-    fn the_function_does_not_run_while_an_ancestor_is_being_deleted() {
+    /// A swatch in a parent. A raw handler redraws the screen while LVGL
+    /// sends `DELETE` to the parent (`delete_parent`) or to the swatch.
+    /// `lv_obj_delete` invalidates the object, then `obj_delete_core` marks
+    /// it before it sends `DELETE` (`lv_obj_tree.c:60, 670-673`): the
+    /// handler redraws the swatch while it, or its ancestor, is being
+    /// deleted. The function must not run for any of those draws.
+    fn redraw_during_deletion(delete_parent: bool) {
         let mut guard = guard();
         let mut lv = session(&mut guard);
         let parent = {
             let mut screen = lv.screen_active_mut().unwrap();
             Obj::create(&mut screen).unwrap().as_ptr()
         };
-        // SAFETY: session held, a live object; a raw handler.
-        unsafe {
-            sys::lv_obj_set_size(parent, 200, 120);
-            sys::lv_obj_add_event_cb(
-                parent,
-                Some(redraw_in_delete),
-                sys::lv_event_code_t_LV_EVENT_DELETE,
-                core::ptr::null_mut(),
-            );
-        }
         {
             let mut parent = lv.edit(last).unwrap();
             Swatch::create(
@@ -526,14 +522,42 @@ mod drawing {
             )
             .unwrap();
         }
+        let swatch = lv.screen_active().unwrap().child(-1).unwrap().child(-1);
+        let swatch = swatch.unwrap().as_ptr();
+        // SAFETY: session held, live objects; a raw handler.
+        unsafe {
+            sys::lv_obj_set_size(parent, 200, 120);
+            sys::lv_obj_add_event_cb(
+                if delete_parent { parent } else { swatch },
+                Some(redraw_in_delete),
+                sys::lv_event_code_t_LV_EVENT_DELETE,
+                core::ptr::null_mut(),
+            );
+        }
+        // The control: the same redraw outside a deletion calls the
+        // function, so an empty list below proves the check.
+        CODES.lock().unwrap().clear();
         render(&mut lv);
+        assert!(!CODES.lock().unwrap().is_empty());
         CODES.lock().unwrap().clear();
         let flushes = FLUSHES.load(Relaxed);
-        // `lv_obj_delete` invalidates the parent, then sends `DELETE` with
-        // the parent marked (`lv_obj_tree.c:60, 670-673`): the handler
-        // redraws the swatch while its ancestor is being deleted.
-        delete_last(&mut lv);
+        if delete_parent {
+            delete_last(&mut lv);
+        } else {
+            lv.edit(|lv| last(lv)?.child(-1)).unwrap().delete().unwrap();
+            delete_last(&mut lv);
+        }
         assert!(FLUSHED_IN_DELETE.load(Relaxed) > flushes);
         assert!(CODES.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_function_does_not_run_while_an_ancestor_is_being_deleted() {
+        redraw_during_deletion(true);
+    }
+
+    #[test]
+    fn the_function_does_not_run_while_its_object_is_being_deleted() {
+        redraw_during_deletion(false);
     }
 }
