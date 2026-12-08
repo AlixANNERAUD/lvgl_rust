@@ -48,11 +48,20 @@ firmware itself builds without them (default features, plus `defmt`,
 | `color_depth_16` | no | `LV_COLOR_FORMAT_RGB565`, `LV_COLOR_DEPTH=16`. | — | as above |
 | `color_depth_24` | no | `LV_COLOR_FORMAT_RGB888`, `LV_COLOR_DEPTH=24`. | — | as above |
 | `color_depth_32` | no | `LV_COLOR_FORMAT_XRGB8888`, `LV_COLOR_DEPTH=32`. | — | as above |
+| `software-draw-rgb565`, `software-draw-rgb565-swapped`, `software-draw-rgb565a8`, `software-draw-rgb888`, `software-draw-xrgb8888`, `software-draw-argb8888`, `software-draw-argb8888-premultiplied`, `software-draw-l8`, `software-draw-al88`, `software-draw-a8`, `software-draw-i1` | no | `LV_DRAW_SW_SUPPORT_<FORMAT>=1` for that format: the software renderer compiles its blend functions. | The blend functions of the format. | `LV_DRAW_SW_SUPPORT_<FORMAT>` not hard-coded (guard it with `#ifndef`); a hard-coded option fails the build. |
+| `software-draw-only-selected-formats` | no | `LV_DRAW_SW_SUPPORT_<FORMAT>=0` for every format whose `software-draw-<format>` feature is off. Not additive: enable it only in the crate that builds the firmware. With no format selected, the build script prints a warning (the renderer draws nothing). | Saves the blend functions of the formats left out. | as above |
 
 The `color_depth_*` definitions go to the C compiler, to bindgen and to
 `DEP_LVGL_RUST_SYS_DEFINES`. Without any of them, `lv_conf.h` decides.
 With several (for example under `--all-features`), the smallest depth wins
 and the build script prints a warning.
+
+The `software-draw-*` definitions go to the same places. Without these
+features, `lv_conf.h` decides. With them, the build compiles a generated
+check (`$OUT_DIR/software_draw_formats_check.c`) that stops with an `#error`
+when `lv_conf.h` sets one of the selected options itself. A missing format
+draws nothing, with no build error: the README of `lvgl-rust-sys` lists what
+LVGL draws in which format.
 
 ## lvgl-rust-gen
 

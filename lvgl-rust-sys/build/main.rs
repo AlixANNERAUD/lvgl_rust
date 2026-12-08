@@ -7,7 +7,10 @@
 
 mod config;
 
-use config::{CFLAGS_VAR, CONFIG_DIR_VAR, ColorDepth, Define, FONTS_DIR_VAR};
+use config::{
+    CFLAGS_VAR, CONFIG_DIR_VAR, ColorDepth, Define, FONTS_DIR_VAR,
+    SOFTWARE_BLEND_OPTIMIZATION_LEVEL_VAR, SoftwareDrawFormats,
+};
 use std::{
     env,
     path::{Path, PathBuf},
@@ -19,7 +22,7 @@ fn main() {
 
     let linked = cargo_feature("BUILD_LVGL");
     if linked {
-        compile_lvgl(&native);
+        compile_lvgl(&native, &paths);
     }
     let bindings = PathBuf::from(cargo_env("OUT_DIR")).join("bindings.rs");
     native.export_metadata(&bindings, linked);
@@ -79,6 +82,11 @@ struct NativeConfig {
     defines: Vec<Define>,
     /// User supplied definitions from `LVGL_CFLAGS`.
     custom_defines: Vec<Define>,
+    /// C source checking the `software-draw-*` values against `lv_conf.h`.
+    software_draw_check: Option<String>,
+    /// Level of the software blend files, from
+    /// `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL`. `None`: the Cargo profile's.
+    software_blend_optimization_level: Option<String>,
 }
 
 impl NativeConfig {
@@ -119,6 +127,14 @@ impl NativeConfig {
             ],
             defines: vec![Define::new("LV_CONF_INCLUDE_SIMPLE", Some("1"))],
             custom_defines,
+            software_draw_check: None,
+            software_blend_optimization_level: env_var(SOFTWARE_BLEND_OPTIMIZATION_LEVEL_VAR).map(
+                |value| {
+                    config::parse_optimization_level(&value)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|error| panic!("{error}"))
+                },
+            ),
         };
 
         rerun_if_changed(&config_dir.join("lv_conf.h"));
@@ -137,6 +153,16 @@ impl NativeConfig {
             );
         }
         config.defines.extend(color_depth.defines());
+
+        let formats = SoftwareDrawFormats::from_features(cargo_feature);
+        if formats.is_empty_selection() {
+            println!(
+                "cargo:warning=software-draw-only-selected-formats is enabled without a \
+                 software-draw-* format feature: the software renderer draws nothing"
+            );
+        }
+        config.defines.extend(formats.defines());
+        config.software_draw_check = formats.check_source();
 
         // Legacy mode: fonts are compiled into the LVGL archive, so any font
         // change rebuilds LVGL and regenerates the bindings.
@@ -234,14 +260,46 @@ fn config_dir(paths: &Paths) -> PathBuf {
     canonicalize(&dir)
 }
 
-fn compile_lvgl(native: &NativeConfig) {
+fn compile_lvgl(native: &NativeConfig, paths: &Paths) {
+    let mut sources = Vec::new();
+    for dir in &native.source_dirs {
+        sources.extend(
+            config::collect_files(dir, "c")
+                .unwrap_or_else(|error| panic!("Cannot read {}: {error}", dir.display())),
+        );
+    }
+    let out_dir = PathBuf::from(cargo_env("OUT_DIR"));
+    if let Some(check) = &native.software_draw_check {
+        let path = out_dir.join("software_draw_formats_check.c");
+        std::fs::write(&path, check)
+            .unwrap_or_else(|error| panic!("Cannot write {}: {error}", path.display()));
+        sources.push(path);
+    }
+
+    let mut build = c_build(native);
+    // The blend files are compiled on their own, at their level, and their
+    // objects join the same archive: each file is compiled once and the
+    // library links as one archive.
+    if let Some(level) = &native.software_blend_optimization_level {
+        let (blend, other): (Vec<PathBuf>, Vec<PathBuf>) = sources
+            .into_iter()
+            .partition(|file| config::is_software_blend_file(&paths.lvgl_src, file));
+        sources = other;
+        let objects = c_build(native)
+            .files(blend)
+            .opt_level_str(level)
+            .out_dir(out_dir.join("software-blend"))
+            .compile_intermediates();
+        build.objects(objects);
+    }
+    build.files(sources);
+    build.compile("lvgl");
+}
+
+/// A C compiler configured like LVGL's native build, without source files.
+fn c_build(native: &NativeConfig) -> cc::Build {
     let mut build = cc::Build::new();
     build.warnings(true);
-    for dir in &native.source_dirs {
-        let sources = config::collect_files(dir, "c")
-            .unwrap_or_else(|error| panic!("Cannot read {}: {error}", dir.display()));
-        build.files(sources);
-    }
     build.includes(&native.include_paths);
     for define in native.all_defines() {
         build.define(&define.name, define.value.as_deref());
@@ -249,7 +307,7 @@ fn compile_lvgl(native: &NativeConfig) {
     for flag in &native.compiler_flags {
         build.flag(flag);
     }
-    build.compile("lvgl");
+    build
 }
 
 fn generate_bindings(native: &NativeConfig, output: &Path) {

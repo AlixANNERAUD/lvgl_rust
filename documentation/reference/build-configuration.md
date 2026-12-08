@@ -18,6 +18,7 @@ at the end are read by scripts and tests, not by the build scripts.
 | `LVGL_FONTS_DIR` | none | Legacy fonts: the directory's `.c` files are compiled into `liblvgl.a`, the directory is added to the include path, and its top-level `.h` files are passed to bindgen. Any change rebuilds LVGL and the bindings. A `fonts/` directory is never picked up implicitly. |
 | `EMSDK` | none | Emscripten SDK root, required for `*-emscripten` targets: bindgen gets `-I` for `upstream/emscripten/system/include/libc`, `upstream/emscripten/system/lib/libc/musl/arch/emscripten` and `upstream/emscripten/system/include/SDL`. The build panics if it is unset. |
 | `DOCS_RS` | none | Any non-empty value: the vendored `lvgl-rust-sys/conf` is used when `DEP_LV_CONFIG_PATH` is unset. |
+| `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` | none (the level of the Cargo profile) | Optimization level of the files under `lvgl/src/draw/sw/blend`: `0`, `1`, `2`, `3`, `s` or `z` (spaces trimmed). Any other value fails the build. The other files keep the level of the Cargo profile. Only with `build-lvgl`. |
 
 Read by `cc` and bindgen rather than the build script (see their
 documentation):
@@ -74,13 +75,25 @@ Definitions:
 | --- | --- |
 | `LV_CONF_INCLUDE_SIMPLE=1` | Always. |
 | `LV_COLOR_FORMAT_DEFAULT=<format>`, `LV_COLOR_DEPTH=<depth>` | With a `color_depth_*` feature. |
+| `LV_DRAW_SW_SUPPORT_<FORMAT>=1` | With the `software-draw-<format>` feature. |
+| `LV_DRAW_SW_SUPPORT_<FORMAT>=0` | With `software-draw-only-selected-formats`, for each format whose feature is off. |
 | `LVGL_CFLAGS` entries | When set. |
 
 Sources compiled into `liblvgl.a` (`build-lvgl` only), in this order of
 directories: the `LVGL_FONTS_DIR` directory if set, `lvgl/src`, the
 configuration directory, `shims`, and `lvgl_theme_shadcn/src` with
 `shadcn-theme`. Every `.c` file of a directory is found recursively and
-compiled in sorted order.
+compiled in sorted order. With a `software-draw-*` feature, the generated
+`$OUT_DIR/software_draw_formats_check.c` is compiled too: it includes
+`lvgl.h` and stops with an `#error` when `lv_conf.h` changed one of the
+values that the features set.
+
+With `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL`, the files under
+`lvgl/src/draw/sw/blend` are compiled by a second `cc` build, with the same
+include paths, definitions and flags and the given optimization level, into
+`$OUT_DIR/software-blend/`. Their objects are added to the same
+`liblvgl.a`, and the main build leaves these files out, so each file is
+compiled once.
 
 bindgen: headers `shims/lvgl_sys.h` (which includes `lvgl.h`), the
 top-level headers of `LVGL_FONTS_DIR` and `lv_theme_shadcn.h` with
