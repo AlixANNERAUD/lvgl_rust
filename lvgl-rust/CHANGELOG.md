@@ -6,6 +6,47 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.4.0+lvgl.9.6.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-v0.3.2+lvgl.9.6.0...lvgl-rust-v0.4.0+lvgl.9.6.0) - 2026-12-08
+
+### Added
+
+- inspect input devices and group membership (#120)
+- add input scopes that lend keypads and encoders to a group (#123)
+- record which event codes reach display handlers (#125)
+- observe display events with Display::on (#128)
+- add Display::on_boxed for display handlers with state (#129)
+- track widgets created on a display (#130)
+- define widget classes in Rust with custom_class! (#138)
+- derive custom classes from generated widgets (#142)
+- give custom classes per-object state (#143)
+- allow custom class states aligned past the heap alignment (#144)
+- give custom classes an event callback (#146)
+- give custom classes a draw function (#148)
+- select the software draw formats and the blend optimization level (#149)
+
+### Documentation
+
+- document and test the object flag methods (#118)
+- name the migration guide by its subject in the changelog (#126)
+- regenerate the overhead measurements (#135)
+- regenerate the overhead measurements after the system layer change (#137)
+- regenerate the overhead measurements after custom classes (#140)
+
+### Fixed
+
+- [**breaking**] refuse user flag bits of 4 or more (#119)
+- [**breaking**] remove ImagebuttonState::NUM (#122)
+- [**breaking**] refuse palettes and levels outside LVGL's tables (#121)
+- hide objects under construction from handlers (#133)
+- [**breaking**] require OBJ_ID hooks in views-only mode (#134)
+- [**breaking**] close the system layer to structural changes from safe code (#136)
+
+### Miscellaneous
+
+- check theme inheritance, closed parents and raw subclasses of custom classes (#139)
+- cover the drop of custom class states (#145)
+- cover the custom class event callback in deletions and depth limits (#147)
 # Changelog
 
 All notable changes to this project are documented in this file.
