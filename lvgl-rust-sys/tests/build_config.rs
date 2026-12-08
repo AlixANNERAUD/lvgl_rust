@@ -157,6 +157,134 @@ fn shipped_config_lets_features_override_color_format() {
 }
 
 #[test]
+fn shipped_configs_let_features_set_software_draw_formats() {
+    for conf in [
+        concat!(env!("CARGO_MANIFEST_DIR"), "/conf/lv_conf.h"),
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../lvgl-rust/conf/lv_conf.h"),
+    ] {
+        let conf = fs::read_to_string(conf).unwrap();
+        for format in SOFTWARE_DRAW_FORMATS {
+            let option = software_draw_option(format);
+            assert!(
+                conf.contains(&format!("#ifndef {option}\n    #define {option} 1\n#endif")),
+                "{option} is not guarded"
+            );
+        }
+    }
+}
+
+#[test]
+fn software_draw_formats_follow_lv_conf_without_features() {
+    let formats = SoftwareDrawFormats::from_features(|_| false);
+    assert!(formats.enabled.is_empty());
+    assert!(!formats.only_selected);
+    assert!(formats.defines().is_empty());
+    assert!(formats.check_source().is_none());
+    assert!(!formats.is_empty_selection());
+}
+
+#[test]
+fn software_draw_format_features_turn_their_formats_on() {
+    let formats = SoftwareDrawFormats::from_features(|feature| {
+        ["SOFTWARE_DRAW_L8", "SOFTWARE_DRAW_RGB565_SWAPPED"].contains(&feature)
+    });
+    assert_eq!(formats.enabled, ["RGB565_SWAPPED", "L8"]);
+    assert_eq!(
+        formats.defines(),
+        [
+            Define::new("LV_DRAW_SW_SUPPORT_RGB565_SWAPPED", Some("1")),
+            Define::new("LV_DRAW_SW_SUPPORT_L8", Some("1")),
+        ]
+    );
+}
+
+#[test]
+fn only_selected_software_draw_formats_turn_the_others_off() {
+    let formats = SoftwareDrawFormats::from_features(|feature| {
+        [
+            "SOFTWARE_DRAW_ONLY_SELECTED_FORMATS",
+            "SOFTWARE_DRAW_RGB565",
+            "SOFTWARE_DRAW_ARGB8888",
+        ]
+        .contains(&feature)
+    });
+    let values = formats.values();
+    assert_eq!(values.len(), SOFTWARE_DRAW_FORMATS.len());
+    for (format, value) in values {
+        let expected = u8::from(format == "RGB565" || format == "ARGB8888");
+        assert_eq!(value, expected, "{format}");
+    }
+    // Underscores in a format name are not feature separators.
+    assert!(formats.defines().contains(&Define::new(
+        "LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED",
+        Some("0")
+    )));
+    assert!(!formats.is_empty_selection());
+}
+
+#[test]
+fn only_selected_without_formats_is_an_empty_selection() {
+    let formats = SoftwareDrawFormats::from_features(|feature| {
+        feature == "SOFTWARE_DRAW_ONLY_SELECTED_FORMATS"
+    });
+    assert!(formats.is_empty_selection());
+    assert!(formats.values().iter().all(|(_, value)| *value == 0));
+}
+
+#[test]
+fn software_draw_check_tests_every_value_it_sets() {
+    let formats = SoftwareDrawFormats::from_features(|feature| {
+        ["SOFTWARE_DRAW_ONLY_SELECTED_FORMATS", "SOFTWARE_DRAW_A8"].contains(&feature)
+    });
+    let source = formats.check_source().unwrap();
+    assert!(source.contains("#include \"lvgl.h\""));
+    assert!(source.contains("#if LV_DRAW_SW_SUPPORT_A8 != 1\n"));
+    assert!(source.contains("#if LV_DRAW_SW_SUPPORT_I1 != 0\n"));
+    assert_eq!(
+        source.matches("#error").count(),
+        SOFTWARE_DRAW_FORMATS.len()
+    );
+    assert!(source.contains("#ifndef LV_DRAW_SW_SUPPORT_I1 so that"));
+}
+
+#[test]
+fn software_blend_optimization_levels_match_cargo_profiles() {
+    for level in ["0", "1", "2", "3", "s", "z"] {
+        assert_eq!(parse_optimization_level(level), Ok(level));
+    }
+    assert_eq!(parse_optimization_level(" 2 "), Ok("2"));
+    for level in ["", "4", "O2", "-O2", "fast", "S"] {
+        let error = parse_optimization_level(level).unwrap_err();
+        assert!(
+            error.contains(SOFTWARE_BLEND_OPTIMIZATION_LEVEL_VAR),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn software_blend_files_are_the_blend_directory_tree() {
+    let src = PathBuf::from("/lvgl/src");
+    assert!(is_software_blend_file(
+        &src,
+        &src.join("draw/sw/blend/lv_draw_sw_blend_to_rgb565.c")
+    ));
+    assert!(is_software_blend_file(
+        &src,
+        &src.join("draw/sw/blend/neon/lv_draw_sw_blend_neon_to_rgb565.c")
+    ));
+    assert!(!is_software_blend_file(
+        &src,
+        &src.join("draw/sw/lv_draw_sw_img.c")
+    ));
+    assert!(!is_software_blend_file(&src, &src.join("core/lv_obj.c")));
+    assert!(!is_software_blend_file(
+        &src,
+        &PathBuf::from("/configuration/draw/sw/blend/custom.c")
+    ));
+}
+
+#[test]
 fn only_targets_without_c_library_are_freestanding() {
     assert!(is_freestanding("wasm32-unknown-unknown"));
     assert!(is_freestanding("wasm64-unknown-unknown"));

@@ -231,37 +231,59 @@
 
 #if LV_USE_DRAW_SW
 /** RGB565 */
-#define LV_DRAW_SW_SUPPORT_RGB565 1
+#ifndef LV_DRAW_SW_SUPPORT_RGB565
+    #define LV_DRAW_SW_SUPPORT_RGB565 1
+#endif
 
 /** RGB565 swapped */
-#define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED 1
+#ifndef LV_DRAW_SW_SUPPORT_RGB565_SWAPPED
+    #define LV_DRAW_SW_SUPPORT_RGB565_SWAPPED 1
+#endif
 
 /** RGB565A8 */
-#define LV_DRAW_SW_SUPPORT_RGB565A8 1
+#ifndef LV_DRAW_SW_SUPPORT_RGB565A8
+    #define LV_DRAW_SW_SUPPORT_RGB565A8 1
+#endif
 
 /** RGB888 */
-#define LV_DRAW_SW_SUPPORT_RGB888 1
+#ifndef LV_DRAW_SW_SUPPORT_RGB888
+    #define LV_DRAW_SW_SUPPORT_RGB888 1
+#endif
 
 /** XRGB8888 */
-#define LV_DRAW_SW_SUPPORT_XRGB8888 1
+#ifndef LV_DRAW_SW_SUPPORT_XRGB8888
+    #define LV_DRAW_SW_SUPPORT_XRGB8888 1
+#endif
 
 /** ARGB8888 */
-#define LV_DRAW_SW_SUPPORT_ARGB8888 1
+#ifndef LV_DRAW_SW_SUPPORT_ARGB8888
+    #define LV_DRAW_SW_SUPPORT_ARGB8888 1
+#endif
 
 /** ARGB8888 premultiplied */
-#define LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED 1
+#ifndef LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED
+    #define LV_DRAW_SW_SUPPORT_ARGB8888_PREMULTIPLIED 1
+#endif
 
 /** L8 */
-#define LV_DRAW_SW_SUPPORT_L8 1
+#ifndef LV_DRAW_SW_SUPPORT_L8
+    #define LV_DRAW_SW_SUPPORT_L8 1
+#endif
 
 /** AL88 */
-#define LV_DRAW_SW_SUPPORT_AL88 1
+#ifndef LV_DRAW_SW_SUPPORT_AL88
+    #define LV_DRAW_SW_SUPPORT_AL88 1
+#endif
 
 /** A8 */
-#define LV_DRAW_SW_SUPPORT_A8 1
+#ifndef LV_DRAW_SW_SUPPORT_A8
+    #define LV_DRAW_SW_SUPPORT_A8 1
+#endif
 
 /** I1 */
-#define LV_DRAW_SW_SUPPORT_I1 1
+#ifndef LV_DRAW_SW_SUPPORT_I1
+    #define LV_DRAW_SW_SUPPORT_I1 1
+#endif
 
 #if LV_DRAW_SW_SUPPORT_I1
 /** Pixels brighter than this luminance become active (set) when rendering to I1. */

@@ -88,6 +88,8 @@ checkout.
 | `color_depth_1` ... `color_depth_32` | | Select the color depth (`1`, `8`, `16`, `24`, `32`). See [Color depth](#color-depth). |
 | `shadcn-theme` | | Compile the [lvgl_theme_shadcn](https://github.com/AlixANNERAUD/lvgl_theme_shadcn) theme and its bindings. |
 | `use-vendored-config` | | Fall back to the bundled `conf/lv_conf.h` when `DEP_LV_CONFIG_PATH` is unset. |
+| `software-draw-rgb565`, `software-draw-rgb565-swapped`, `software-draw-rgb565a8`, `software-draw-rgb888`, `software-draw-xrgb8888`, `software-draw-argb8888`, `software-draw-argb8888-premultiplied`, `software-draw-l8`, `software-draw-al88`, `software-draw-a8`, `software-draw-i1` | | Compile the software renderer for that pixel format. See [Software draw formats](#software-draw-formats). |
+| `software-draw-only-selected-formats` | | Leave out the software draw formats that no `software-draw-<format>` feature selects. |
 
 ## Configuration
 
@@ -97,10 +99,12 @@ checkout.
 | `LVGL_CFLAGS` | Extra comma-separated `NAME` or `NAME=VALUE` definitions passed to the C compiler **and** bindgen. |
 | `LVGL_FONTS_DIR` | Legacy in-crate fonts, see [Fonts](#fonts). |
 | `EMSDK` | Emscripten SDK root, required for `*-emscripten` targets. |
+| `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` | Optimization level of the software blend files: `0`, `1`, `2`, `3`, `s` or `z`. See [Optimization level of the blend files](#optimization-level-of-the-blend-files). |
 
 The build reruns whenever one of these variables, `lv_conf.h`, the LVGL sources
 or the shims change. The bundled `conf/lv_conf.h` is LVGL's template with
-content enabled, NULL/malloc asserts on and an overridable color format. It is a
+content enabled, NULL/malloc asserts on, an overridable color format and
+overridable software draw formats. It is a
 good starting point for your own configuration. The
 [build configuration reference](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/reference/build-configuration.md)
 gathers every input and output of the build script.
@@ -143,6 +147,54 @@ The `color_depth_*` features set both `LV_COLOR_FORMAT_DEFAULT` and
 config does). Without any of these features, `lv_conf.h` decides. If several are
 enabled (for example `--all-features`), the smallest wins and a build warning is
 emitted.
+
+### Software draw formats
+
+LVGL's software renderer has blend functions for each pixel format that it
+can draw into or read from (`LV_DRAW_SW_SUPPORT_<FORMAT>` in `lv_conf.h`).
+They are a large part of the library: a format that the display, the layers
+and the images never use is only flash.
+
+- `software-draw-<format>` sets `LV_DRAW_SW_SUPPORT_<FORMAT>` to `1`.
+- `software-draw-only-selected-formats` sets every other format to `0`.
+- Without these features, `lv_conf.h` decides.
+
+The values go to the C compiler, to bindgen and to
+`DEP_LVGL_RUST_SYS_DEFINES`. Your `lv_conf.h` must not hard-code the options
+that a feature sets (guard them with `#ifndef`, like the bundled config does).
+If it does, the build fails with the name of the option: the preprocessor
+would keep the value of `lv_conf.h`.
+
+Select formats in the crate that builds the firmware, not in a library:
+`software-draw-only-selected-formats` is not additive, and it turns off
+every format that no crate of the build selects.
+
+Choose the set from what LVGL draws, not only from the display format. A
+missing format draws nothing, and the build does not fail. On a display of
+`LV_COLOR_FORMAT_RGB565_SWAPPED`, for example:
+
+- the display format, `RGB565_SWAPPED`;
+- `LV_COLOR_FORMAT_DEFAULT`, here `RGB565`, for the layers of objects without
+  transparency (opacity layers, transforms, blend modes, bitmap masks);
+- `ARGB8888` for the layers with transparency, `clip_corner`, bar indicators
+  with a radius, scale labels, rotated glyphs drawn as images and
+  `lv_snapshot_take` with that format;
+- `RGB565A8` to transform an `RGB565` layer;
+- `A8` for drop shadow layers and to transform `A8` images;
+- the formats of your images and canvases.
+
+Glyphs that are not rotated blend as masks and need no format of their own.
+
+### Optimization level of the blend files
+
+`LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` compiles the files of
+`lvgl/src/draw/sw/blend` (the pixel loops of the software renderer) at their
+own optimization level, and every other file at the level of the Cargo
+profile. For example, a firmware can compile LVGL for size
+(`[profile.release.package.lvgl-rust-sys] opt-level = "s"`) and keep the blend
+loops fast with `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL=2`. Both sets of
+objects go into the one `liblvgl.a`. `CFLAGS_<target>` come after these
+flags, so an `-O` flag there applies to every file.
 
 ### shadcn theme
 

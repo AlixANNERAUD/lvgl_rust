@@ -42,6 +42,23 @@ color_depth_16 = []
 color_depth_24 = []
 color_depth_32 = []
 
+# Software renderer pixel formats (`LV_DRAW_SW_SUPPORT_<FORMAT>`). Each
+# feature turns its format on. Without
+# `software-draw-only-selected-formats`, the other formats keep the value of
+# `lv_conf.h`; with it, they are turned off. See the README.
+software-draw-only-selected-formats = []
+software-draw-rgb565 = []
+software-draw-rgb565-swapped = []
+software-draw-rgb565a8 = []
+software-draw-rgb888 = []
+software-draw-xrgb8888 = []
+software-draw-argb8888 = []
+software-draw-argb8888-premultiplied = []
+software-draw-l8 = []
+software-draw-al88 = []
+software-draw-a8 = []
+software-draw-i1 = []
+
 [dependencies]
 
 

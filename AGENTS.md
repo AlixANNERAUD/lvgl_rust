@@ -93,8 +93,11 @@ Inputs:
 | `DEP_LV_CONFIG_PATH` | Directory containing `lv_conf.h` (required, except with `use-vendored-config` or `DOCS_RS`). Empty means unset. |
 | `LVGL_CFLAGS` | Extra `NAME` / `NAME=VALUE` definitions, comma-separated. |
 | `LVGL_FONTS_DIR` | Legacy mode: compile that directory's `.c` files into LVGL and bind its top-level headers. |
+| `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` | Optimization level (`0`-`3`, `s`, `z`) of `lvgl/src/draw/sw/blend`, compiled by a second `cc` build whose objects join `liblvgl.a`. |
 | `EMSDK` | Required for `*-emscripten` targets. |
 | `color_depth_{1,8,16,24,32}` | Defines `LV_COLOR_FORMAT_DEFAULT` and `LV_COLOR_DEPTH`. Several enabled: smallest wins, with a warning. |
+| `software-draw-<format>` | Defines `LV_DRAW_SW_SUPPORT_<FORMAT>=1` (`SOFTWARE_DRAW_FORMATS` in `build/config.rs`). |
+| `software-draw-only-selected-formats` | Defines the other `LV_DRAW_SW_SUPPORT_<FORMAT>` as `0`. With any of these features, the generated `software_draw_formats_check.c` fails the build if `lv_conf.h` overrides a value. |
 | `shadcn-theme` | Compiles and binds `lvgl_theme_shadcn`. |
 | `build-lvgl` (default) | Compile the native library. Without it, only bindings are generated. |
 | `use-string-functions` (default) | Link the Rust C string functions. |
@@ -138,6 +141,9 @@ building: compiling old sources against the 9.6 `lv_conf.h` fails.
    - `#if 1` instead of `#if 0` to enable the content;
    - `LV_COLOR_FORMAT_DEFAULT` wrapped in `#ifndef LV_COLOR_FORMAT_DEFAULT`, so
      the `color_depth_*` features can override it;
+   - each `LV_DRAW_SW_SUPPORT_<FORMAT>` wrapped in `#ifndef`, so the
+     `software-draw-*` features can set it (checked by
+     `shipped_configs_let_features_set_software_draw_formats`);
    - `LV_USE_ASSERT_NULL` and `LV_USE_ASSERT_MALLOC` set to `1`.
 
    Verify with `diff lvgl/lv_conf_template.h conf/lv_conf.h`. Then derive
@@ -205,7 +211,8 @@ What the suites cover:
 - `src/string_impl.rs` tests: C semantics of the string functions.
 - `tests/build_config.rs`: `build/config.rs` logic, no cargo involved.
 - Integration tests (`font_build_modes`, `incremental_font_build`,
-  `native_build_interface`, `external_font_example`): build fixture packages
+  `native_build_interface`, `external_font_example`,
+  `software_draw_formats`): build fixture packages
   with a nested `cargo --offline` through `tests/common::cargo()`, then inspect
   `bindings.rs`, `liblvgl.a`, binaries (`nm`, `objdump`) or Cargo's
   `Fresh`/`Compiling` lines. Each compiles LVGL, so they are slow.
@@ -491,8 +498,9 @@ Rules for integration tests:
 
 - Always start nested builds with `common::cargo()`. It sets `--offline`,
   `CARGO_TERM_COLOR=never` (CI forces colors, which breaks matching on
-  `Fresh lvgl-rust-sys`), the vendored config, and clears `LVGL_FONTS_DIR` and
-  `LVGL_CFLAGS` inherited from the outer environment.
+  `Fresh lvgl-rust-sys`), the vendored config, and clears `LVGL_FONTS_DIR`,
+  `LVGL_CFLAGS` and `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` inherited from
+  the outer environment.
 - Use `common::scratch_dir()` for fixtures and separate target directories, and
   remove them at the end of the test.
 - A fixture with its own `Cargo.lock` needs an empty `[workspace]` table (so
