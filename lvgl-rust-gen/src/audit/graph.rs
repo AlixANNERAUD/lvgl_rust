@@ -463,8 +463,9 @@ fn specialise_construction(
                     Some(o)
                 });
             }
-            if let Some((calls, _)) = site_outs.get_mut(name)
-                && let Some(outs) = calls.get_mut(m)
+            if let Some(outs) = site_outs
+                .get_mut(name)
+                .and_then(|(calls, _)| calls.get_mut(m))
             {
                 for o in outs.iter_mut() {
                     if o.to == c.init {
@@ -645,28 +646,28 @@ impl Graph {
         let mut registered_by: BTreeMap<String, BTreeSet<Option<String>>> = BTreeMap::new();
         for f in module.functions.values() {
             for call in &f.calls {
-                if let Some(&[cb, code]) = config.register_event.get(&call.callee)
-                    && let Some(Arg::Function(handler)) = call.args.get(cb)
-                {
-                    let code = match call.args.get(code) {
-                        Some(Arg::Int(c)) if *c != 0 => Some(*c),
-                        Some(Arg::Ints(_)) => None,
-                        // A trigger chosen by the registrar's caller:
-                        // the handler runs only if that registrar is
-                        // used, which then schedules it (below).
-                        Some(Arg::Param(_)) => continue,
-                        _ => None, // LV_EVENT_ALL or computed
-                    };
-                    if widget_of(&f.unit)
-                        .is_some_and(|w| config.unwrapped_widgets.iter().any(|u| u == w))
-                    {
-                        continue;
+                if let Some(&[cb, code]) = config.register_event.get(&call.callee) {
+                    if let Some(Arg::Function(handler)) = call.args.get(cb) {
+                        let code = match call.args.get(code) {
+                            Some(Arg::Int(c)) if *c != 0 => Some(*c),
+                            Some(Arg::Ints(_)) => None,
+                            // A trigger chosen by the registrar's caller:
+                            // the handler runs only if that registrar is
+                            // used, which then schedules it (below).
+                            Some(Arg::Param(_)) => continue,
+                            _ => None, // LV_EVENT_ALL or computed
+                        };
+                        if widget_of(&f.unit)
+                            .is_some_and(|w| config.unwrapped_widgets.iter().any(|u| u == w))
+                        {
+                            continue;
+                        }
+                        handlers.entry(handler.clone()).or_default().insert(code);
+                        registered_by
+                            .entry(handler.clone())
+                            .or_default()
+                            .insert(widget_of(&f.unit).map(str::to_owned));
                     }
-                    handlers.entry(handler.clone()).or_default().insert(code);
-                    registered_by
-                        .entry(handler.clone())
-                        .or_default()
-                        .insert(widget_of(&f.unit).map(str::to_owned));
                 }
             }
         }
@@ -722,13 +723,13 @@ impl Graph {
         let mut caller_slot_funcs: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         for f in module.functions.values() {
             for (slot, stored) in &f.stores {
-                if let Stored::Function(g) = stored
-                    && config.caller_slots.contains_key(slot)
-                {
-                    caller_slot_funcs
-                        .entry(slot.clone())
-                        .or_default()
-                        .insert(g.clone());
+                if let Stored::Function(g) = stored {
+                    if config.caller_slots.contains_key(slot) {
+                        caller_slot_funcs
+                            .entry(slot.clone())
+                            .or_default()
+                            .insert(g.clone());
+                    }
                 }
             }
         }
@@ -856,11 +857,10 @@ impl Graph {
                             continue;
                         };
                         for (j, a) in args.iter().enumerate() {
-                            if let Arg::Param(k) = a
-                                && theirs.contains(&j)
-                                && !event_params[name].contains(k)
-                            {
-                                added.push((name.clone(), *k));
+                            if let Arg::Param(k) = a {
+                                if theirs.contains(&j) && !event_params[name].contains(k) {
+                                    added.push((name.clone(), *k));
+                                }
                             }
                         }
                     }
@@ -1352,8 +1352,9 @@ impl Graph {
                 if node == start && out.kind == Edge::Call && skip.contains(&out.to) {
                     continue;
                 }
-                if let (Some(code), Some(guard)) = (code, &out.guard)
-                    && !guard.contains(&code)
+                if code
+                    .zip(out.guard.as_ref())
+                    .is_some_and(|(code, guard)| !guard.contains(&code))
                 {
                     continue;
                 }

@@ -537,7 +537,8 @@ checks:
   theme (`mise run test-matrix`);
 - the compile-fail cases of `lvgl-rust` (`mise run test-compile-fail`, on
   the compiler version that task pins);
-- `cargo check` with the minimum Rust version (`mise run msrv`) on the host
+- `cargo check` of the three published libraries with the minimum Rust
+  version and the latest dependency releases (`mise run msrv`) on the host
   and both cross targets; raise the version in the task and in the root
   `rust-version` together;
 - `cargo doc` in docs.rs mode (`DOCS_RS=1`, empty `DEP_LV_CONFIG_PATH`);
@@ -1203,7 +1204,9 @@ Rules:
 
 ## Conventions
 
-- Rust 2024 edition, MSRV 1.89 (`rust-version` in the root `Cargo.toml`).
+- Rust 2024 edition, MSRV 1.85 (`rust-version` in the root `Cargo.toml`).
+  Do not use let chains: they need Rust 1.88. `.cargo/config.toml` keeps the
+  latest dependency releases in `Cargo.lock`.
   Format with `cargo fmt`; match the surrounding style and comment density.
 - Commit messages follow `type: summary` (`build:`, `conf:`, `fix:`, `test:`,
   `docs:`, `ci:`, `feat:`), with a body explaining the why for anything
