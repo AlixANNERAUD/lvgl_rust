@@ -242,7 +242,7 @@ env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 run = """
 mkdir -p target/msrv/allocator-conf
 cp Cargo.lock target/msrv/Cargo.lock.saved
-trap 'cp target/msrv/Cargo.lock.saved Cargo.lock' EXIT
+trap 'cp target/msrv/Cargo.lock.saved Cargo.lock' EXIT INT TERM
 rustc --version
 cargo update
 cargo check -p lvgl-rust-sys -p lvgl-rust -p lvgl-rust-gen

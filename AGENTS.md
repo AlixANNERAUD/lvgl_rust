@@ -1205,8 +1205,9 @@ Rules:
 ## Conventions
 
 - Rust 2024 edition, MSRV 1.85 (`rust-version` in the root `Cargo.toml`).
-  Do not use let chains: they need Rust 1.88. `.cargo/config.toml` keeps the
-  latest dependency releases in `Cargo.lock`.
+  Do not use let chains: they need Rust 1.88. The workspace uses resolver 2,
+  which keeps the latest dependency releases in `Cargo.lock`. The `[resolver]`
+  setting in `.cargo/config.toml` keeps this behaviour after a move to resolver 3.
   Format with `cargo fmt`; match the surrounding style and comment density.
 - Commit messages follow `type: summary` (`build:`, `conf:`, `fix:`, `test:`,
   `docs:`, `ci:`, `feat:`), with a body explaining the why for anything

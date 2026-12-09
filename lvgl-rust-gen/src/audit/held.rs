@@ -1410,10 +1410,10 @@ pub fn analyze(
                             // The animation the concurrent removal compares
                             // against, across a `deleted_cb` it runs or
                             // across the removal itself.
-                            if let Some((animation, removal)) = config
-                                .animation
-                                .as_ref()
-                                .and_then(|a| Some((a, a.concurrent_removal.as_ref()?)))
+                            if let Some((animation, removal)) =
+                                config.animation.as_ref().and_then(|animation| {
+                                    Some((animation, animation.concurrent_removal.as_ref()?))
+                                })
                             {
                                 if reg.path.is_empty()
                                     && !reg.copy
