@@ -4,7 +4,7 @@ members = ["lvgl-rust-sys", "lvgl-rust", "lvgl-rust-gen", "lvgl-rust/size-gate"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.85"
 license = "MIT"
 repository = "https://github.com/AlixANNERAUD/lvgl_rust"
 

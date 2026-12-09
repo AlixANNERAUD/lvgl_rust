@@ -12,7 +12,7 @@ parts of every lvgl-rust application.
 
 ## What you need
 
-- Rust 1.89 or later (`rustc --version` prints it).
+- Rust 1.85 or later (`rustc --version` prints it).
 - Git and curl.
 - A C compiler and libclang: lvgl-rust compiles LVGL from source and
   generates its bindings with bindgen. On Debian or Ubuntu, install the

@@ -266,10 +266,10 @@ fn effects(f: &Function) -> Effects {
         }
     }
     for address in &f.held.scalar_stores {
-        if let Val::Field(base, path) = address
-            && param_of(f, base) == Some(0)
-        {
-            out.scalars.insert(path.join("/"));
+        if let Val::Field(base, path) = address {
+            if param_of(f, base) == Some(0) {
+                out.scalars.insert(path.join("/"));
+            }
         }
     }
     for alloca in f.held.allocas.values() {
@@ -561,10 +561,10 @@ impl Animations {
         }
         for (name, f) in &module.functions {
             for (slot, stored) in &f.stores {
-                if let super::ir::Stored::Function(g) = stored
-                    && is_animation_field(slot)
-                {
-                    land(slot, g, None);
+                if let super::ir::Stored::Function(g) = stored {
+                    if is_animation_field(slot) {
+                        land(slot, g, None);
+                    }
                 }
             }
             let sites: BTreeMap<usize, &super::ir::Site> = f
@@ -687,9 +687,10 @@ impl Animations {
             };
             let call = &f.calls[n];
             let callee = call.callee.as_str();
-            if let Some(&k) = config.event_parameter.get(callee)
-                && uses == [k]
-                && site.args[k] == Val::Local(local.to_owned())
+            if config
+                .event_parameter
+                .get(callee)
+                .is_some_and(|&k| uses == [k] && site.args[k] == Val::Local(local.to_owned()))
             {
                 continue; // an event parameter, only read
             }

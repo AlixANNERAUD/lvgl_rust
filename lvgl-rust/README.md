@@ -6,7 +6,7 @@
 [![codecov](https://codecov.io/gh/AlixANNERAUD/lvgl_rust/graph/badge.svg)](https://codecov.io/gh/AlixANNERAUD/lvgl_rust)
 [![LVGL](https://img.shields.io/badge/LVGL-9.6.0-blue)](https://github.com/lvgl/lvgl)
 [![no_std](https://img.shields.io/badge/no__std-no%20alloc-success)](https://docs.rs/lvgl-rust)
-[![MSRV 1.89](https://img.shields.io/badge/MSRV-1.89-informational)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/Cargo.toml)
+[![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/LICENSE)
 
 **Embedded GUIs in safe Rust, on top of [LVGL](https://lvgl.io) 9.** `lvgl-rust`

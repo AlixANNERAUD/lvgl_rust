@@ -5,7 +5,7 @@
 [![CI](https://github.com/AlixANNERAUD/lvgl_rust/actions/workflows/ci.yml/badge.svg)](https://github.com/AlixANNERAUD/lvgl_rust/actions/workflows/ci.yml)
 [![LVGL](https://img.shields.io/badge/LVGL-9.6.0-blue)](https://github.com/lvgl/lvgl)
 [![no_std](https://img.shields.io/badge/no__std-yes-success)](https://docs.rs/lvgl-rust-sys)
-[![MSRV 1.89](https://img.shields.io/badge/MSRV-1.89-informational)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/Cargo.toml)
+[![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/LICENSE)
 
 **Raw, `no_std` Rust bindings to [LVGL](https://lvgl.io) 9 (Light and

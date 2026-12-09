@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The minimum Rust version is 1.85. It was 1.89.
+
 ## [0.3.2+lvgl.9.6.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-sys-v0.3.1+lvgl.9.6.0...lvgl-rust-sys-v0.3.2+lvgl.9.6.0) - 2026-11-28
 
 ### Fixed

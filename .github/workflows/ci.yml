@@ -152,6 +152,10 @@ jobs:
   msrv:
     name: MSRV
     runs-on: ubuntu-latest
+    env:
+      # Resolve the latest dependency releases, even those that need a newer
+      # Rust: the job then fails and shows that the minimum version changed.
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: allow
     steps:
       - uses: actions/checkout@v4
         with:
