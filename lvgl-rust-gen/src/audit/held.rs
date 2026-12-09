@@ -905,8 +905,8 @@ impl<'a> Solver<'a> {
         let mut out = Vec::new();
         let name = &self.names[node];
         let mut site_edges: BTreeSet<&Out> = BTreeSet::new();
-        if let Some((base, _)) = self.function(node)
-            && let Some((calls, indirect)) = self.graph.site_outs_of(name)
+        if let (Some((base, _)), Some((calls, indirect))) =
+            (self.function(node), self.graph.site_outs_of(name))
         {
             let f = self.module.functions.get(base).unwrap();
             for (i, site) in f.held.sites.iter().enumerate() {
@@ -1027,8 +1027,9 @@ impl<'a> Solver<'a> {
             let Some(&arg) = self.config.free_primitives.get(&call.callee) else {
                 continue;
             };
-            if let (Some(c), Some(codes)) = (code, &call.codes)
-                && !codes.contains(&c)
+            if code
+                .zip(call.codes.as_ref())
+                .is_some_and(|(c, codes)| !codes.contains(&c))
             {
                 continue;
             }
@@ -1048,11 +1049,13 @@ impl<'a> Solver<'a> {
                 if let (Some(key), Some(animation)) = (
                     self.graph.animation_nodes.get(&self.names[node]),
                     &self.config.animation,
-                ) && reg.ty.as_deref().is_none_or(|t| t == animation.structure)
-                    && reg.path.is_empty()
-                    && !reg.copy
-                {
-                    reg.animation = Some(AnimationMark::Key(key.clone()));
+                ) {
+                    if reg.ty.as_deref().is_none_or(|t| t == animation.structure)
+                        && reg.path.is_empty()
+                        && !reg.copy
+                    {
+                        reg.animation = Some(AnimationMark::Key(key.clone()));
+                    }
                 }
                 out.push((reg, name.to_owned()));
             }
@@ -1326,12 +1329,12 @@ pub fn analyze(
             // Functions passed to a callee that calls them.
             SiteKind::Call(n) => {
                 for arg in &f.calls[n].args {
-                    if let super::ir::Arg::Function(g) = arg
-                        && graph.edges.get(name).is_some_and(|outs| {
+                    if let super::ir::Arg::Function(g) = arg {
+                        if graph.edges.get(name).is_some_and(|outs| {
                             outs.iter().any(|e| e.to == *g && e.kind == Edge::Indirect)
-                        })
-                    {
-                        codes.union(sends_of(g));
+                        }) {
+                            codes.union(sends_of(g));
+                        }
                     }
                 }
             }
@@ -1349,13 +1352,12 @@ pub fn analyze(
                 (Some(g), true) if g.len() == 1 => Some(g[0]),
                 _ => None,
             };
-            if let Some(&to) = solver.index.get(&e.to)
-                && let Some(&s) = state_id.get(&(to, Solver::next(code, e)))
-            {
-                codes.union(sends[s]);
-            } else if let Some(&to) = solver.index.get(&e.to)
-                && let Some(&s) = state_id.get(&(to, None))
-            {
+            let state = solver.index.get(&e.to).and_then(|&to| {
+                state_id
+                    .get(&(to, Solver::next(code, e)))
+                    .or_else(|| state_id.get(&(to, None)))
+            });
+            if let Some(&s) = state {
                 codes.union(sends[s]);
             }
         }
@@ -1395,29 +1397,34 @@ pub fn analyze(
                         Some(mut reg) => {
                             // The animation being started (lv_anim_start
                             // keeps only it across the callbacks).
-                            if let Some(animation) = &config.animation
-                                && *name == animation.start
-                                && reg.root == Root::Abs
-                                && reg.path.is_empty()
-                                && !reg.copy
-                                && reg.ty.as_deref() == Some(animation.structure.as_str())
-                            {
-                                reg.animation = Some(AnimationMark::Started);
+                            if let Some(animation) = &config.animation {
+                                if *name == animation.start
+                                    && reg.root == Root::Abs
+                                    && reg.path.is_empty()
+                                    && !reg.copy
+                                    && reg.ty.as_deref() == Some(animation.structure.as_str())
+                                {
+                                    reg.animation = Some(AnimationMark::Started);
+                                }
                             }
                             // The animation the concurrent removal compares
                             // against, across a `deleted_cb` it runs or
                             // across the removal itself.
-                            if let Some(animation) = &config.animation
-                                && let Some(removal) = &animation.concurrent_removal
-                                && reg.path.is_empty()
-                                && !reg.copy
-                                && reg.ty.as_deref().is_none_or(|t| t == animation.structure)
-                                && ((removal == name
-                                    && reg.root == Root::Param(0)
-                                    && deleted_site(f, site, &animation.deleted_slot))
-                                    || removal_of_local(f, site, removal, a))
+                            if let Some((animation, removal)) = config
+                                .animation
+                                .as_ref()
+                                .and_then(|a| Some((a, a.concurrent_removal.as_ref()?)))
                             {
-                                reg.animation = Some(AnimationMark::Concurrent);
+                                if reg.path.is_empty()
+                                    && !reg.copy
+                                    && reg.ty.as_deref().is_none_or(|t| t == animation.structure)
+                                    && ((removal == name
+                                        && reg.root == Root::Param(0)
+                                        && deleted_site(f, site, &animation.deleted_slot))
+                                        || removal_of_local(f, site, removal, a))
+                                {
+                                    reg.animation = Some(AnimationMark::Concurrent);
+                                }
                             }
                             // An animation this frame unlinked: no
                             // removal finds it (the mark is kept when the
@@ -1572,9 +1579,11 @@ pub fn analyze(
         if access != "shared" {
             continue;
         }
-        if let Some(&i) = solver.index.get(name)
-            && let Some(f) = state_frees((i, None))
-            && !f.is_empty()
+        if let Some(f) = solver
+            .index
+            .get(name)
+            .and_then(|&i| state_frees((i, None)))
+            .filter(|f| !f.is_empty())
         {
             // Relative to the freer's parameters: by their types.
             let function = module.functions.get(name);
@@ -1722,18 +1731,18 @@ pub fn analyze(
         }
     }
     for (freer, codes) in promoted_codes {
-        if let Some(why) = analysis.promote.get_mut(freer)
-            && let Some(at) = why.rfind(" (codes ")
-        {
-            why.truncate(at);
-            let list = codes.list(names);
-            let words: Vec<&str> = list.split(' ').collect();
-            let shown = if words.len() > 8 {
-                format!("{} and {} more", words[..8].join(" "), words.len() - 8)
-            } else {
-                list.clone()
-            };
-            why.push_str(&format!(" (codes {shown})"));
+        if let Some(why) = analysis.promote.get_mut(freer) {
+            if let Some(at) = why.rfind(" (codes ") {
+                why.truncate(at);
+                let list = codes.list(names);
+                let words: Vec<&str> = list.split(' ').collect();
+                let shown = if words.len() > 8 {
+                    format!("{} and {} more", words[..8].join(" "), words.len() - 8)
+                } else {
+                    list.clone()
+                };
+                why.push_str(&format!(" (codes {shown})"));
+            }
         }
     }
     // Sends of each code as freers.

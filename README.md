@@ -11,7 +11,7 @@
 [![docs.rs: lvgl-rust-sys](https://img.shields.io/docsrs/lvgl-rust-sys?label=docs%20lvgl-rust-sys)](https://docs.rs/lvgl-rust-sys)
 [![LVGL](https://img.shields.io/badge/LVGL-9.6.0-blue)](https://github.com/lvgl/lvgl)
 [![no_std](https://img.shields.io/badge/no__std-no%20alloc-success)](documentation/reference/features.md)
-[![MSRV 1.89](https://img.shields.io/badge/MSRV-1.89-informational)](Cargo.toml)
+[![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Build embedded user interfaces in safe Rust with [LVGL](https://lvgl.io) 9.**

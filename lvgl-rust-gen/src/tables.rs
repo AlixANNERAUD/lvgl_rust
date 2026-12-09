@@ -477,13 +477,13 @@ impl Tables {
                     (None, _) => {}
                 }
             }
-            if let (Some(access), Some(table)) = (entry.access, self.access.functions.get(name))
-                && access != table.access
-            {
-                diags.error(format!(
-                    "overrides: [fn.{name}] access {access:?} conflicts with access.toml ({:?})",
-                    table.access
-                ));
+            if let (Some(access), Some(table)) = (entry.access, self.access.functions.get(name)) {
+                if access != table.access {
+                    diags.error(format!(
+                        "overrides: [fn.{name}] access {access:?} conflicts with access.toml ({:?})",
+                        table.access
+                    ));
+                }
             }
             let exposed = matches!(entry.access, Some(Access::Shared | Access::Exclusive));
             if exposed && self.crate_owned(name).is_some() {
@@ -491,9 +491,7 @@ impl Tables {
                     "overrides: [fn.{name}] is crate-owned and cannot be shared or exclusive"
                 ));
             }
-            if let Some(style) = &entry.style
-                && style != "mutable"
-            {
+            if entry.style.as_ref().is_some_and(|style| style != "mutable") {
                 diags.error(format!("overrides: [fn.{name}] style must be \"mutable\""));
             }
         }
@@ -526,12 +524,12 @@ impl Tables {
                     "relations.toml: [fn.{name}] needs either `param` or `raw = true`"
                 ));
             }
-            if let (Some(param), Some(f)) = (&relation.param, bindings.functions.get(name))
-                && !f.params.iter().any(|p| &p.name == param)
-            {
-                diags.stale(format!(
-                    "relations.toml: [fn.{name}] has no parameter `{param}`"
-                ));
+            if let (Some(param), Some(f)) = (&relation.param, bindings.functions.get(name)) {
+                if !f.params.iter().any(|p| &p.name == param) {
+                    diags.stale(format!(
+                        "relations.toml: [fn.{name}] has no parameter `{param}`"
+                    ));
+                }
             }
         }
         for name in self.classes.generate.iter().chain(&self.classes.manual) {

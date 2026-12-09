@@ -464,14 +464,14 @@ impl Registry {
 
     /// Returns the slot tracking `p`, taking one if needed (`fresh`).
     pub(crate) fn mint(&self, p: *mut c_void, kind: Kind) -> Result<Minted, Error> {
-        if kind == Kind::Obj
-            && let Some(index) = self.find(p.cast())
-        {
-            return Ok(Minted {
-                index,
-                raw: self.raw(index),
-                fresh: false,
-            });
+        if kind == Kind::Obj {
+            if let Some(index) = self.find(p.cast()) {
+                return Ok(Minted {
+                    index,
+                    raw: self.raw(index),
+                    fresh: false,
+                });
+            }
         }
         self.take(p, kind)
     }

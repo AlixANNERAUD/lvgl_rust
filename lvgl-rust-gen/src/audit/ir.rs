@@ -474,16 +474,17 @@ impl Module {
         let mut internal = std::collections::BTreeSet::new();
         for line in ir.lines() {
             if let Some(rest) = line.strip_prefix("define ") {
-                if (rest.starts_with("internal ") || rest.starts_with("private "))
-                    && let Some(name) = defined_name(line)
-                {
-                    internal.insert(name);
+                if rest.starts_with("internal ") || rest.starts_with("private ") {
+                    if let Some(name) = defined_name(line) {
+                        internal.insert(name);
+                    }
                 }
             } else if line.starts_with('@')
                 && (line.contains(" internal ") || line.contains(" private "))
-                && let Some((name, _)) = line.split_once(" = ")
             {
-                internal.insert(unquote(&name[1..]).to_owned());
+                if let Some((name, _)) = line.split_once(" = ") {
+                    internal.insert(unquote(&name[1..]).to_owned());
+                }
             }
         }
         let qualify = |name: &str| -> String {
@@ -497,8 +498,9 @@ impl Module {
         // Struct member types, to normalise nested field paths.
         let mut types: HashMap<String, Vec<String>> = HashMap::new();
         for line in ir.lines() {
-            if let Some(rest) = line.strip_prefix("%struct.")
-                && let Some((name, body)) = rest.split_once(" = type ")
+            if let Some((name, body)) = line
+                .strip_prefix("%struct.")
+                .and_then(|rest| rest.split_once(" = type "))
             {
                 let body = body.trim();
                 if body.starts_with('{') {
@@ -518,10 +520,11 @@ impl Module {
         // Packed structs (`<{ ... }>`) too, for the identity analysis only:
         // field paths keep their current normalisation.
         for line in ir.lines() {
-            if let Some(rest) = line.strip_prefix("%struct.")
-                && let Some((name, body)) = rest.split_once(" = type ")
-                && let Some(packed) = body.trim().strip_prefix('<')
-                && packed.starts_with('{')
+            if let Some((name, packed)) = line
+                .strip_prefix("%struct.")
+                .and_then(|rest| rest.split_once(" = type "))
+                .and_then(|(name, body)| Some((name, body.trim().strip_prefix('<')?)))
+                .filter(|(_, packed)| packed.starts_with('{'))
             {
                 let members = split_args(balanced(packed))
                     .into_iter()
@@ -691,8 +694,10 @@ impl Reader<'_> {
                         out.push((j, narrow(&codes, Cond::Eq(*value), true)));
                     }
                 }
-                if let Some(default) = &block.default
-                    && let Some(&j) = index.get(default.as_str())
+                if let Some(&j) = block
+                    .default
+                    .as_ref()
+                    .and_then(|default| index.get(default.as_str()))
                 {
                     let mut next = codes.clone();
                     for (_, value) in &block.cases {
@@ -946,22 +951,22 @@ impl Reader<'_> {
         let callee = head.rsplit(' ').next().unwrap_or("");
         let args: Vec<&str> = split_args(balanced(&after[open..]));
         let block = self.blocks.len() - 1;
-        if callee == "@lv_event_get_code"
-            && let Some(Origin::Param(k)) = args.first().map(|a| self.operand(a))
-        {
-            if !f.event_params.contains(&k) {
-                f.event_params.push(k);
+        if callee == "@lv_event_get_code" {
+            if let Some(Origin::Param(k)) = args.first().map(|a| self.operand(a)) {
+                if !f.event_params.contains(&k) {
+                    f.event_params.push(k);
+                }
+                if let Some(def) = def {
+                    self.values.insert(def, Origin::Code);
+                }
+                f.calls.push(Call {
+                    callee: "lv_event_get_code".into(),
+                    args: vec![Arg::Param(k)],
+                    codes: None,
+                    block,
+                });
+                return;
             }
-            if let Some(def) = def {
-                self.values.insert(def, Origin::Code);
-            }
-            f.calls.push(Call {
-                callee: "lv_event_get_code".into(),
-                args: vec![Arg::Param(k)],
-                codes: None,
-                block,
-            });
-            return;
         }
         if let Some(def) = def.clone() {
             self.values.insert(def, Origin::Unknown);
@@ -1090,8 +1095,9 @@ impl Reader<'_> {
             let pointer = operands[0].trim_start().starts_with("ptr ");
             let value = self.val(operands[0]);
             let address = self.val(operands[1]);
-            if let Some(b) = Self::local_of(&value).map(str::to_owned)
-                && let Some(alloca) = self.held.allocas.get_mut(&b)
+            if let Some(alloca) = Self::local_of(&value)
+                .map(str::to_owned)
+                .and_then(|b| self.held.allocas.get_mut(&b))
             {
                 alloca.escaped = true;
             }
@@ -1107,12 +1113,12 @@ impl Reader<'_> {
                     }
                 }
                 Val::Field(b, path) if matches!(**b, Val::Local(_)) => {
-                    if let Val::Local(a) = &**b
-                        && let Some(alloca) = self.held.allocas.get_mut(a)
-                    {
-                        alloca.stores.push(value);
-                        if !pointer {
-                            alloca.scalar_fields.push(path.join("/"));
+                    if let Val::Local(a) = &**b {
+                        if let Some(alloca) = self.held.allocas.get_mut(a) {
+                            alloca.stores.push(value);
+                            if !pointer {
+                                alloca.scalar_fields.push(path.join("/"));
+                            }
                         }
                     }
                 }

@@ -161,7 +161,7 @@ The repository's CI (`.github/workflows/ci.yml`) runs on Linux and checks:
 | `thumbv7em-none-eabihf` | Builds the size-gate firmware with handles and in views-only mode (`cross-arm`). |
 | `thumbv8m.main-none-eabihf` | Builds the size-gate firmware with handles (`cross-arm`). |
 
-The minimum Rust version (1.89) is checked on the host,
+The minimum Rust version (1.85) is checked on the host,
 `wasm32-unknown-unknown` and `riscv32imc-unknown-none-elf`. Only the
 wasip1 build runs code; the embedded targets are built and measured, never
 run on hardware. Xtensa, `espidf` and Emscripten targets are not built by
