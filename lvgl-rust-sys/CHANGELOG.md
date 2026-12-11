@@ -5,6 +5,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0+lvgl.9.6.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-sys-v0.3.2+lvgl.9.6.0...lvgl-rust-sys-v0.4.0+lvgl.9.6.0) - 2026-12-08
+
+### Added
+
+- observe display events with Display::on (#128)
+- define widget classes in Rust with custom_class! (#138)
+- select the software draw formats and the blend optimization level (#149)
+
+### Miscellaneous
+
+- bump the shadcn theme to 0.5.1 (#124)
+
 ## [0.3.2+lvgl.9.6.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-sys-v0.3.1+lvgl.9.6.0...lvgl-rust-sys-v0.3.2+lvgl.9.6.0) - 2026-11-28
 
 ### Fixed

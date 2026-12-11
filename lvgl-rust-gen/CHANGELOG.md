@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-gen-v0.2.0...lvgl-rust-gen-v0.3.0) - 2026-12-08
+
+### Added
+
+- inspect input devices and group membership (#120)
+- record which event codes reach display handlers (#125)
+- observe display events with Display::on (#128)
+- define widget classes in Rust with custom_class! (#138)
+- prove plain widget creation in the access audit (#141)
+- derive custom classes from generated widgets (#142)
+- give custom classes per-object state (#143)
+
+### Fixed
+
+- [**breaking**] refuse user flag bits of 4 or more (#119)
+- [**breaking**] remove ImagebuttonState::NUM (#122)
+- [**breaking**] refuse palettes and levels outside LVGL's tables (#121)
+- hide objects under construction from handlers (#133)
+
 ## [0.2.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-gen-v0.1.1...lvgl-rust-gen-v0.2.0) - 2026-11-19
 
 ### Added
