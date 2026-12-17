@@ -1,26 +1,28 @@
 # Your first LVGL application in Rust
 
-In this tutorial you build a small LVGL program in Rust with lvgl-rust. It
-shows a button and a label on a 320 × 240 screen, counts the clicks on the
-button in the label, and checks what LVGL drew. Everything runs on your
-desktop computer: the display renders into memory and a pretend mouse does
-the clicking, so you need no screen and no board.
+In this tutorial you build a small LVGL program in Rust with lvgl-rust.
+The program shows a button and a label on a 320 × 240 screen. It counts
+the clicks on the button, shows the count in the label, and checks what
+LVGL drew.
+Everything runs on your desktop computer: the display renders into
+memory, and a pretend mouse does the clicking. You need no screen and no
+board.
 
 By the end you will have written a display driver, an input driver, a
-screen with two widgets, an event handler and a main loop, which are the
+screen with two widgets, an event handler and a main loop. These are the
 parts of every lvgl-rust application.
 
 ## What you need
 
 - Rust 1.85 or later (`rustc --version` prints it).
 - Git and curl.
-- A C compiler and libclang: lvgl-rust compiles LVGL from source and
+- A C compiler and libclang. lvgl-rust compiles LVGL from source and
   generates its bindings with bindgen. On Debian or Ubuntu, install the
   `clang` and `libclang-dev` packages.
 
 ## 1. Create the project
 
-Create a new binary crate and go into it:
+Create a new binary crate and change to its directory:
 
 ```sh
 cargo new first-application
@@ -50,9 +52,9 @@ mkdir lvgl-configuration
 curl -L -o lvgl-configuration/lv_conf.h https://raw.githubusercontent.com/AlixANNERAUD/lvgl_rust/main/lvgl-rust/conf/lv_conf.h
 ```
 
-lvgl-rust keeps track of objects through LVGL's object ID hooks, so the
-configuration must turn them on and leave them to lvgl-rust. Check that it
-does:
+lvgl-rust tracks objects through the object ID hooks of LVGL. The
+configuration must turn the hooks on and leave them to lvgl-rust. Check
+that it does:
 
 ```sh
 grep -E 'define LV_(USE_OBJ_ID|OBJ_ID_AUTO_ASSIGN|USE_OBJ_ID_BUILTIN) ' lvgl-configuration/lv_conf.h
@@ -64,9 +66,9 @@ grep -E 'define LV_(USE_OBJ_ID|OBJ_ID_AUTO_ASSIGN|USE_OBJ_ID_BUILTIN) ' lvgl-con
 #define LV_USE_OBJ_ID_BUILTIN 0
 ```
 
-The build finds the header through the `DEP_LV_CONFIG_PATH` environment
-variable. Set it for every Cargo command of the project by creating
-`.cargo/config.toml`:
+The build finds the header through the environment variable
+`DEP_LV_CONFIG_PATH`. To set it for every Cargo command of the project,
+create `.cargo/config.toml`:
 
 ```sh
 mkdir .cargo
@@ -77,8 +79,8 @@ mkdir .cargo
 DEP_LV_CONFIG_PATH = { value = "lvgl-configuration", relative = true }
 ```
 
-`relative = true` makes the path relative to the project directory, so the
-build finds the header wherever you run Cargo from.
+`relative = true` makes the path relative to the project directory, so
+the build finds the header from any directory that you run Cargo in.
 
 ## 4. Build LVGL
 
@@ -88,9 +90,9 @@ Build the project as `cargo new` created it:
 cargo build
 ```
 
-The first build compiles LVGL and generates the bindings, which takes a few
-minutes. Later builds reuse them. When it ends with `Finished`, LVGL and
-lvgl-rust are ready.
+The first build compiles LVGL and generates the bindings. This takes a
+few minutes. Later builds reuse them. When the build ends with
+`Finished`, LVGL and lvgl-rust are ready.
 
 Your project now looks like this:
 
@@ -105,15 +107,15 @@ first-application/
     └── main.rs
 ```
 
-In the next steps you replace the content of `src/main.rs` piece by piece.
-Delete what `cargo new` put there, then add each piece below the previous
-one. You run the program once every piece is in place.
+In the next steps, you replace the content of `src/main.rs` piece by
+piece. Delete the code that `cargo new` created. Then add each piece
+below the previous one. Run the program when every piece is in place.
 
 ## 5. Hold the LVGL lock
 
 LVGL is not thread safe: only one part of a program may call it at a
-time. lvgl-rust asks you to prove that you hold your lock before it lets
-you call LVGL. The proof is a guard type that implements the `LvglAccess`
+time. lvgl-rust requires proof that you hold your lock before it lets you
+call LVGL. The proof is a guard type that implements the `LvglAccess`
 trait.
 
 Start `src/main.rs` with the imports of the whole program and the lock:
@@ -149,13 +151,13 @@ lvgl-rust builds on top of it.
 ## 6. Write the display driver
 
 LVGL draws into a buffer, then hands each finished area to a display
-driver, which sends it to the screen. Here the "screen" is an array in
-memory, `FRAMEBUFFER`, and the driver also counts how many areas it
+driver, which sends the area to the screen. Here the "screen" is an array
+in memory, `FRAMEBUFFER`. The driver also counts the areas that it
 received.
 
-A driver is a type that implements `Flush`. lvgl-rust keeps it in a
-`DisplayCell` static while the display exists, and LVGL renders into a
-`DrawBuf` static, here 24 rows of the screen:
+A driver is a type that implements `Flush`. While the display exists,
+lvgl-rust keeps the driver in a `DisplayCell` static. LVGL renders into a
+`DrawBuf` static. Here the buffer holds 24 rows of the screen:
 
 ```rust
 const WIDTH: usize = 320;
@@ -195,15 +197,16 @@ static PANEL: DisplayCell<Panel> = DisplayCell::new();
 static DRAW_BUFFER: DrawBuf<{ WIDTH * BYTES_PER_PIXEL * 24 }> = DrawBuf::new();
 ```
 
-The configuration you downloaded renders 16-bit RGB565 pixels, hence 2
-bytes per pixel. `FlushRequest` gives the area of the screen, the bytes
-between two rows (`stride`) and the pixels.
+The configuration that you downloaded renders 16-bit RGB565 pixels, so
+each pixel has 2 bytes. `FlushRequest` gives the area of the screen, the
+bytes between two rows (`stride`) and the pixels.
 
 ## 7. Write the input driver
 
-LVGL polls its input devices regularly. An input driver implements `Read` and
-fills in where the pointer is and whether it is pressed. This one reports a
-pretend mouse that the program moves through three atomics:
+LVGL polls its input devices regularly. An input driver implements
+`Read`. It reports where the pointer is and whether the pointer is
+pressed. This driver reports a pretend mouse. The program moves the mouse
+through three atomics:
 
 ```rust
 /// The position and state of a pretend mouse, moved by `click`.
@@ -228,16 +231,16 @@ static POINTER: IndevCell<Pointer> = IndevCell::new();
 ## 8. Count the clicks
 
 When the button is clicked, its event handler runs. A handler runs while
-LVGL is busy processing the input, so it gets shared access to LVGL only.
-Setting a label's text needs no more than that, but creating, deleting or
-moving objects needs exclusive access, which a handler never has. The way
-out is `post`: the handler queues a function, which runs once
-`timer_handler` has finished its work, with exclusive access. This program
-uses `post` for the count, so the pattern is in place when your handlers
-need more.
+LVGL processes the input, so it gets shared access to LVGL only. Setting
+the text of a label needs no more than shared access. Creating, deleting
+or moving objects needs exclusive access, which a handler never has. The
+solution is `post`: the handler queues a function. The function runs with
+exclusive access, after `timer_handler` finishes its work. This program
+uses `post` for the count, so that the pattern is ready when your
+handlers need more.
 
-Add the function the handler will post. It counts the click and shows the
-count in a label:
+Add the function that the handler posts. It counts the click and shows
+the count in a label:
 
 ```rust
 /// The number of clicks so far.
@@ -254,16 +257,16 @@ fn count_click(lv: &mut Lvgl, label: Handle<Label>) {
 }
 ```
 
-The label arrives as a `Handle<Label>`, a 4-byte reference that stays
-valid to store: `label.get(lv)` returns the label, or an error if it was
-deleted in the meantime.
+The label arrives as a `Handle<Label>`. A handle is a 4-byte reference that
+stays valid when you store it. `label.get(lv)` returns the label, or an
+error if the label was deleted in the meantime.
 
 ## 9. Build the screen
 
-Now create the widgets on the active screen: a label at the top, showing
-`0`, and a button in the middle with the text "Click me". The button's
-handler, registered with `on_with`, posts `count_click` with the label's
-handle on every `CLICKED` event:
+Now create the widgets on the active screen: a label at the top that
+shows `0`, and a button in the middle with the text "Click me". The
+handler of the button is registered with `on_with`. It posts
+`count_click` with the handle of the label on every `CLICKED` event:
 
 ```rust
 /// Builds the screen: a label showing the count, and a button below
@@ -292,24 +295,25 @@ fn build(lv: &mut Lvgl) -> Result<Handle<Label>, Error> {
 }
 ```
 
-Creating a widget needs exclusive access to its parent, an `ObjMut`. The
-new widget comes back as a view (`&Label`), which you can use right away
-to set its text, and `handle()` turns it into a `Handle` you can keep.
-Moving and resizing go through the widget's own `ObjMut`, which
-`get_mut(lv)` gives. [Object lifetime](../explanation/object-lifetime.md)
-explains views, handles and `ObjMut`.
+To create a widget, you need exclusive access to its parent, an `ObjMut`.
+The new widget comes back as a view (`&Label`). You can use the view
+right away to set the text. `handle()` turns the view into a `Handle`
+that you can keep. To move or resize a widget, use its own `ObjMut`,
+which `get_mut(lv)` gives.
+[Object lifetime](../explanation/object-lifetime.md) explains views,
+handles and `ObjMut`.
 
 ## 10. Let time pass and click
 
-LVGL needs two things from the main loop: the time that has passed, given
-with `tick_inc`, and regular calls to `timer_handler`, which reads the
-input devices, runs the handlers and the posted functions, and redraws
-what changed. `timer_handler` is a method of the session that
-`Lvgl::enter` opens with the guard; `tick_inc` needs no session, so a
-timer interrupt can call it.
+LVGL needs two things from the main loop. The first is the time that has
+passed, which you give with `tick_inc`. The second is regular calls to
+`timer_handler`. `timer_handler` reads the input devices, runs the
+handlers and the posted functions, and redraws what changed.
+`timer_handler` is a method of the session that `Lvgl::enter` opens with
+the guard. `tick_inc` needs no session, so a timer interrupt can call it.
 
-Add a function that lets some milliseconds pass, a function that clicks
-with the pretend mouse, and one that reads a pixel back from the
+Add three functions: one that lets some milliseconds pass, one that
+clicks with the pretend mouse, and one that reads a pixel back from the
 framebuffer:
 
 ```rust
@@ -340,14 +344,14 @@ fn pixel(x: usize, y: usize) -> u16 {
 }
 ```
 
-`click` keeps the pointer pressed for 40 ms, then releases it: LVGL sends
-`CLICKED` to the object under the pointer on release.
+`click` keeps the pointer pressed for 40 ms, then releases it. On
+release, LVGL sends `CLICKED` to the object under the pointer.
 
 ## 11. Put it together in `main`
 
-Last, `main` starts LVGL with `lvgl_rust::init`, creates the display and
-the input device, builds the screen, clicks the button three times, and
-checks the result:
+Last, add `main`. It starts LVGL with `lvgl_rust::init`, creates the
+display and the input device, builds the screen, clicks the button three
+times and checks the result:
 
 ```rust
 fn main() -> Result<(), Error> {
@@ -401,9 +405,9 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-The two pixels are read inside the button, left of its text, and in the
-bottom-left corner of the screen. If LVGL drew the button, they have
-different colours.
+The program reads two pixels: one inside the button, left of its text,
+and one in the bottom-left corner of the screen. If LVGL drew the button,
+the pixels have different colors.
 
 ## 12. Run it
 
@@ -417,21 +421,22 @@ The program prints one line:
 3 clicks, the label shows Some("3"), 28 flushes, button pixel 0x24be, background pixel 0xf7be
 ```
 
-The number of areas LVGL sent to the display and the two pixel values
-depend on the LVGL version and its default theme, so yours may differ.
-The assertions pass: the button was clicked three times, the
-label shows `3`, LVGL sent pixels to the display and the button is drawn.
+The number of areas that LVGL sent to the display and the two pixel
+values depend on the LVGL version and its default theme, so your values
+may differ. The assertions pass: the button was clicked three times, the
+label shows `3`, LVGL sent pixels to the display, and the button is
+drawn.
 
 You have written a complete LVGL application in Rust. On a real device,
-the same program shape stays: the display driver sends the pixels to a
-panel instead of an array, the input driver reads a touch controller, and
-the main loop calls `tick_inc` and `timer_handler` forever.
+the program has the same shape. The display driver sends the pixels to a
+panel instead of an array. The input driver reads a touch controller. The
+main loop calls `tick_inc` and `timer_handler` forever.
 
-The same program is part of the repository, as
-[`lvgl-rust/examples/first_application.rs`](../../lvgl-rust/examples/first_application.rs)
-(wrapped in a module there, because the repository also builds it in a
-configuration without handles). In a checkout of the repository,
-`mise run example` runs it, then the larger desktop example.
+The repository contains the same program as
+[`lvgl-rust/examples/first_application.rs`](../../lvgl-rust/examples/first_application.rs).
+The file wraps it in a module, because the repository also builds it in a
+configuration without handles. In a checkout of the repository,
+`mise run example` runs the program, then the larger desktop example.
 
 ## What next
 
@@ -449,7 +454,8 @@ configuration without handles). In a checkout of the repository,
   [share LVGL between threads](../how-to-guides/share-lvgl-between-threads.md).
 - Understand why handlers get shared access only:
   [event handlers](../explanation/event-handlers.md).
-- See what the checks cost: on the host of the reference measurements, resolving a
-  `Handle<Label>` takes 3.1 ns, and on `thumbv6m-none-eabi` the crate adds
-  5182 bytes of code and 228 bytes of `.bss` with 16 handle slots ([overhead measurements](../reference/overhead.md),
+- See what the checks cost. On the host of the reference measurements,
+  resolving a `Handle<Label>` takes 3.1 ns. On `thumbv6m-none-eabi`, the
+  crate adds 5182 bytes of code and 228 bytes of `.bss` with 16 handle
+  slots ([overhead measurements](../reference/overhead.md),
   [where the overhead comes from](../explanation/overhead.md)).
