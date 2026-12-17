@@ -130,7 +130,7 @@ sub.remove(&mut lv);
 ```
 
 `on_removable` takes a registry slot for the object. `remove` does
-nothing if the object was deleted (its handlers were deleted with it).
+nothing if the object was deleted (its handlers were removed with it).
 
 ### 6. Send events
 

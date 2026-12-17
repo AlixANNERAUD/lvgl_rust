@@ -12,8 +12,8 @@ LVGL has no event for "a widget was created on this display". It sends
 `CHILD_CREATED` to the parent of the new widget. This guide builds the
 observer from three parts. The first part is a `CHILD_CREATED` handler on
 the active screen and on the top and bottom layers of the display. The
-second part adds the same handler to each screen that is loaded later (a
-display handler on `SCREEN_LOAD_START` does that). The third part is a way
+second part is the same handler, added to each screen that is loaded later
+(a display handler on `SCREEN_LOAD_START` adds it). The third part is a way
 to catch up after a screen was loaded with an animation.
 
 The code below is the `tracker` module of
@@ -190,14 +190,14 @@ changes the event list of the screen, which is another list.
 `observe` returns `Error::Busy` in two cases. In the first case, raw code
 loads a screen from inside one of the handlers of that same screen. Then
 the event list of the screen is in use. In the second case, a widget on the
-screen may still be under construction (step 2). Raw code created a widget
-and loaded the screen. No lvgl-rust call ran outside a handler between the
-two. The code then posts a retry for the next drain. The retry needs a
-handle of the screen, which takes a registry slot, and a slot of the `post`
-queue (`LVGL_RUST_POST_SLOTS`, default 4). The code discards the errors of
-both (`let _ = event.lv().post(...)`). If the registry is full, or if
-`post` refuses the request because its queue is full, the retry is lost and
-the screen stays unobserved. The `start` function registers the display
+screen may still be under construction (step 2). This happens when raw
+code created a widget and loaded the screen, and no lvgl-rust call ran
+outside a handler between the two. The code then posts a retry for the
+next drain. The retry needs a handle of the screen, which takes a registry
+slot, and a slot of the `post` queue (`LVGL_RUST_POST_SLOTS`, default 4).
+The code discards the errors of both (`let _ = event.lv().post(...)`). If
+the registry is full, or if `post` refuses the request because its queue
+is full, the retry is lost and the screen stays unobserved. The `start` function registers the display
 handler first and calls `synchronize` second. Nothing runs between them,
 because `start` holds exclusive access.
 

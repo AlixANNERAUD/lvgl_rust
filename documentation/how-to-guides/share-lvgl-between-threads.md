@@ -183,7 +183,7 @@ leave the thread that holds the guard. Three things do cross threads:
 - **Owned values.** Dropping an `Owned<W>` needs no guard. It records the
   request with two atomic stores. The next drain deletes the object (or
   timer, or group). The drain runs in `Lvgl::enter` and in
-  `Lvgl::timer_handler`. Drop it on any thread.
+  `Lvgl::timer_handler`. Drop the `Owned<W>` on any thread.
 
 - **Plain data.** For values that the interface reads often (sensor
   readings, touch state), keep them in atomics. Read them from a timer
