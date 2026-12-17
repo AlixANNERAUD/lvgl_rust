@@ -197,9 +197,10 @@ next drain. The retry needs a handle of the screen, which takes a registry
 slot, and a slot of the `post` queue (`LVGL_RUST_POST_SLOTS`, default 4).
 The code discards the errors of both (`let _ = event.lv().post(...)`). If
 the registry is full, or if `post` refuses the request because its queue
-is full, the retry is lost and the screen stays unobserved. The `start` function registers the display
-handler first and calls `synchronize` second. Nothing runs between them,
-because `start` holds exclusive access.
+is full, the retry is lost and the screen stays unobserved. The `start`
+function registers the display handler first and calls `synchronize`
+second. Nothing runs between them, because `start` holds exclusive
+access.
 
 ```rust
 /// Starts to track `display`: its layers and screens now, every screen

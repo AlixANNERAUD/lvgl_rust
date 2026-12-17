@@ -142,8 +142,8 @@ LVGL needs a millisecond tick. Pick one source:
   no such instruction. There it is a load and a store, so two concurrent
   callers can lose ticks. Call it from one context only on these targets.
 - `lv.set_tick_cb(f)` makes `f` the clock of LVGL instead. `f` is an
-  `extern "C" fn() -> u32` that returns milliseconds. Use it, for example, on a hosted
-  system:
+  `extern "C" fn() -> u32` that returns milliseconds. Use it, for example,
+  on a hosted system:
 
   ```rust
   use std::{sync::OnceLock, time::Instant};
