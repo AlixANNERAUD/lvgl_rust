@@ -20,7 +20,7 @@ LVGL's own heap, and `allocator`, which makes that heap a Rust allocator.
 
 ```toml
 [dependencies]
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["heap"] }
+lvgl-rust = { version = "0.4", features = ["heap"] }
 ```
 
 Every block goes through `lv_malloc`, so it comes from whatever allocator
@@ -125,7 +125,7 @@ pending). See [Write a display driver](write-a-display-driver.md) and
 2. Enable the feature (with `heap` if you also want step 2 to 5):
 
    ```toml
-   lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["allocator", "heap"] }
+   lvgl-rust = { version = "0.4", features = ["allocator", "heap"] }
    ```
 
 3. Install the allocator once, in the binary crate:

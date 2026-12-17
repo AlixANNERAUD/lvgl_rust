@@ -70,7 +70,7 @@ The full list, feature by feature, is in the
 
 ```toml
 [dependencies]
-lvgl-rust = "0.1"
+lvgl-rust = "0.4"
 ```
 
 Point `DEP_LV_CONFIG_PATH` at the directory that holds your `lv_conf.h`

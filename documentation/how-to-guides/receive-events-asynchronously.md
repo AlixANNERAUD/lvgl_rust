@@ -10,7 +10,7 @@ atomics.
 - The `async` feature:
 
   ```toml
-  lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["async"] }
+  lvgl-rust = { version = "0.4", features = ["async"] }
   ```
 
 - A guard type implementing `LvglAccess` whose lock can be taken with an

@@ -70,12 +70,11 @@ designed so that the compiler rules them out instead.
 
 ## Quick start
 
-Add the safe crate (until the first crates.io release, use
-`{ git = "https://github.com/AlixANNERAUD/lvgl_rust" }`):
+Add the safe crate:
 
 ```toml
 [dependencies]
-lvgl-rust = "0.1"
+lvgl-rust = "0.4"
 ```
 
 Point `DEP_LV_CONFIG_PATH` at the directory of your `lv_conf.h`, for example

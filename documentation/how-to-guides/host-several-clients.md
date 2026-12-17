@@ -140,7 +140,7 @@ feature, the host is told about every tracked object LVGL frees:
 
 ```toml
 [dependencies]
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["free-observer"] }
+lvgl-rust = { version = "0.4", features = ["free-observer"] }
 ```
 
 The observer is a plain function, called inside LVGL's destructor: it

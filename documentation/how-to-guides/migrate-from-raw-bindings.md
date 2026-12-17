@@ -45,7 +45,7 @@ functions (see [Host-owned object identity](host-owned-object-identity.md)).
 
 ```toml
 [dependencies]
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["color_depth_16"] }
+lvgl-rust = { version = "0.4", features = ["color_depth_16"] }
 ```
 
 Replace `use lvgl_rust_sys::*` with `use lvgl_rust::sys::*` (or keep a

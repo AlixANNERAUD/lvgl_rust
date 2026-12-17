@@ -94,7 +94,7 @@ of lvgl-rust:
 
 ```toml
 [dependencies]
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["color_depth_16"] }
+lvgl-rust = { version = "0.4", features = ["color_depth_16"] }
 ```
 
 | Feature | `LV_COLOR_FORMAT_DEFAULT` | `LV_COLOR_DEPTH` |
@@ -147,7 +147,7 @@ to 65,535 slots, never freed
 
 ```toml
 [dependencies]
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", features = ["growable-registry"] }
+lvgl-rust = { version = "0.4", features = ["growable-registry"] }
 ```
 
 ### 6. Build without handles (optional)
