@@ -128,7 +128,7 @@ linked without libc and for `wasm32-unknown-unknown`. If your firmware
 links a full C library that already defines them, turn it off:
 
 ```toml
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust", default-features = false }
+lvgl-rust = { version = "0.4", default-features = false }
 ```
 
 Cargo unifies features: a crate of the graph that depends on

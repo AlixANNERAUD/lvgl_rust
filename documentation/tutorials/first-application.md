@@ -33,10 +33,11 @@ Open `Cargo.toml` and add lvgl-rust to the dependencies:
 
 ```toml
 [dependencies]
-lvgl-rust = { git = "https://github.com/AlixANNERAUD/lvgl_rust" }
+lvgl-rust = "0.4"
 ```
 
-Cargo fetches the repository and its LVGL submodule on the next build.
+On the next build, Cargo downloads lvgl-rust and lvgl-rust-sys from
+crates.io. The lvgl-rust-sys package contains the LVGL sources.
 
 ## 3. Give LVGL its configuration
 

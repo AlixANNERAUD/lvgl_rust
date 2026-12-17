@@ -11,7 +11,7 @@ release vendored in the crate: `0.1.2+lvgl.9.6.0` is version `0.1.2`,
 built on LVGL 9.6.0.
 
 - Cargo ignores build metadata when it resolves dependencies: depend on
-  `lvgl-rust = "0.1"`, never on the metadata. crates.io refuses two
+  `lvgl-rust = "0.4"`, never on the metadata. crates.io refuses two
   versions that differ only by their metadata, so it never tells two
   releases apart.
 - `lvgl-rust-sys` and `lvgl-rust` always share one version (the

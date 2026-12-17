@@ -11,9 +11,9 @@ A Cargo workspace with three crates:
   [LVGL](https://github.com/lvgl/lvgl) from source with `cc`, generates raw
   `no_std` FFI bindings with bindgen, and exports the native build
   configuration to dependent build scripts. It exposes the C API as is.
-- `lvgl-rust/`: the safe, `no_std` layer on top of it (in progress).
+- `lvgl-rust/`: the safe, `no_std` layer on top of it.
 - `lvgl-rust-gen/`: the host-only generator used by `lvgl-rust`'s build
-  script (in progress).
+  script.
 
 Downstream users run on microcontrollers (ESP32, ...) as well as native and
 WebAssembly hosts. Existing users depend on `lvgl-rust-sys` through git (Cargo
@@ -569,7 +569,10 @@ Other workflows:
   whose build metadata names the vendored LVGL (`+lvgl.9.6.1`), and
   release-plz keeps that metadata when it bumps; dependency requirements
   carry no metadata (Cargo ignores it). See
-  `documentation/reference/versioning.md`.
+  `documentation/reference/versioning.md`. The dependency snippets of the
+  READMEs and of `documentation/` name the current minor version
+  (`lvgl-rust = "0.4"`): a release that raises the minor version updates
+  them (`git grep -n '"0\.4"' -- '*.md'`).
   The release PR job runs cargo-semver-checks, which documents
   `lvgl-rust` with every feature at once; it runs in docs.rs mode
   (`DOCS_RS=1`), since some features need their own `lv_conf.h`. A new

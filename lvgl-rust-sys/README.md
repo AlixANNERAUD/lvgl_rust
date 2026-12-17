@@ -38,7 +38,7 @@ Add the crate:
 
 ```toml
 [dependencies]
-lvgl-rust-sys = "0.1"
+lvgl-rust-sys = "0.4"
 # or, from the repository:
 # lvgl-rust-sys = { git = "https://github.com/AlixANNERAUD/lvgl_rust" }
 ```
