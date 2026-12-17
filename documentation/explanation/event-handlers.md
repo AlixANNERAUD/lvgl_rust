@@ -74,13 +74,14 @@ this reason.
 
 **None** covers `CREATE` and the codes that LVGL sends only to displays.
 LVGL 9.6 sends `CREATE` only to the outline callback of a FreeType context
-(`lv_freetype_outline.c:419`), never to objects. LVGL sends the other codes
-from the middle of other work. These are invalidation (`INVALIDATE_AREA`,
-`REFR_REQUEST`), the refresh and rendering (`REFR_*`, `RENDER_*`,
-`FLUSH_*`, `SYNC_*`), every layout update (`UPDATE_LAYOUT_COMPLETED`), the geometry setters before
-lvgl-rust gives the draw buffers their new shape (`RESOLUTION_CHANGED`,
-`COLOR_FORMAT_CHANGED`), and drivers (`VSYNC`, `VSYNC_REQUEST`). Each
-code has a reason in `[event_policy]` of `audit.toml`.
+(`lv_freetype_outline.c:419`), never to objects. LVGL sends the other
+codes from the middle of other work. These are invalidation
+(`INVALIDATE_AREA`, `REFR_REQUEST`), the refresh and rendering (`REFR_*`,
+`RENDER_*`, `FLUSH_*`, `SYNC_*`), every layout update
+(`UPDATE_LAYOUT_COMPLETED`), the geometry setters before lvgl-rust gives
+the draw buffers their new shape (`RESOLUTION_CHANGED`,
+`COLOR_FORMAT_CHANGED`), and drivers (`VSYNC`, `VSYNC_REQUEST`). Each code
+has a reason in `[event_policy]` of `audit.toml`.
 
 `handler_allowed(code)` tests a bitmask that the build generates from
 `events.toml`. The tier check in every trampoline is therefore a shift
