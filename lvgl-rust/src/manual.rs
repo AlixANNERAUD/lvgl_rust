@@ -1,64 +1,6 @@
 //! Hand-written wrappers where LVGL needs more than a type can say: state
 //! that another call must update, or values that would divide by zero.
 
-#[cfg(lv_use_dropdown)]
-mod dropdown {
-    use crate::{sys, widgets::Dropdown};
-    use core::ffi::CStr;
-
-    impl Dropdown {
-        /// Sets the options (`"a\nb\nc"`), which LVGL copies.
-        ///
-        /// `lv_dropdown_set_options`.
-        pub fn set_options(&self, options: &CStr) {
-            // SAFETY: shared access, live dropdown; LVGL copies the text.
-            unsafe { sys::lv_dropdown_set_options(self.as_ptr(), options.as_ptr()) };
-            self.repoint_list_label();
-        }
-
-        /// Sets options that LVGL keeps without copying.
-        ///
-        /// `lv_dropdown_set_options_static`.
-        pub fn set_options_static(&self, options: &'static CStr) {
-            // SAFETY: as above; the text is `'static`.
-            unsafe { sys::lv_dropdown_set_options_static(self.as_ptr(), options.as_ptr()) };
-            self.repoint_list_label();
-        }
-
-        /// Removes every option.
-        ///
-        /// `lv_dropdown_clear_options`.
-        pub fn clear_options(&self) {
-            // SAFETY: as above.
-            unsafe { sys::lv_dropdown_clear_options(self.as_ptr()) };
-            self.repoint_list_label();
-        }
-
-        /// Opening the list makes its label show `options` as static text
-        /// (`lv_dropdown.c:610`), and the option setters free the old
-        /// options without updating it (`:224-412`): point the label at
-        /// the current options.
-        fn repoint_list_label(&self) {
-            // SAFETY: a live dropdown under the token; its list's first
-            // child is the label (`lv_dropdown.c:818`), and the options
-            // (or a literal) outlive it until the next setter.
-            unsafe {
-                let list = sys::lv_dropdown_get_list(self.as_ptr());
-                if list.is_null() {
-                    return;
-                }
-                let label = sys::lv_obj_get_child(list, 0);
-                if !label.is_null() {
-                    sys::lv_label_set_text_static(
-                        label,
-                        sys::lv_dropdown_get_options(self.as_ptr()),
-                    );
-                }
-            }
-        }
-    }
-}
-
 #[cfg(lv_use_label)]
 mod label {
     use crate::{Error, sys, widgets::Label};

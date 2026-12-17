@@ -273,7 +273,8 @@ fn an_open_dropdown_list_follows_its_options() {
         assert_eq!(label.get_text_into(&mut buf), Ok(Some(expected)));
     };
     check(&lv, c"a\nb");
-    // The old options are freed: the list label must not keep them.
+    // The old options are freed: LVGL (9.6.1, `refresh_list_label`) must
+    // point the list label at the new ones.
     dropdown(&lv, index)
         .unwrap()
         .set_options(c"a much longer list\nthat reallocates\nc");
