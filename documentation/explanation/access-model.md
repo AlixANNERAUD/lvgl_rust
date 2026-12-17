@@ -131,8 +131,9 @@ receiver consume it: `delete(self)`, `load_screen(self, ..)` and
 `send_event(self, code)`. The last one returns the `ObjMut` only if the
 object survived its handlers. `into_base` takes `self` too, since a
 reborrowed `ObjMut` of a base class could be consumed by such a call
-while the original stays in scope. In the generator, an exclusive function that the
-audit finds can reach a *deleting* sink takes `self` for the same reason.
+while the original stays in scope. In the generator, an exclusive
+function that the audit finds can reach a *deleting* sink takes `self`
+for the same reason.
 
 Callbacks get shared access only, because they run inside an LVGL call
 that holds pointers. Callbacks defer what needs exclusive access.
