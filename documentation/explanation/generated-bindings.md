@@ -174,12 +174,12 @@ indexed) still apply to the objects of the custom class. See
 
 ## Errors at build time
 
-Table errors fail the build. Examples are an unknown function, a
-parameter that no longer exists, and an override that contradicts
-`access.toml`. An entry for a function that is missing from your bindings
-is accepted when `universe.txt` lists the function, because your
-`lv_conf.h` may disable it. Otherwise the entry is a warning, for example
-for a misspelled name.
+Table errors fail the build. An example is an override that contradicts
+`access.toml`. Stale entries are warnings: an entry for a function that
+is in neither your bindings nor `universe.txt` (a misspelled name, for
+example), or for a parameter that no longer exists. An entry for a
+function that is missing from your bindings but listed in `universe.txt`
+is accepted, because your `lv_conf.h` may disable the function.
 `LVGL_RUST_GEN_STRICT=1`, which every development task sets, turns these
 warnings into errors.
 

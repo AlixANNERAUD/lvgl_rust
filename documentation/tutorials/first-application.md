@@ -54,8 +54,7 @@ curl -L -o lvgl-configuration/lv_conf.h https://raw.githubusercontent.com/AlixAN
 
 lvgl-rust tracks objects through the object ID hooks of LVGL. The
 configuration must therefore turn the hooks on and leave them to
-lvgl-rust. Check
-that it does:
+lvgl-rust. Check that it does:
 
 ```sh
 grep -E 'define LV_(USE_OBJ_ID|OBJ_ID_AUTO_ASSIGN|USE_OBJ_ID_BUILTIN) ' lvgl-configuration/lv_conf.h
