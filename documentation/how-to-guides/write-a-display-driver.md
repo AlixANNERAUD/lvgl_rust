@@ -41,6 +41,10 @@ impl Flush for Panel {
 
 - In partial mode, `pixels()` is `stride` × area height bytes. In direct
   and full modes it is the whole buffer, rows of the screen.
+- For an indexed color format (I1, I2, I4 and I8), `pixels()` starts with
+  the palette that LVGL reserves: 8, 16, 64 or 1024 bytes. The rows start
+  after it. Skip it with `&mut req.pixels()[palette..]`. In partial mode the
+  slice then ends with the last row of the area.
 - `pixels()` is `&mut [u8]`: you may convert in place (swap bytes, rotate)
   before sending.
 - The driver must be `Send + 'static`. LVGL calls it from

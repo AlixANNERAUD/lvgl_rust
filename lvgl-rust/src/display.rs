@@ -110,6 +110,25 @@ impl DisplayFormat {
 /// `LV_COORD_MAX` (`lv_area.h:216`): the largest coordinate LVGL stores.
 const COORD_MAX: u32 = (1 << 29) - 1;
 
+/// The bytes that LVGL reserves before the pixels of a draw buffer in an
+/// indexed color format: `LV_COLOR_INDEXED_PALETTE_SIZE(format)` colors of
+/// 4 bytes (`lv_draw_buf.c:742`), 0 for the other formats. A function-like
+/// macro has no binding, so the sizes are written out.
+fn palette_bytes(format: sys::lv_color_format_t) -> usize {
+    use sys::*;
+    if format == lv_color_format_t_LV_COLOR_FORMAT_I1 {
+        2 * 4
+    } else if format == lv_color_format_t_LV_COLOR_FORMAT_I2 {
+        4 * 4
+    } else if format == lv_color_format_t_LV_COLOR_FORMAT_I4 {
+        16 * 4
+    } else if format == lv_color_format_t_LV_COLOR_FORMAT_I8 {
+        256 * 4
+    } else {
+        0
+    }
+}
+
 /// What the next refresh renders: the inputs of the buffer size checks.
 #[derive(Clone, Copy)]
 struct Geometry {
@@ -225,17 +244,7 @@ impl Geometry {
             return false;
         }
         let format = self.format;
-        let palette = if format == lv_color_format_t_LV_COLOR_FORMAT_I1 {
-            2 * 4
-        } else if format == lv_color_format_t_LV_COLOR_FORMAT_I2 {
-            4 * 4
-        } else if format == lv_color_format_t_LV_COLOR_FORMAT_I4 {
-            16 * 4
-        } else if format == lv_color_format_t_LV_COLOR_FORMAT_I8 {
-            256 * 4
-        } else {
-            0
-        };
+        let palette = palette_bytes(format);
         // Partial mode picks its rows without the alpha plane of RGB565A8
         // (`get_max_row`), then cannot reshape the buffer to them.
         let alpha_plane = format == lv_color_format_t_LV_COLOR_FORMAT_RGB565A8;
@@ -414,8 +423,18 @@ impl<'a> FlushRequest<'a> {
         self.stride
     }
 
-    /// The rendered pixels: `stride` × area height bytes in partial mode,
-    /// the whole buffer (rows of the screen) in direct and full modes.
+    /// The rendered pixels: the start of the draw buffer, as LVGL passes it.
+    /// In partial mode the slice ends with the last row of the area:
+    /// `stride` × area height bytes, after the palette for an indexed color
+    /// format. In direct and full modes it is the whole buffer (rows of the
+    /// screen).
+    ///
+    /// For an indexed format (I1, I2, I4 and I8) LVGL puts a palette first:
+    /// 8, 16, 64 and 1024 bytes (4 bytes a color). The slice includes it and
+    /// the rows start after it, so a driver skips the palette
+    /// (`pixels()[palette..]`). The row `y` of the area starts at
+    /// `palette + y * stride()`. For the other formats the rows start at the
+    /// beginning of the slice.
     pub fn pixels(&mut self) -> &mut [u8] {
         self.pixels
     }
@@ -484,7 +503,9 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             (*buf).header.stride() as usize
         };
         // The pixels lie in one of the display's buffers: never past its
-        // end, and in partial mode at most `stride` × height bytes.
+        // end, and in partial mode at most the palette of an indexed format
+        // (LVGL passes the start of the buffer, `lv_refr.c:1430`, and the
+        // pixels follow the palette) and `stride` × height bytes.
         let mut len = 0;
         for b in core.buffers.get().into_iter().flatten() {
             if px_map >= b.data && px_map < b.data.add(b.len) {
@@ -493,7 +514,8 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         }
         if sys::lv_display_get_render_mode(disp) == RenderMode::Partial.raw() {
             let rows = (area.y2 - area.y1 + 1).max(0) as usize;
-            len = len.min(stride.saturating_mul(rows));
+            let palette = palette_bytes(sys::lv_display_get_color_format(disp));
+            len = len.min(stride.saturating_mul(rows).saturating_add(palette));
         }
         let pixels = if len == 0 {
             &mut []
