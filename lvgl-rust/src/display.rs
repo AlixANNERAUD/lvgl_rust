@@ -432,9 +432,10 @@ impl<'a> FlushRequest<'a> {
     /// For an indexed format (I1, I2, I4 and I8) LVGL puts a palette first:
     /// 8, 16, 64 and 1024 bytes (4 bytes a color). The slice includes it and
     /// the rows start after it, so a driver skips the palette
-    /// (`pixels()[palette..]`). The row `y` of the area starts at
-    /// `palette + y * stride()`. For the other formats the rows start at the
-    /// beginning of the slice.
+    /// (`pixels()[palette..]`). Row `y` of the slice starts at
+    /// `palette + y * stride()`: a row of the area in partial mode, a row of
+    /// the screen in direct and full modes. For the other formats the rows
+    /// start at the beginning of the slice.
     pub fn pixels(&mut self) -> &mut [u8] {
         self.pixels
     }

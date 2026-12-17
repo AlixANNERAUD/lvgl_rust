@@ -39,8 +39,9 @@ impl Flush for Panel {
 }
 ```
 
-- In partial mode, `pixels()` is `stride` × area height bytes. In direct
-  and full modes it is the whole buffer, rows of the screen.
+- In partial mode, `pixels()` is `stride` × area height bytes, plus the
+  palette for an indexed format (see below). In direct and full modes it is
+  the whole buffer, rows of the screen.
 - For an indexed color format (I1, I2, I4 and I8), `pixels()` starts with
   the palette that LVGL reserves: 8, 16, 64 or 1024 bytes. The rows start
   after it. Skip it with `&mut req.pixels()[palette..]`. In partial mode the
