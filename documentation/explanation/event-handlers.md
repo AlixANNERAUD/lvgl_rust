@@ -345,8 +345,8 @@ trigger more events. The crate bounds and polices this:
   `lv_obj_class_init_obj` returns (`lv_msgbox.c:120-132`);
   `lv_tileview_add_tile` sets the direction of the tile after it
   (`lv_tileview.c:77-81`); the roller constructor sets the options of its
-  label after it builds the label (`lv_roller.c:365-367`). Nobody has
-  audited every getter that a handler can reach for such set-up after the
+  label after it builds the label (`lv_roller.c:365-367`). Not every getter
+  that a handler can reach was audited for such set-up after the
   constructors.
 
   Views-only mode needs the OBJ_ID hooks too, and the build fails without
@@ -375,7 +375,7 @@ are these:
 - **No destructor to run.** LVGL frees event descriptors with the object
   and calls no Rust code when it does. A zero-sized closure has nothing to
   drop. Nothing leaks, and no drop can run at the wrong moment.
-- **Same behavior on every target.** State that must travel with the
+- **Same behaviour on every target.** State that must travel with the
   handler goes through `on_with(code, data, |e, data| ...)`. `data` is a
   `UserData` value: `Copy`, padding-free and at most 4 bytes (an integer,
   a `bool`, a `Handle`). The crate stores it by value in the user data
