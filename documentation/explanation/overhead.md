@@ -1,36 +1,37 @@
 # Overhead
 
-A safe layer over a C library costs something: checks the C code does not
-make, bookkeeping it does not need. lvgl-rust is designed so that the
-cost is small, fixed and visible. This page explains where each cost
-comes from and why it is the size it is. The numbers quoted here come
-from [the overhead measurements](../reference/overhead.md), which
-`mise run overhead` regenerates; read that page for the machine, the
+A safe layer over a C library costs something: checks that the C code
+does not make, and bookkeeping that it does not need. lvgl-rust is
+designed so that the cost is small, fixed and visible. This page
+explains where each cost comes from and why it has its size. The numbers
+on this page come from
+[the overhead measurements](../reference/overhead.md), which
+`mise run overhead` regenerates. Read that page for the machine, the
 method and the full tables.
 
 ## Design principles
 
-- **Access is a type, not a value.** `Session` and `Lvgl` are zero-sized;
-  shared and exclusive access are borrows checked at compile time. A call
-  through a view is the FFI call and nothing else.
+- **Access is a type, not a value.** `Session` and `Lvgl` are zero-sized.
+  Shared and exclusive access are borrows that the compiler checks. A
+  call through a view is the FFI call and nothing else.
 - **Static memory, sized at build time.** The handle registry and the
-  `post` queue are statics in `.bss`, sized by `LVGL_RUST_HANDLE_SLOTS`
-  and `LVGL_RUST_POST_SLOTS`. Nothing is allocated unless you enable
-  feature `heap` and call a function that says so, and even then the
-  block comes from LVGL's own heap.
-- **Pay where you use it.** Handles cost a registry slot only when you
-  take one; deferred requests cost a drain only when one is pending;
-  diagnostic features cost nothing when off.
-- **No formatting or panic machinery.** Indices are masked instead of
-  bounds-checked, numbers are formatted without `core::fmt`, and the size
-  gate checks that no `core::fmt`, `core::panicking` or `unwrap_failed`
-  symbol is linked in the firmware. Formatting is opt-in with feature
-  `fmt`.
+  `post` queue are statics in `.bss`. `LVGL_RUST_HANDLE_SLOTS` and
+  `LVGL_RUST_POST_SLOTS` set their sizes. The crate allocates nothing,
+  unless you enable feature `heap` and call a function that says so. Even
+  then, the block comes from LVGL's own heap.
+- **Pay where you use it.** A handle costs a registry slot only when you
+  take one. A deferred request costs a drain only when one is pending.
+  Diagnostic features cost nothing when they are off.
+- **No formatting or panic machinery.** The crate masks indices instead
+  of checking their bounds, and it formats numbers without `core::fmt`.
+  The size gate checks that the firmware links no `core::fmt`,
+  `core::panicking` or `unwrap_failed` symbol. Formatting is opt-in with
+  feature `fmt`.
 
 ## Time
 
-Host build, release profile, median of 21 samples; raw calls include the
-OBJ_ID hooks, which LVGL runs for every object either way.
+Host build, release profile, median of 21 samples. The raw calls include
+the OBJ_ID hooks, which LVGL runs for every object either way.
 
 | Operation | lvgl-rust | Raw | Where the difference goes |
 | --- | ---: | ---: | --- |
@@ -45,41 +46,43 @@ OBJ_ID hooks, which LVGL runs for every object either way.
 | `lv.post(f, data)` run by the drain | 8.3 ns | 2.0 ns | queueing, and a session to drain it |
 | `timer_handler` with nothing pending | 26.4 ns | 20.9 ns | a drain before and after `lv_timer_handler` |
 
-The pattern is that the safe layer adds a few nanoseconds to
-operations that are themselves cheap, and between about 10 % (129.9 ns
-over 1310.7 ns) and 31 % (502.4 ns over 1615.6 ns) to creating and
-deleting objects, depending on the path, which LVGL itself makes expensive (more
-than a microsecond here). Rows that drain include the cost of a whole
-session per operation; a real program drains once per session, for all
-pending requests together.
+The pattern is this: the safe layer adds a few nanoseconds to operations
+that are themselves cheap. It adds between about 10 % (129.9 ns over
+1310.7 ns) and 31 % (502.4 ns over 1615.6 ns) to creating and deleting
+objects, depending on the path. LVGL itself makes these operations
+expensive (more than a microsecond here). Rows that drain include the
+cost of a whole session for each operation. A real program drains once
+for each session, for all pending requests together.
 
 Why each cost is small:
 
-- **Views.** `&Obj` is a pointer to a zero-sized type at the object's
-  address. The generated method passes it straight to LVGL.
-- **Sessions.** `Lvgl::enter` checks the session flags, sets one and runs the
-  drain, which with nothing pending reads `any_req`, the pending screen
-  load, the length of the `post` queue and the deferred-free list head.
-  Dropping the session stores one flag.
-- **Handle resolution.** The handle's low 16 bits, masked, index the
-  registry directly (no search); the rest is a few compares on one slot.
-  The check for ancestors being deleted runs only inside callbacks,
-  where it can matter. The class check is skipped for `Handle<Obj>`.
+- **Views.** `&Obj` is a pointer to a zero-sized type at the address of
+  the object. The generated method passes it straight to LVGL.
+- **Sessions.** `Lvgl::enter` checks the session flags, sets one flag and
+  runs the drain. With nothing pending, the drain reads `any_req`, the
+  pending screen load, the length of the `post` queue and the head of the
+  deferred-free list. Dropping the session stores one flag.
+- **Handle resolution.** The low 16 bits of the handle, masked, index the
+  registry directly (no search). The rest is a few compares on one slot.
+  The check for ancestors that are being deleted runs only inside
+  callbacks, where it can matter. The crate skips the class check for
+  `Handle<Obj>`.
 - **Views from getters.** Inside callbacks, a getter that returns an
-  object also reads the construction log: one load when the log is empty,
-  a scan of at most 8 pointers when it is not. Outside callbacks, the
+  object also reads the construction log. The read is one load when the
+  log is empty. It is a scan of at most 8 pointers when the log is not
+  empty. Outside callbacks, the
   getter empties the log with one store instead. The log takes 36 B of
   `.bss` on 32-bit targets, with handles and in views-only mode.
-- **Trampolines.** The closure is zero-sized and its 4 bytes of data are
-  stored by value in LVGL's user data, so the trampoline loads nothing
-  extra. The shared part (the tier mask and the depth counter) is one
-  non-generic function.
-- **Structural checks.** They walk up from the object, and for each
-  ancestor test its class against the composite tables; parts are found
-  by calling LVGL's getters. The walk is proportional to the depth of the
-  tree, not its size, and runs only for operations that change the tree.
-  It is the price of refusing operations that would leave LVGL with
-  dangling pointers (see [Object lifetime](object-lifetime.md)).
+- **Trampolines.** The closure is zero-sized. The crate stores its 4
+  bytes of data by value in LVGL's user data. The trampoline therefore
+  loads nothing extra. The shared part (the tier mask and the depth
+  counter) is one non-generic function.
+- **Structural checks.** They walk up from the object. For each ancestor,
+  they test its class against the composite tables. They find parts by
+  calling the getters of LVGL. The walk is proportional to the depth of
+  the tree, not to its size, and it runs only for operations that change
+  the tree. This is the price of refusing operations that would leave
+  LVGL with dangling pointers (see [Object lifetime](object-lifetime.md)).
 
 ## Memory
 
@@ -97,12 +100,12 @@ Why each cost is small:
 | `.data` | none |
 
 The size gate builds firmware for `thumbv6m-none-eabi` and
-`riscv32imc-unknown-none-elf` and checks the registry, the construction
-log, the custom class list, the `post` queue and the debug counters
-exactly, along with the absence of `.data`, so they cannot drift
-unnoticed. Its firmware enables no `heap` and defines no custom class,
-so the deferred-free list and the class descriptors are not part of
-that check.
+`riscv32imc-unknown-none-elf`. It checks exactly the registry, the
+construction log, the custom class list, the `post` queue and the debug
+counters. It also checks that there is no `.data`. These values therefore
+cannot drift unnoticed. Its firmware enables no `heap` and defines no
+custom class, so the check does not cover the deferred-free list and the
+class descriptors.
 
 ### Per-object and per-item costs
 
@@ -122,8 +125,8 @@ LVGL's allocator adds its own header to each heap block.
 
 ### Code
 
-Firmware of the size gate (size profile, no LTO), whole image including
-LVGL:
+The table shows the firmware of the size gate: size profile, no LTO, the
+whole image including LVGL.
 
 | Target | Configuration | Crate code | Firmware text | Crate share |
 | --- | --- | ---: | ---: | ---: |
@@ -132,38 +135,38 @@ LVGL:
 | `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 B | 267292 B | 2.4 % |
 | `riscv32imc-unknown-none-elf` | views only | 3756 B | 264088 B | 1.4 % |
 
-The crate's code is held under a budget per target (5184 B and 3072 B on
-thumbv6m, 6496 B and 3776 B on riscv32imc, with and without handles),
-checked in CI by
-`mise run size-gate`. A change that needs more raises the budget in the
-same change, with the reason. Generated wrappers are `#[inline]`: a
-wrapper you call compiles to the FFI call it wraps, plus any argument
-conversion, and one you do not call costs nothing.
+A budget limits the crate code on each target (5184 B and 3072 B on
+thumbv6m, 6496 B and 3776 B on riscv32imc, with and without handles).
+`mise run size-gate` checks the budgets in CI. A change that needs more code
+raises the budget in the same change, with the reason. Generated wrappers
+are `#[inline]`. A wrapper that you call compiles to the FFI call that it
+wraps, plus any argument conversion. A wrapper that you do not call costs
+nothing.
 
 ## What is not counted, and caveats
 
-- Host timings depend on the machine; the reference page was measured
-  in a virtual machine, where results move by tens of nanoseconds between
-  runs for the operations that create objects. Compare the two columns
-  of one run, not runs on different machines.
-- Embedded sizes are without LTO, so that the crate's symbols stay
-  separate and countable. With LTO, code a program does not call is
-  removed.
+- Host timings depend on the machine. The reference page was measured in
+  a virtual machine, where results move by tens of nanoseconds between
+  runs for the operations that create objects. Compare the two columns of
+  one run. Do not compare runs on different machines.
+- Embedded sizes are without LTO, so that the symbols of the crate stay
+  separate and countable. With LTO, the linker removes code that a
+  program does not call.
 - LVGL's own costs (its heap, its object sizes, its rendering) are the
-  same with or without lvgl-rust, apart from the 4-byte `id` per object
-  when handles are enabled.
+  same with or without lvgl-rust. The exception is the 4-byte `id` per
+  object when handles are enabled.
 
 ## Regenerating the numbers
 
 `mise run overhead` runs the benchmark (`lvgl-rust/benches/overhead.rs`,
 release profile, feature `heap`, the vendored `lvgl-rust/conf/lv_conf.h`)
-and then the size gate, and rewrites
+and then the size gate. It rewrites
 [`documentation/reference/overhead.md`](../reference/overhead.md). It is
-not part of CI, because host timings vary between machines; the size
-gate itself is, so the memory numbers are checked on every change.
-Without the cross C toolchains (`mise bootstrap packages apply`), the
-script takes the crate's sizes from the size-gate job of CI and says so
-on the page.
+not part of CI, because host timings vary between machines. The size gate
+is part of CI, so CI checks the memory numbers on every change. Without
+the cross C toolchains (`mise bootstrap packages apply`), the script
+takes the sizes of the crate from the size-gate job of CI and says so on
+the page.
 
 Related: [Reduce the footprint](../how-to-guides/reduce-the-footprint.md),
 [Features](../reference/features.md),
