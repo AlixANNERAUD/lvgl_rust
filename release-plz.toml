@@ -36,7 +36,7 @@ commit_parsers = [
 ]
 
 # lvgl-rust-sys and lvgl-rust share one version, whose build metadata
-# names the vendored LVGL (`<version>+lvgl.9.6.0`); release-plz keeps that
+# names the vendored LVGL (`<version>+lvgl.9.6.1`); release-plz keeps that
 # metadata when it bumps. See documentation/reference/versioning.md.
 [[package]]
 name = "lvgl-rust-sys"

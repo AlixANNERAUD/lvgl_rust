@@ -1668,7 +1668,7 @@ mod lvgl_only {
 }
 
 /// The build metadata of the crate version names the LVGL it was
-/// generated for, as `lvgl-rust-sys`'s does (`<version>+lvgl.9.6.0`).
+/// generated for, as `lvgl-rust-sys`'s does (`<version>+lvgl.9.6.1`).
 #[test]
 fn version_metadata_names_lvgl() {
     let lvgl = std::format!(

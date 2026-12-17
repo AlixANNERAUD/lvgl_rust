@@ -117,15 +117,15 @@ selection logic there, with tests.
 
 ## LVGL version
 
-The `lvgl` submodule is pinned to **LVGL v9.6.0** (commit `80ca777e3`), the
+The `lvgl` submodule is pinned to **LVGL v9.6.1** (commit `a57f5f688`), the
 latest stable release at the time of writing.
 
 `git submodule status` and plain `git describe` show it as
-`v9.3.0-1754-g80ca777e3`. This does **not** mean the checkout is outdated: the
-upstream `v9.6.0` tag is lightweight and these commands only consider annotated
+`v9.3.0-1854-ga57f5f688`. This does **not** mean the checkout is outdated: the
+upstream `v9.6.1` tag is lightweight and these commands only consider annotated
 tags. Read the real version with:
 
-- `git -C lvgl describe --tags` (prints `v9.6.0`);
+- `git -C lvgl describe --tags` (prints `v9.6.1`);
 - `lvgl/include/lvgl/lv_version.h` (`LVGL_VERSION_MAJOR/MINOR/PATCH`);
 - the header of `lvgl/lv_conf_template.h`.
 
@@ -148,7 +148,9 @@ building: compiling old sources against the 9.6 `lv_conf.h` fails.
 
    Verify with `diff lvgl/lv_conf_template.h conf/lv_conf.h`. Then derive
    `lvgl-rust/conf/lv_conf.h` from it; the two differ only by
-   `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` (check with
+   `LV_USE_OBJ_ID 1`, `LV_USE_OBJ_ID_BUILTIN 0` and `LV_USE_PRIVATE_API`
+   wrapped in `#ifndef`, so `mise run test-deferred-delete` can set it
+   through `LVGL_CFLAGS` (check with
    `diff lvgl-rust-sys/conf/lv_conf.h lvgl-rust/conf/lv_conf.h`).
 3. Build and look for new LVGL deprecation warnings (`#warning ... is
    deprecated`). The build is expected to be warning-free with `conf/`.
@@ -564,7 +566,7 @@ Other workflows:
   GitHub releases for `lvgl-rust-sys` and `lvgl-rust`. Path dependencies
   between the crates carry a version, which release-plz bumps.
   `lvgl-rust-sys` and `lvgl-rust` share one version (`version_group`),
-  whose build metadata names the vendored LVGL (`+lvgl.9.6.0`), and
+  whose build metadata names the vendored LVGL (`+lvgl.9.6.1`), and
   release-plz keeps that metadata when it bumps; dependency requirements
   carry no metadata (Cargo ignores it). See
   `documentation/reference/versioning.md`.

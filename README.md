@@ -9,7 +9,7 @@
 [![docs.rs: lvgl-rust](https://img.shields.io/docsrs/lvgl-rust?label=docs%20lvgl-rust)](https://docs.rs/lvgl-rust)
 [![crates.io: lvgl-rust-sys](https://img.shields.io/crates/v/lvgl-rust-sys.svg?label=lvgl-rust-sys)](https://crates.io/crates/lvgl-rust-sys)
 [![docs.rs: lvgl-rust-sys](https://img.shields.io/docsrs/lvgl-rust-sys?label=docs%20lvgl-rust-sys)](https://docs.rs/lvgl-rust-sys)
-[![LVGL](https://img.shields.io/badge/LVGL-9.6.0-blue)](https://github.com/lvgl/lvgl)
+[![LVGL](https://img.shields.io/badge/LVGL-9.6.1-blue)](https://github.com/lvgl/lvgl)
 [![no_std](https://img.shields.io/badge/no__std-no%20alloc-success)](documentation/reference/features.md)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -31,7 +31,7 @@ object returns `Error::Dead`.
 | Locking | **None.** You bring the lock; the crate takes a proof that you hold it |
 | Speed | A setter through a view costs the same as the raw C call (**2.0 ns** both); an event reaches a Rust closure **2.0 to 3.3 ns** later than a raw C callback ([measured](documentation/reference/overhead.md) on the host) |
 | Size | **5182 B** of code and **228 B** of `.bss` on a Cortex-M0 (`thumbv6m-none-eabi`) with 16 handle slots, 2.1 % of the test firmware's text ([measured](documentation/reference/overhead.md)) |
-| LVGL | 9.6.0, compiled from source by Cargo for your configuration |
+| LVGL | 9.6.1, compiled from source by Cargo for your configuration |
 | Targets | Cortex-M0 to M33, RISC-V, WebAssembly and Linux, each built in CI (see [Supported platforms](#supported-platforms)) |
 
 ## Why lvgl-rust?

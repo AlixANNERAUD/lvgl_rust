@@ -271,13 +271,13 @@ mod tests {
     }
 
     /// Pins the vendored LVGL release. `git submodule status` cannot be trusted
-    /// for this: upstream tags such as `v9.6.0` are lightweight, so it reports
+    /// for this: upstream tags such as `v9.6.1` are lightweight, so it reports
     /// the last annotated tag (`v9.3.0-<n>-g<sha>`) instead.
     #[test]
     fn vendored_lvgl_version_matches_readme() {
         let version =
             std::format!("{LVGL_VERSION_MAJOR}.{LVGL_VERSION_MINOR}.{LVGL_VERSION_PATCH}");
-        assert_eq!(version, "9.6.0", "update the README and AGENTS.md too");
+        assert_eq!(version, "9.6.1", "update the README and AGENTS.md too");
         let readme = include_str!("../README.md");
         assert!(
             readme.contains(&std::format!("LVGL-{version}-")),
@@ -286,7 +286,7 @@ mod tests {
     }
 
     /// The build metadata of the crate version names the vendored LVGL
-    /// (`<version>+lvgl.9.6.0`): an LVGL bump updates it in the same change.
+    /// (`<version>+lvgl.9.6.1`): an LVGL bump updates it in the same change.
     #[test]
     fn version_metadata_names_vendored_lvgl() {
         let lvgl = std::format!("{LVGL_VERSION_MAJOR}.{LVGL_VERSION_MINOR}.{LVGL_VERSION_PATCH}");

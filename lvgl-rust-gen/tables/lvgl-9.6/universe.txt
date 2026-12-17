@@ -648,6 +648,7 @@ lv_group_swap_obj
 lv_image_bind_src
 lv_image_buf_free
 lv_image_buf_set_palette
+lv_image_cache_drop
 lv_image_create
 lv_image_decoder_close
 lv_image_decoder_create

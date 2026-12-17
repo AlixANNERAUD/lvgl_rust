@@ -3,7 +3,7 @@
 [![crates.io](https://img.shields.io/crates/v/lvgl-rust-sys.svg)](https://crates.io/crates/lvgl-rust-sys)
 [![docs.rs](https://img.shields.io/docsrs/lvgl-rust-sys)](https://docs.rs/lvgl-rust-sys)
 [![CI](https://github.com/AlixANNERAUD/lvgl_rust/actions/workflows/ci.yml/badge.svg)](https://github.com/AlixANNERAUD/lvgl_rust/actions/workflows/ci.yml)
-[![LVGL](https://img.shields.io/badge/LVGL-9.6.0-blue)](https://github.com/lvgl/lvgl)
+[![LVGL](https://img.shields.io/badge/LVGL-9.6.1-blue)](https://github.com/lvgl/lvgl)
 [![no_std](https://img.shields.io/badge/no__std-yes-success)](https://docs.rs/lvgl-rust-sys)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/LICENSE)
@@ -25,7 +25,7 @@ RISC-V), embedded Linux, WebAssembly and desktop simulators.
 - **Incremental font builds.** Compile `lv_font_conv` fonts in their own
   crate: changing a font never recompiles LVGL.
 - **Optional shadcn/ui theme** for a modern look out of the box.
-- **LVGL 9.6.0**, vendored as a Git submodule.
+- **LVGL 9.6.1**, vendored as a Git submodule.
 
 > This is a `-sys` crate: it exposes the raw C API (`lv_obj_create`,
 > `lv_label_set_text`, ...) as is, with `unsafe` calls. For a safe API on top
