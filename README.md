@@ -25,6 +25,10 @@ from your own `lv_conf.h`. `lvgl-rust` rules out dangling objects. A view
 kept across a call that may delete objects is a compile error. A handle to a
 deleted object returns `Error::Dead`.
 
+![A smart-home panel built with lvgl-rust, driven by a scripted pointer](assets/demonstration/demonstration.gif)
+
+This animation is real LVGL output, rendered by lvgl-rust on the host: see [its source](assets/demonstration/src/main.rs).
+
 | At a glance | |
 | --- | --- |
 | Safety | No dangling objects: views borrow the session, deletion needs exclusive access, handles report deleted objects. CI checks this with a compile-fail suite, Miri, loom and AddressSanitizer |

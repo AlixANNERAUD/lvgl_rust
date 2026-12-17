@@ -1,0 +1,14 @@
+[package]
+name = "demonstration"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[workspace]
+
+[dependencies]
+color_quant = "2"
+gif = "0.14"
+lvgl-rust = { path = "../../lvgl-rust", features = ["color_depth_32", "fmt"] }
+png = "0.17"
