@@ -95,7 +95,7 @@ name = "deferred_delete"
 required-features = ["deferred-delete"]
 
 [build-dependencies]
-lvgl-rust-gen = { version = "0.3.1", path = "../lvgl-rust-gen" }
+lvgl-rust-gen = { version = "0.3.2", path = "../lvgl-rust-gen" }
 
 # Model checking of the cross-thread request protocol (`RUSTFLAGS="--cfg loom"`).
 [target.'cfg(loom)'.dependencies]
