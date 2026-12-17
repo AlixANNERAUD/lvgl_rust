@@ -53,11 +53,11 @@ These checks are a few loads and compares: 2.6 ns for a `Handle<Obj>` and
 advances each time the crate frees a slot. A handle that you keep after
 its object died is reported dead until the slot has been reused 65,536
 times. After that, it may resolve to whatever the slot tracks then, if
-its class is compatible. This is a logic error, never undefined behavior:
+its class is compatible. This is a logic error, never undefined behaviour:
 the resolved object is live and of the right class. The registry also
 delays reuse. It hands out never-used slots first, then the free slot
 that has been free the longest (a FIFO list). Drop handles to dead
-objects. Do not keep them for days.
+objects instead of keeping them for days.
 
 ## The registry
 
@@ -152,8 +152,9 @@ LVGL tell it. With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` in
 
 - `lv_obj_t::id` holds the slot index of the object plus one, or 0 when
   the object has no slot. The crate assigns ids when safe code first
-  takes a handle. `lv_obj_assign_id` runs at the start of every
-  construction. It logs the object, so that handlers get no view of it
+  takes a handle. `lv_obj_assign_id` runs at the end of the root
+  constructor, before the constructors of the subclasses
+  (`lv_obj.c:1515`). It logs the object, so that handlers get no view of it
   while its constructors may run (see
   [Event handlers](event-handlers.md#re-entrancy)).
 - `lv_obj_free_id` runs at the end of the destructor of every object, on
@@ -272,8 +273,8 @@ When nothing is pending, the drain is one
 load of `any_req` and a few cheap checks. The benchmark measures a whole
 session at 6.7 ns ([measurements](../reference/overhead.md)).
 
-`Obj::delete_later` and `clean_later` are the way shared code, event
-handlers in particular, deletes objects. They run the structural checks
+`Obj::delete_later` and `clean_later` are how shared code, event
+handlers in particular, delete objects. They run the structural checks
 at once, so the caller receives a permanent refusal immediately. They
 take a temporary registry slot if the object has none. The crate releases
 that slot when the request completes.

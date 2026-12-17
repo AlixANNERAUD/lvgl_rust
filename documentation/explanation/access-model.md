@@ -12,7 +12,7 @@ with the borrow checker.
 
 ## Tokens instead of locks
 
-The crate never locks. It does not know how your program serializes
+The crate never locks. It does not know how your program serialises
 access to LVGL, and it does not try to know. Your proof of exclusive
 access is a token: a guard type that implements the unsafe trait
 `LvglAccess`. You prove it once, when you implement `LvglAccess` on the
@@ -55,7 +55,7 @@ has three requirements:
 
 - The type must prove exclusive, non-recursive access. Use a guard
   dedicated to LVGL, never a guard type that unrelated mutexes share.
-- The end of one holder must synchronize-with the start of the next, as
+- The end of one holder must synchronise-with the start of the next, as
   mutexes provide. This orders the state of the crate and the C globals
   of LVGL between threads.
 - A guard must never be borrowed for `'static`. A leaked guard would give
@@ -104,7 +104,7 @@ coexists with it.
   one children array and grow another. LVGL code that iterates over the
   children would read past the end.
 - **Creating an object.** This looks harmless, but it is not. Creating an
-  object initializes its class, and this adds the object to the default
+  object initialises its class, and this adds the object to the default
   group. The group refocuses and sends focus events. A dropdown's focus
   handler opens its list and moves the list to another parent
   (`lv_dropdown_open` calls `lv_obj_set_parent`). The access audit finds
@@ -129,9 +129,9 @@ after the borrow of the parent ends.
 The same reasoning shapes the `ObjMut` methods. Calls that may delete the
 receiver consume it: `delete(self)`, `load_screen(self, ..)` and
 `send_event(self, code)`. The last one returns the `ObjMut` only if the
-object survived its handlers. `into_base` takes `self` too. A reborrowed
-`ObjMut` of a base class could be consumed by such a call while the
-original stays in scope. In the generator, an exclusive function that the
+object survived its handlers. `into_base` takes `self` too, since a
+reborrowed `ObjMut` of a base class could be consumed by such a call
+while the original stays in scope. In the generator, an exclusive function that the
 audit finds can reach a *deleting* sink takes `self` for the same reason.
 
 Callbacks get shared access only, because they run inside an LVGL call
