@@ -1,11 +1,11 @@
 # Reduce the footprint
 
-This guide trims what lvgl-rust and LVGL take in flash and RAM. lvgl-rust
-itself is small; most of a firmware is LVGL, so its configuration matters
-most. All numbers come from the generated
+This guide reduces the flash and RAM that lvgl-rust and LVGL use.
+lvgl-rust itself is small. Most of a firmware is LVGL, so the
+configuration of LVGL matters most. All numbers come from the generated
 [overhead reference](../reference/overhead.md) (size profile, no LTO, LVGL
-9.6 with the vendored `lvgl-rust/conf/lv_conf.h`); rerun `mise run
-overhead` to measure your own changes.
+9.6 with the vendored `lvgl-rust/conf/lv_conf.h`). To measure your own
+changes, run `mise run overhead` again.
 
 ## What you need
 
@@ -16,8 +16,8 @@ overhead` to measure your own changes.
 
 ## Where the bytes are
 
-The size-gate firmware (it initialises LVGL, creates, owns, cleans and
-deletes objects, and runs the timer handler) measured:
+The size-gate firmware initialises LVGL, creates, owns, cleans and deletes
+objects, and runs the timer handler. Its sizes are:
 
 | Target | Configuration | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -26,9 +26,9 @@ deletes objects, and runs the timer handler) measured:
 | `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 | 228 | 267292 | 66304 | 2.4 % |
 | `riscv32imc-unknown-none-elf` | views only | 3756 | 84 | 264088 | 66160 | 1.4 % |
 
-The crate has no `.data`. Almost all of the firmware's `.bss` is LVGL's
-builtin heap (`LV_MEM_SIZE`, 65536 bytes in that configuration), and
-almost all of its text is LVGL.
+The crate has no `.data`. Almost all of the `.bss` of the firmware is the
+builtin heap of LVGL (`LV_MEM_SIZE`, 65536 bytes in that configuration).
+Almost all of the text of the firmware is LVGL.
 
 Each class that `custom_class!` defines adds one 72 B class descriptor to
 `.bss` on 32-bit targets, in every mode, with or without handles. The
@@ -43,25 +43,25 @@ column in every mode. See [Fixed and per-item costs](../reference/overhead.md#fi
 In `lv_conf.h`:
 
 - **`LV_MEM_SIZE`.** With the builtin allocator, this static array is the
-  largest item of `.bss`. Size it from `lv_mem_monitor` on your real
-  interface, or switch to your own allocator (`LV_STDLIB_CUSTOM` with the
-  `allocator` feature, see [Use the heap](use-the-heap.md)).
-- **Widgets.** Set `LV_USE_<WIDGET> 0` for every widget you do not use.
-  lvgl-rust generates wrappers only for the widgets present in the
-  bindings, so a disabled widget costs nothing on either side.
+  largest item of `.bss`. Choose its size from `lv_mem_monitor` on your
+  real interface. Alternatively, use your own allocator (`LV_STDLIB_CUSTOM`
+  with the `allocator` feature, see [Use the heap](use-the-heap.md)).
+- **Widgets.** Set `LV_USE_<WIDGET> 0` for every widget that you do not
+  use. lvgl-rust generates wrappers only for the widgets present in the
+  bindings. A disabled widget therefore costs nothing on either side.
 - **Fonts.** Each `LV_FONT_MONTSERRAT_<size> 1` adds its glyph tables to
-  flash. Keep the sizes you draw with, or build subset fonts in their own
-  crate ([Use external fonts](use-external-fonts.md)).
-- **Features.** Logging (`LV_USE_LOG`), asserts, the performance and
-  memory monitors, file systems, image decoders, layouts and draw formats
-  you do not need (`LV_DRAW_SW_SUPPORT_*`) all cost flash.
+  flash. Keep the sizes that you draw with. Alternatively, build subset
+  fonts in their own crate ([Use external fonts](use-external-fonts.md)).
+- **Features.** Logging (`LV_USE_LOG`), asserts, the performance and memory
+  monitors, file systems, image decoders, layouts and draw formats that you
+  do not need (`LV_DRAW_SW_SUPPORT_*`) all cost flash.
 - **Color depth.** A smaller `LV_COLOR_FORMAT_DEFAULT` (or
   `color_depth_16` instead of `color_depth_32`) halves the draw buffers.
 
 ### 2. Size the draw buffers
 
 `DrawBuf`s are `static`s in `.bss`. In partial mode, a buffer needs at
-least one row; a tenth of the screen is a common trade-off. One buffer
+least one row. A tenth of the screen is a common trade-off. One buffer
 instead of two halves the memory and serialises rendering and flushing.
 See [Write a display driver](write-a-display-driver.md).
 
@@ -76,49 +76,52 @@ The registry is a static array: 8 bytes per slot plus a 24-byte header on
 | 16 | 152 B |
 | 0 (views only) | 8 B |
 
-A slot is taken by each object or timer that has a handle (`handle()`,
-`own()`, `create_owned`, `delete_later` until the drain, `on_removable`,
-`subscribe_owned`) and by each group. `handle()` returns
-`Error::RegistryFull` when none is left. Set the smallest power of two
-your interface needs, in `.cargo/config.toml`:
+Each object or timer that has a handle (`handle()`, `own()`,
+`create_owned`, `delete_later` until the drain, `on_removable`,
+`subscribe_owned`) takes a slot. Each group takes a slot too. `handle()`
+returns `Error::RegistryFull` when no slot is left. Set the smallest power
+of two that your interface needs, in `.cargo/config.toml`:
 
 ```toml
 [env]
 LVGL_RUST_HANDLE_SLOTS = "16"
 ```
 
-If the number of handles cannot be bounded at build time, enable the
-`growable-registry` feature rather than sizing for the worst case: the
-static slots stay, and chunks from the global allocator double the
-capacity when they run out, up to 65,535 slots. It needs a
-`#[global_allocator]`, adds 4 B per possible chunk and an 8-byte slot to
-the static (52 B with 32 slots, 56 B with 16, on 32-bit targets) and
-code (620 B on `thumbv6m-none-eabi`, 1230 B on `riscv32imc-unknown-none-elf`
-in the size gate's firmware with 16 slots), and never frees a chunk, so the peak number of slots stays allocated. Keep
-it off on targets without an allocator, or when a fixed bound is known:
-`Error::RegistryFull` then reports the bound being reached.
+If you cannot bound the number of handles at build time, enable the
+`growable-registry` feature. In that case, do not size for the worst
+case. The static
+slots stay. When they run out, chunks from the global allocator double the
+capacity, up to 65,535 slots. The feature needs a `#[global_allocator]`. It
+adds 4 B for each possible chunk and an 8-byte slot to the static. That is
+52 B with 32 slots and 56 B with 16, on 32-bit targets. It also adds code
+(620 B on `thumbv6m-none-eabi`, 1230 B on `riscv32imc-unknown-none-elf` in
+the firmware of the size gate with 16 slots). The feature never frees a
+chunk, so the peak number of slots stays allocated. Keep the feature off on
+targets without an allocator, or when you know a fixed bound. Then
+`Error::RegistryFull` reports that the bound was reached.
 
 ### 4. Drop handles altogether (views-only mode)
 
-`LVGL_RUST_HANDLE_SLOTS=0` keeps sessions, views and `ObjMut` and removes
+`LVGL_RUST_HANDLE_SLOTS=0` keeps sessions, views and `ObjMut`. It removes
 handles, ownership, deferred deletion, timers and groups. On the measured
-firmware it removes about two fifths of the crate's code (5182 B to 3070 B on
-`thumbv6m`, 6478 B to 3756 B on `riscv32imc`) and its registry takes 8 B.
-It still needs the OBJ_ID hooks (4 bytes in every LVGL object), logs
-the objects under construction (36 B of `.bss`) and keeps the head of the
-custom class list (4 B of `.bss`). See step 6 of
-[Configure LVGL](configure-lvgl.md) for the configuration it needs.
+firmware, it removes about two fifths of the code of the crate. The code
+goes from 5182 B to 3070 B on `thumbv6m` and from 6478 B to 3756 B on
+`riscv32imc`. The registry then takes 8 B. This mode still needs the OBJ_ID
+hooks (4 bytes in every LVGL object). It logs the objects under
+construction (36 B of `.bss`) and keeps the head of the custom class list
+(4 B of `.bss`). For the configuration that this mode needs, see step 6 of
+[Configure LVGL](configure-lvgl.md).
 
 ### 5. Size the `post` queue
 
-`LVGL_RUST_POST_SLOTS` (default 4) costs 8 bytes per entry plus 4 bytes
-(36 B by default). Set it to 0 if no callback posts work; `post` then
-always returns `Error::Busy`.
+`LVGL_RUST_POST_SLOTS` (default 4) costs 8 bytes for each entry plus 4
+bytes (36 B by default). Set it to 0 if no callback posts work. `post`
+then always returns `Error::Busy`.
 
 ### 6. Leave optional features off
 
 `async`, `heap`, `allocator`, `fmt`, `defmt` and `debug-counters` cost
-nothing when off. When on:
+nothing when they are off. When you enable them:
 
 | Feature | Cost |
 | --- | --- |
@@ -130,8 +133,8 @@ nothing when off. When on:
 ### 7. Build with the size profile and LTO
 
 The measurements above use `opt-level = "s"` without LTO, so that the
-crate's symbols stay separate. In your own firmware, enable LTO as well:
-code nobody calls is dropped.
+symbols of the crate stay separate. In your own firmware, enable LTO as
+well. LTO drops code that nothing calls.
 
 ```toml
 [profile.release]
@@ -147,10 +150,10 @@ codegen-units = 1
 - **Too few slots fail at run time, not at build time.** Check the
   `Result` of `handle()`, `own()` and `delete_later()` (with
   `growable-registry`, for `Error::OutOfMemory` too).
-- **Views-only mode removes API.** Code using `Handle`, `Owned` or timers
-  stops compiling; plan the mode before writing the interface.
+- **Views-only mode removes API.** Code that uses `Handle`, `Owned` or
+  timers stops compiling. Choose the mode before you write the interface.
 - **Firmware numbers are one configuration.** Rerun `mise run overhead`
-  (or measure your own image with `size`) after changing `lv_conf.h`.
+  (or measure your own image with `size`) after you change `lv_conf.h`.
 
 ## See also
 
