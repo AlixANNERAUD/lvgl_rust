@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-gen-v0.3.0...lvgl-rust-gen-v0.3.1) - 2026-12-17
+
+### Miscellaneous
+
+- lower the minimum Rust version to 1.85 (#150)
+
 ## [0.3.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-gen-v0.2.0...lvgl-rust-gen-v0.3.0) - 2026-12-08
 
 ### Added
