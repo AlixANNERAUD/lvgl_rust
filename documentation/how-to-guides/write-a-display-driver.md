@@ -1,12 +1,12 @@
 # Write a display driver
 
-This guide connects a screen to LVGL: a `Flush` driver that sends
-rendered pixels, its draw buffers in `static`s, and the checks lvgl-rust
-makes when the geometry changes.
+This guide connects a screen to LVGL. It covers a `Flush` driver that
+sends rendered pixels, the draw buffers in `static`s, and the checks that
+lvgl-rust makes when the geometry changes.
 
 ## What you need
 
-- An initialised session (`lvgl_rust::init`), see the
+- An initialized session (`lvgl_rust::init`). See the
   [first application tutorial](../tutorials/first-application.md).
 - A way to send pixels to the panel: SPI, a parallel bus, a framebuffer.
 - The color format the panel takes, matching `LV_COLOR_FORMAT_DEFAULT`
@@ -16,7 +16,7 @@ makes when the geometry changes.
 
 ### 1. Implement `Flush`
 
-LVGL hands each rendered area to `Flush::flush` in a `FlushRequest`:
+LVGL gives each rendered area to `Flush::flush` in a `FlushRequest`:
 
 ```rust
 use lvgl_rust::{Flush, FlushRequest};
@@ -41,8 +41,8 @@ impl Flush for Panel {
 
 - In partial mode, `pixels()` is `stride` × area height bytes. In direct
   and full modes it is the whole buffer, rows of the screen.
-- `pixels()` is `&mut [u8]`: you may convert in place (swap bytes, rotate)
-  before sending.
+- `pixels()` is `&mut [u8]`. You may convert in place (swap bytes, rotate)
+  before you send.
 - The driver must be `Send + 'static`. LVGL calls it from
   `Lvgl::timer_handler`, with the lock held.
 
@@ -61,9 +61,9 @@ static BUF_A: DrawBuf<{ WIDTH * BYTES_PER_PIXEL * 24 }> = DrawBuf::new();
 static BUF_B: DrawBuf<{ WIDTH * BYTES_PER_PIXEL * 24 }> = DrawBuf::new();
 ```
 
-`DisplayCell` holds the driver and the crate's state of the display;
-`DrawBuf` is aligned to `LV_DRAW_BUF_ALIGN`. Both are claimed by the
-display that uses them until it is deleted, and live in `.bss`, so no
+`DisplayCell` holds the driver and the state of the display that the crate
+keeps. `DrawBuf` is aligned to `LV_DRAW_BUF_ALIGN`. The display that uses
+them claims both until the display is deleted. Both live in `.bss`, so no
 heap is needed.
 
 ### 3. Create the display
@@ -82,13 +82,14 @@ let display = Display::create(
 )?;
 ```
 
-- `DrawBuffers::single(&BUF)` uses one buffer: LVGL waits for each flush
-  before rendering the next area. `DrawBuffers::double(&A, &B)` renders
-  into one while the other is sent; LVGL uses the size of the smaller one.
+- `DrawBuffers::single(&BUF)` uses one buffer. LVGL waits for each flush
+  before it renders the next area. `DrawBuffers::double(&A, &B)` renders
+  into one buffer while the other buffer is sent. LVGL uses the size of the
+  smaller buffer.
 - `RenderMode::Partial` renders areas in turn into buffers of at least one
-  row. `RenderMode::Direct` renders in place into screen-sized buffers, and
-  `RenderMode::Full` the whole screen into screen-sized buffers.
-- The first display becomes the default one; `display.set_default(&mut
+  row. `RenderMode::Direct` renders in place into screen-sized buffers.
+  `RenderMode::Full` renders the whole screen into screen-sized buffers.
+- The first display becomes the default display. `display.set_default(&mut
   lv)` changes it.
 
 `Display::create` fails with:
@@ -99,18 +100,18 @@ let display = Display::create(
 | `Error::InvalidArg` | A size is 0 or above `LV_COORD_MAX`, or a buffer is too small for `mode` (one row in partial mode, the screen otherwise). |
 | `Error::OutOfMemory` | LVGL could not allocate the display. |
 
-The returned `Display` is two pointers (8 bytes on 32-bit targets).
-Dropping it keeps the display (with the `debug-counters` feature,
-`DebugCounters::read().leaked` counts it);
-delete it explicitly with `display.try_delete(&mut lv)`, which deletes its
-screens, drops the driver and releases the cell and the buffers. It fails
-with `Error::Busy`, giving the display back, while a flush is pending.
+The returned `Display` is two pointers (8 bytes on 32-bit targets). If you
+drop it, the display stays (with the `debug-counters` feature,
+`DebugCounters::read().leaked` counts it). Delete the display explicitly
+with `display.try_delete(&mut lv)`. This call deletes the screens of the
+display, drops the driver and releases the cell and the buffers. While a
+flush is pending, it fails with `Error::Busy` and gives the display back.
 
 ### 4. Complete flushes from DMA or an interrupt (optional)
 
 To return from `flush` before the transfer ends, call
-`FlushRequest::defer`. The buffer stays busy until the returned
-`FlushDone` is completed with `ready()` or dropped:
+`FlushRequest::defer`. The buffer stays busy until you complete the
+returned `FlushDone` with `ready()` or drop it:
 
 ```rust
 use core::cell::RefCell;
@@ -135,7 +136,7 @@ fn dma_complete() {
 }
 ```
 
-`FlushDone` is `Send` and safe to complete from an interrupt.
+`FlushDone` is `Send`. You can complete it safely from an interrupt.
 
 ### 5. Change the geometry at run time (optional)
 
@@ -152,14 +153,14 @@ what LVGL will render:
 
 `DisplayFormat` has `Rgb565`, `Rgb565Swapped` (for SPI panels that take
 the high byte first), `Rgb888`, `Xrgb8888`, `Argb8888`, `L8`, `Al88` and
-`A8`; each needs its `LV_DRAW_SW_SUPPORT_*` option in `lv_conf.h`.
+`A8`. Each needs its `LV_DRAW_SW_SUPPORT_*` option in `lv_conf.h`.
 `display.resolution(&lv)` returns the size after rotation.
 
 ### 6. Keep the driver on LVGL's heap instead (optional, feature `heap`)
 
 `Display::create_boxed` takes the same arguments without the cell. The
-driver and the crate's state go in one block of LVGL's heap, freed when
-the display is deleted:
+driver and the state of the crate go in one block of the heap of LVGL. The
+crate frees the block when the display is deleted:
 
 ```rust
 let display = Display::create_boxed(
@@ -179,17 +180,18 @@ draw buffers stay `static`s.
 
 - **Complete deferred flushes elsewhere.** LVGL may need the buffer again
   before `timer_handler` returns (to flush the next area, or to render
-  into it with a single buffer), and then spins on the thread that runs
-  `timer_handler` until the flush completes. Complete from an interrupt or
-  another thread, never later on that same thread, or it waits forever.
+  into it with a single buffer). Then it spins on the thread that runs
+  `timer_handler` until the flush completes. Complete the flush from an
+  interrupt or another thread. Never complete it later on that same
+  thread, or LVGL waits forever.
 - **Size buffers for the mode.** Direct and full modes need buffers that
-  hold the whole screen; partial mode needs at least one row, and more
-  rows mean fewer flushes per refresh.
+  hold the whole screen. Partial mode needs at least one row. More rows
+  mean fewer flushes for each refresh.
 - **Raw calls bypass the checks.** `display.as_ptr()` gives the
   `lv_display_t` for raw calls. LVGL itself checks buffer sizes only when
-  they are set, and only with `LV_USE_CHECK_ARG`: a raw
-  `lv_display_set_resolution` can make it render past the buffers.
-- **Ticks and the timer handler still have to run.** Nothing is drawn
+  they are set, and only with `LV_USE_CHECK_ARG`. A raw
+  `lv_display_set_resolution` can make LVGL render past the buffers.
+- **Ticks and the timer handler still have to run.** LVGL draws nothing
   unless something calls `tick_inc` (or sets a tick callback) and
   `Lvgl::timer_handler` runs regularly.
 
