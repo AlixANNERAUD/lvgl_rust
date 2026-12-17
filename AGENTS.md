@@ -474,11 +474,12 @@ What the suites cover:
   no `core::fmt` or panic code, the OBJ_ID hooks (defined in every mode),
   and a code budget per target (set in the `size-gate` task). Raise a
   budget only in the change that needs it, and say why. The task also
-  checks that `async` and `heap` compile for both targets, and
-  `test-views-only` runs with and without them. An optional fourth
-  argument enables firmware features (`defmt`, `debug-counters`,
-  `growable-registry`); the gate then expects the 8 bytes of counters in
-  `.bss`, and none without `debug-counters`, and with `growable-registry`
+  checks that `async`, `heap` and `growable-registry` compile together for
+  both targets, and `test-views-only` runs with and without them. An
+  optional fourth argument enables firmware features (`defmt`,
+  `debug-counters`, `growable-registry`, `deferred-delete`); the gate then
+  expects the 8 bytes of counters in `.bss`, and none without
+  `debug-counters`, and with `growable-registry`
   `4·(16 − log2 N) + 8` more bytes of registry. That firmware brings a
   bump allocator over a 4 KiB static (its own symbols, not the crate's),
   and its runs have their own budgets.

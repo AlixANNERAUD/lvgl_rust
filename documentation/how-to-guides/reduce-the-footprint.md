@@ -68,7 +68,7 @@ See [Write a display driver](write-a-display-driver.md).
 ### 3. Size the handle registry
 
 The registry is a static array: 8 bytes per slot plus a 24-byte header on
-32-bit targets.
+32-bit targets. In views-only mode it has no slots and an 8-byte header.
 
 | `LVGL_RUST_HANDLE_SLOTS` | Registry `.bss` |
 | --- | ---: |
@@ -102,7 +102,8 @@ targets without an allocator, or when you know a fixed bound. Then
 
 ### 4. Drop handles altogether (views-only mode)
 
-`LVGL_RUST_HANDLE_SLOTS=0` keeps sessions, views and `ObjMut`. It removes
+The `views-only` feature of `lvgl-rust`, or `LVGL_RUST_HANDLE_SLOTS=0`,
+keeps sessions, views and `ObjMut`. It removes
 handles, ownership, deferred deletion, timers and groups. On the measured
 firmware, it removes about two fifths of the code of the crate. The code
 goes from 5182 B to 3070 B on `thumbv6m` and from 6478 B to 3756 B on
@@ -145,8 +146,9 @@ codegen-units = 1
 
 ## Pitfalls
 
-- **Per-object cost of handles.** Every LVGL object carries the 4-byte
-  OBJ_ID field when handles are on, whether or not it has a handle.
+- **Per-object cost of the OBJ_ID field.** Every LVGL object carries the
+  4-byte OBJ_ID field in every mode (views-only mode too), whether or not
+  it has a handle.
 - **Too few slots fail at run time, not at build time.** Check the
   `Result` of `handle()`, `own()` and `delete_later()` (with
   `growable-registry`, for `Error::OutOfMemory` too).

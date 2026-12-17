@@ -160,10 +160,10 @@ tell the crate which objects are under construction. Add these lines to your
 
 Without these lines, the build stops with a `compile_error!` that says what
 to add. The hooks cost 4 bytes for each LVGL object (`lv_obj_t::id`). With
-`LVGL_RUST_HANDLE_SLOTS=0`, the crate keeps only views and needs the same
-three lines. To own the `id` field in that mode, an application enables the
-`host-object-ids` feature and defines `lvgl_rust_host_assign_id` and the
-four other hooks itself.
+the `views-only` feature or `LVGL_RUST_HANDLE_SLOTS=0`, the crate keeps only
+views and needs the same three lines. To own the `id` field in that mode, an
+application enables the `host-object-ids` feature and defines
+`lvgl_rust_host_assign_id` and the four other hooks itself.
 `conf/lv_conf.h` is the vendored configuration that the tests of this crate
 use.
 
@@ -190,6 +190,9 @@ See the [build configuration reference](https://github.com/AlixANNERAUD/lvgl_rus
 | `debug-counters` | | `DebugCounters::read()`: four 16-bit counters (8 bytes of `.bss`) that count what the crate did or refused without returning an error |
 | `growable-registry` | | Handle slots beyond `LVGL_RUST_HANDLE_SLOTS`, in chunks from the global allocator (`alloc`) that double the capacity, up to 65,535 slots. The crate never frees chunks. The feature adds 52 B of `.bss` on 32-bit targets with the default 32 slots |
 | `free-observer` | | `Lvgl::set_free_observer`: one function that the crate calls for every tracked object that LVGL frees (4 bytes of `.bss`). A host uses it to drop what it keeps for each handle |
+| `views-only` | | Borrowed views only, the same as `LVGL_RUST_HANDLE_SLOTS=0`, chosen from `Cargo.toml`. The feature is not additive: one dependent crate that enables it removes handles from the whole build |
+| `host-object-ids` | | With `views-only`, the application defines four OBJ_ID hooks and `lvgl_rust_host_assign_id`, and owns the `id` field of each object |
+| `external-class-policy` | | An embedding binary supplies the link-time `ExternalClassPolicy` hook, which allows child edits on selected custom classes |
 | `deferred-delete` | | `DeferredClass`: any thread can queue objects of host classes for deletion, without a session. The next drain deletes them, with or without the registry. The cost is one pointer for each object, four for each class, 5 to 8 bytes of `.bss`. The feature needs a `critical-section` implementation |
 | `shadcn-theme` | | The shadcn theme of `lvgl-rust-sys` |
 | `color_depth_1` ... `color_depth_32` | | LVGL's color depth (1, 8, 16, 24 or 32 bits), as in `lvgl-rust-sys` |

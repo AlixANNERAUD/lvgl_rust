@@ -15,7 +15,7 @@ scripts do not read them.
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `DEP_LV_CONFIG_PATH` | none (the repository's `.cargo/config.toml` sets `lvgl-rust-sys/conf` for commands run in the checkout) | Directory containing `lv_conf.h`. Required, except with the `use-vendored-config` feature or `DOCS_RS`, which fall back to `lvgl-rust-sys/conf`. The build fails if the directory does not exist or has no `lv_conf.h`. The directory is on the include path, and its `.c` files (searched recursively) are compiled into `liblvgl.a`. |
-| `LVGL_CFLAGS` | none | Extra preprocessor definitions, comma-separated, each `NAME` or `NAME=VALUE` (blank entries ignored, spaces trimmed). The build passes them to the C compiler and to bindgen, and exports them as `DEP_LVGL_RUST_SYS_CFLAGS`. The `test-external-classes` task uses `LV_USE_PRIVATE_API=1` to construct its test classes. |
+| `LVGL_CFLAGS` | none | Extra preprocessor definitions, comma-separated, each `NAME` or `NAME=VALUE` (blank entries ignored, spaces trimmed). The build passes them to the C compiler and to bindgen, and exports them as `DEP_LVGL_RUST_SYS_CFLAGS`. The `test-external-classes` and `test-deferred-delete` tasks use `LV_USE_PRIVATE_API=1`, because their test classes need the private layout of the class descriptor. |
 | `LVGL_FONTS_DIR` | none | Legacy fonts. The build compiles the `.c` files of the directory into `liblvgl.a`, adds the directory to the include path, and passes its top-level `.h` files to bindgen. Any change rebuilds LVGL and the bindings. The build never picks up a `fonts/` directory implicitly. |
 | `EMSDK` | none | Emscripten SDK root. Required for `*-emscripten` targets. bindgen gets `-I` for `upstream/emscripten/system/include/libc`, `upstream/emscripten/system/lib/libc/musl/arch/emscripten` and `upstream/emscripten/system/include/SDL`. The build panics if the variable is unset. |
 | `DOCS_RS` | none | Any non-empty value. The build then uses the vendored `lvgl-rust-sys/conf` when `DEP_LV_CONFIG_PATH` is unset. |
@@ -117,7 +117,7 @@ are a public contract. A change to one is a breaking change.
 | Variable | Content | Separator |
 | --- | --- | --- |
 | `DEP_LVGL_RUST_SYS_INCLUDE_PATHS` | The include paths above, absolute. | `;` |
-| `DEP_LVGL_RUST_SYS_DEFINES` | The crate's definitions: `LV_CONF_INCLUDE_SIMPLE=1` and the color depth definitions, as `NAME` or `NAME=VALUE`. | `;` |
+| `DEP_LVGL_RUST_SYS_DEFINES` | The crate's definitions: `LV_CONF_INCLUDE_SIMPLE=1`, the color depth definitions and the `LV_DRAW_SW_SUPPORT_<FORMAT>` definitions of the `software-draw-*` features, as `NAME` or `NAME=VALUE`. | `;` |
 | `DEP_LVGL_RUST_SYS_CFLAGS` | The `LVGL_CFLAGS` entries. | `,` |
 | `DEP_LVGL_RUST_SYS_COMPILER_FLAGS` | Derived target compiler flags (`-march` and `-mabi` for supported RISC-V triples, `-mlongcalls` for Xtensa targets, empty elsewhere). | space |
 | `DEP_LVGL_RUST_SYS_TARGET` | Cargo target triple of the build. | - |
@@ -163,7 +163,8 @@ its range.
 
 `lvgl-rust/conf/lv_conf.h` is a vendored configuration with these
 settings. It differs from `lvgl-rust-sys/conf/lv_conf.h` only by
-`LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`.
+`LV_USE_OBJ_ID 1`, `LV_USE_OBJ_ID_BUILTIN 0` and `LV_USE_PRIVATE_API`,
+which it wraps in `#ifndef` so that `LVGL_CFLAGS` can set it.
 
 ## lvgl-rust-gen inputs
 

@@ -73,10 +73,10 @@ that holds a `&'static Lvgl`. That needs a guard that is borrowed for
 this reason.
 
 **None** covers `CREATE` and the codes that LVGL sends only to displays.
-LVGL sends `CREATE` while it still builds the object, before any handler
-can be registered. LVGL sends the other codes from the middle of other
-work. These are invalidation (`INVALIDATE_AREA`, `REFR_REQUEST`), the
-refresh and rendering (`REFR_*`, `RENDER_*`, `FLUSH_*`, `SYNC_*`), every
+LVGL 9.6 sends `CREATE` only to draw units and outline contexts, never to
+objects. LVGL sends the other codes from the middle of other work. These
+are invalidation (`INVALIDATE_AREA`, `REFR_REQUEST`), the refresh and
+rendering (`REFR_*`, `RENDER_*`, `FLUSH_*`, `SYNC_*`), every
 layout update (`UPDATE_LAYOUT_COMPLETED`), the geometry setters before
 lvgl-rust gives the draw buffers their new shape (`RESOLUTION_CHANGED`,
 `COLOR_FORMAT_CHANGED`), and drivers (`VSYNC`, `VSYNC_REQUEST`). Each

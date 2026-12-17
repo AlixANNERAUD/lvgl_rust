@@ -154,7 +154,7 @@ nothing.
   program does not call.
 - LVGL's own costs (its heap, its object sizes, its rendering) are the
   same with or without lvgl-rust. The exception is the 4-byte `id` per
-  object when handles are enabled.
+  object, which exists in every mode.
 
 ## Regenerating the numbers
 
