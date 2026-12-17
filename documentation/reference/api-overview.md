@@ -340,7 +340,7 @@ Grid templates and scale labels passed to other functions stay raw.
 | `Label::set_text_i32(&self, i32)`, `set_text_u32(&self, u32)` | Decimal numbers without `core::fmt`. | shared | — |
 | `Label::set_text_static(&self, Option<&'static CStr>)` | Text LVGL keeps without copying (`None`: refreshes the current text). | shared | `Internal` on the label of a textarea |
 | `Label::get_text_into(&self, buf)` / `ObjMut<Label>::get_text(&mut self)` | Copy-out from a view, borrow under exclusive access. | shared / exclusive | `TooSmall` (copy) |
-| `Dropdown::set_options(&self, &CStr)`, `set_options_static(&self, &'static CStr)`, `clear_options(&self)` | Options copied or kept; the open list's label is pointed at the current options. | shared | — |
+| `Dropdown::set_options(&self, &CStr)`, `set_options_static(&self, &'static CStr)`, `clear_options(&self)` (generated) | Options copied or kept. LVGL points the label of an open list at the current options. | shared | — |
 
 ## Events
 
