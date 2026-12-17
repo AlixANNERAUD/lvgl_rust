@@ -2,9 +2,9 @@
 
 Most of the API of lvgl-rust is not written by hand. Its build script
 runs the generator, `lvgl-rust-gen`, on the bindgen output of the same
-build of `lvgl-rust-sys`. The generator writes `gen.rs` (the `widgets`,
-`enums`, `functions` and `props` modules) and `coverage.txt` into
-`OUT_DIR`. This page explains why the crate generates its API, what the
+build of `lvgl-rust-sys`. The build script then writes `gen.rs` (the
+`widgets`, `enums`, `functions` and `props` modules) and `coverage.txt`
+into `OUT_DIR`. This page explains why the crate generates its API, what the
 generator needs besides the bindings, and what it deliberately leaves
 raw.
 
@@ -104,14 +104,15 @@ Many LVGL setters store a pointer and read it later. Examples are image
 sources, button maps, gradients, transitions, color filters, color keys
 and subjects. The C API accepts a pointer to a local array, which the
 next frame overwrites. In the generated API, these parameters take types
-of lvgl-rust that are `'static` and whose layout the constructor checks.
+of lvgl-rust that are `'static` and whose layout is checked when they
+are built.
 The types are: `ImageSrc` (an `ImageDsc` over aligned `ImageData`,
 checked against its format and size), `ButtonMap` (terminated, built with
 `button_map![...]`), `GradDsc`, `TransitionDsc`, `ColorFilter`,
-`ImageColorkey`, `IntSubject` and `ColorSubject`. Images, maps,
-gradients, transitions and filters are constant. They are built in
-`const` contexts, so they sit in flash and cost no RAM. Subjects are
-`static` values that initialize themselves on first use.
+`ImageColorkey`, `IntSubject` and `ColorSubject`. The constant ones
+(images, maps, gradients, transitions and filters) are built in `const`
+contexts, so they sit in flash and cost no RAM. Subjects are `static`
+values that initialise themselves on first use.
 
 A few setters need more than a type, so the crate wraps them by hand:
 keyboard layouts (`KeyboardMap`), scale labels (`ScaleLabels`, `'static`
@@ -142,7 +143,7 @@ while the reference lives. So the view method copies the text into your
 buffer (`Error::TooSmall` if it does not fit). The `ObjMut` method lends
 the text for as long as the exclusive borrow lasts, when nothing can
 change the object. An override marks a getter `borrowed_internal` only
-after a review checks that the pointer is the object's own text, a
+after checking that the pointer is the object's own text, a
 literal, or static text that the object was given. For labels,
 hand-written setters also accept a `&str` and integers, without
 `core::fmt`.
@@ -176,8 +177,9 @@ indexed) still apply to the objects of the custom class. See
 Table errors fail the build. Examples are an unknown function, a
 parameter that no longer exists, and an override that contradicts
 `access.toml`. An entry for a function that is missing from your bindings
-is a warning, because your `lv_conf.h` may disable the function. This
-holds unless `universe.txt` does not know the function either.
+is accepted when `universe.txt` lists the function, because your
+`lv_conf.h` may disable it. Otherwise the entry is a warning, for example
+for a misspelled name.
 `LVGL_RUST_GEN_STRICT=1`, which every development task sets, turns these
 warnings into errors.
 

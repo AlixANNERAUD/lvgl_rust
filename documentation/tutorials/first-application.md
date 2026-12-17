@@ -53,7 +53,8 @@ curl -L -o lvgl-configuration/lv_conf.h https://raw.githubusercontent.com/AlixAN
 ```
 
 lvgl-rust tracks objects through the object ID hooks of LVGL. The
-configuration must turn the hooks on and leave them to lvgl-rust. Check
+configuration must therefore turn the hooks on and leave them to
+lvgl-rust. Check
 that it does:
 
 ```sh
@@ -258,7 +259,7 @@ fn count_click(lv: &mut Lvgl, label: Handle<Label>) {
 ```
 
 The label arrives as a `Handle<Label>`. A handle is a 4-byte reference that
-stays valid when you store it. `label.get(lv)` returns the label, or an
+you can store safely. `label.get(lv)` returns the label, or an
 error if the label was deleted in the meantime.
 
 ## 9. Build the screen
@@ -407,7 +408,7 @@ fn main() -> Result<(), Error> {
 
 The program reads two pixels: one inside the button, left of its text,
 and one in the bottom-left corner of the screen. If LVGL drew the button,
-the pixels have different colors.
+the pixels have different colours.
 
 ## 12. Run it
 
