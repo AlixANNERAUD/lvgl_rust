@@ -253,7 +253,7 @@ state that LVGL keeps in private structures:
 | `lvgl_sys_hit_test_point`, `lvgl_sys_hit_test_result`, `lvgl_sys_hit_test_set_result` | Read and answer an `LV_EVENT_HIT_TEST` parameter, whose type LVGL declares in a private header. |
 | `lvgl_sys_keyboard_forget_textarea` | Make a keyboard forget its textarea without touching it, for a textarea that LVGL is deleting (with `LV_USE_KEYBOARD`). |
 | `lvgl_sys_display_reshape_buffers` | Give every draw buffer of a display the shape of the next refresh after a change of resolution, rotation, color format or render mode. It returns false if a buffer is too small. |
-| `lvgl_sys_image_cache_drop` | Drop cached decodes of an image source (`lv_image_cache_drop`). |
+| `lvgl_sys_image_cache_drop` | Kept for compatibility. It forwards to `lv_image_cache_drop`, which LVGL 9.6.1 makes public. New code calls `lv_image_cache_drop`. |
 | `lvgl_sys_obj_class_init`, `lvgl_sys_obj_class_descriptor_t` | Write a class descriptor (`lv_obj_class_t`, private, with bitfields) into caller storage from plain fields. It returns false and writes nothing if the storage is too small or misaligned, or if a value does not fit. |
 | `lvgl_sys_obj_class_instance_size` | Return the instance size of a class: its own, or that of the nearest base class that sets one. |
 | `lvgl_sys_menu_part` | Return the cached parts of a menu, without the deprecation log of the menu getters. Sidebar parts are NULL after the sidebar is removed (with `LV_USE_MENU`). |
