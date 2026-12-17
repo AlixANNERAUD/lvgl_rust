@@ -1,8 +1,8 @@
 # Host-owned object identity
 
 Goal: give some objects an identity that the host defines (an integer
-that a guest or another process can hold). Use no handle registry.
-Objects that never get an identity cost nothing.
+that a guest or another process can hold). The setup needs no handle
+registry. Objects that never get an identity cost nothing.
 
 Handles ([Host several clients](host-several-clients.md)) cost one
 registry slot for each tracked object. A board with a few hundred

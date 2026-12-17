@@ -101,6 +101,6 @@ size gate measures these values
 ([Overhead measurements](../reference/overhead.md)).
 
 Queues are first in, first out. A request appends at the end. Inside the
-critical section, a drain counts each queue once. Removing an object from
-the middle of a queue walks the queue. Therefore keep queues short when
-the critical section masks interrupts.
+critical section, a drain counts each queue once, and the removal of an
+object from the middle of a queue walks the queue. Therefore keep queues
+short when the critical section masks interrupts.

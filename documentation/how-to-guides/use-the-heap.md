@@ -77,8 +77,9 @@ image.set_src_buffer::<{ 64 * 64 * 2 }>(PixelFormat::Rgb565, 64, 64, 0, |pixels|
 ```
 
 The image (or an `ImageDsc`) moves into a block with a 4-byte header. A
-later `set_src_owned` can replace the image, or the image can be deleted.
-Then the image caches of LVGL drop it, and the next drain frees the block.
+later `set_src_owned` can replace the source, or the image object can be
+deleted. In both cases, the image caches of LVGL drop the source, and the
+next drain frees the block.
 `ImageBuffer::new` and `set_src_buffer` return `Error::InvalidArg` if the
 data does not match the format and size (`set_src_buffer` checks before
 it allocates). `set_src_owned` and `set_src_buffer` return

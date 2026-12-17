@@ -280,9 +280,9 @@ steps:
 2. It calls `f` for the codes that shared handlers receive
    (`handler_allowed`), except `DELETE`. It calls `f` only while the
    object has a view. The object has no view while it or an ancestor is
-   being deleted, and while its constructors may still run. Then `f` runs
-   as a handler of the object, with shared access (`e.lv()`), inside a
-   callback level.
+   being deleted, and while its constructors may still run. When the crate
+   calls `f`, `f` runs as a handler of the object, with shared access
+   (`e.lv()`), inside a callback level.
 
 `f` runs before the handlers of the object (`Obj::on`). If the event
 bubbles, `f` also runs for each ancestor of the class, with that
