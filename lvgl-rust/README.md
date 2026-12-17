@@ -75,9 +75,11 @@ lvgl-rust = "0.4"
 ```
 
 Point `DEP_LV_CONFIG_PATH` at the directory that holds your `lv_conf.h`.
-For example, set it in `.cargo/config.toml`: `[env] DEP_LV_CONFIG_PATH = { value =
-"lvgl-configuration", relative = true }`. Add the three OBJ_ID lines of
-[Configuration](#configuration) to the file. Then use this program:
+For example, set it in `.cargo/config.toml`:
+`[env] DEP_LV_CONFIG_PATH = { value =
+"lvgl-configuration", relative = true }`.
+Add the three OBJ_ID lines of [Configuration](#configuration) to
+`lv_conf.h`. Then use this program:
 
 ```rust,ignore
 use lvgl_rust::{
@@ -159,9 +161,9 @@ tell the crate which objects are under construction. Add these lines to your
 Without these lines, the build stops with a `compile_error!` that says what
 to add. The hooks cost 4 bytes for each LVGL object (`lv_obj_t::id`). With
 `LVGL_RUST_HANDLE_SLOTS=0`, the crate keeps only views and needs the same
-three lines. In that mode, an application can own the `id` field. Then the
-application enables the `host-object-ids` feature and defines
-`lvgl_rust_host_assign_id` and the four other hooks itself.
+three lines. To own the `id` field in that mode, an application enables the
+`host-object-ids` feature and defines `lvgl_rust_host_assign_id` and the
+four other hooks itself.
 `conf/lv_conf.h` is the vendored configuration that the tests of this crate
 use.
 

@@ -234,8 +234,8 @@ that your `lv_conf.h` selects (its built-in heap by default). With feature
 convert between the two layers while you migrate.
 
 **What does the safety cost?** Each handle resolution or event costs a few
-nanoseconds. A setter through a view costs nothing. The code takes a few
-kilobytes of flash. See
+nanoseconds. A setter through a view costs nothing. The safe layer takes a
+few kilobytes of flash. See
 [the measurements](documentation/reference/overhead.md) and
 [where the costs come from](documentation/explanation/overhead.md).
 
@@ -253,7 +253,8 @@ mise tasks          # every task: tests, cross builds, size gate, audit, ...
 
 [Development tasks](documentation/reference/development-tasks.md) describes
 each task. [`AGENTS.md`](AGENTS.md) describes the architecture and the rules
-for changes. Commit messages follow `type: summary` (`feat:`, `fix:`, `docs:`, ...).
+for changes. Commit messages follow `type: summary` (`feat:`, `fix:`,
+`docs:`, ...).
 
 ## License
 
