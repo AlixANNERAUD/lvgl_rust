@@ -52,7 +52,8 @@ disables a widget removes its API whatever the version.
 
 | `lvgl-rust-sys`, `lvgl-rust` | LVGL |
 | --- | --- |
-| 0.1.0 to 0.1.2 | 9.6.0 |
+| 0.1.0 to 0.4.1 | 9.6.0 |
+| 0.4.2 | 9.6.1 |
 
 Versions 0.1.0 and 0.1.1 carry no build metadata.
 

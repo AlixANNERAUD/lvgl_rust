@@ -4,7 +4,7 @@
 [![docs.rs](https://img.shields.io/docsrs/lvgl-rust)](https://docs.rs/lvgl-rust)
 [![CI](https://github.com/AlixANNERAUD/lvgl_rust/actions/workflows/ci.yml/badge.svg)](https://github.com/AlixANNERAUD/lvgl_rust/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/AlixANNERAUD/lvgl_rust/graph/badge.svg)](https://codecov.io/gh/AlixANNERAUD/lvgl_rust)
-[![LVGL](https://img.shields.io/badge/LVGL-9.6.0-blue)](https://github.com/lvgl/lvgl)
+[![LVGL](https://img.shields.io/badge/LVGL-9.6.1-blue)](https://github.com/lvgl/lvgl)
 [![no_std](https://img.shields.io/badge/no__std-no%20alloc-success)](https://docs.rs/lvgl-rust)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-informational)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/Cargo.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/LICENSE)
