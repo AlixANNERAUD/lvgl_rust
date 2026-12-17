@@ -408,7 +408,7 @@ mod owned {
         // (`lv_image_cache.c:81-96`), so a later block at the same address
         // cannot hit a stale entry.
         unsafe {
-            sys::lvgl_sys_image_cache_drop(source_of(block));
+            sys::lv_image_cache_drop(source_of(block));
             // An owned source needs no drop (checked by `set_src_owned`);
             // the link is the box's header.
             deferred::defer_free(block);

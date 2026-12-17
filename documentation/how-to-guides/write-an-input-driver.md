@@ -5,17 +5,18 @@ hardware buttons to LVGL through a `Read` driver.
 
 ## What you need
 
-- A display created as in [Write a display driver](write-a-display-driver.md):
-  input devices attach to the default display.
-- A way to read the device's state. Interrupt handlers usually store it
-  in atomics that the driver reads.
+- A display created as in
+  [Write a display driver](write-a-display-driver.md). Input devices attach
+  to the default display.
+- A way to read the state of the device. Interrupt handlers usually store
+  the state in atomics that the driver reads.
 
 ## Steps
 
 ### 1. Implement `Read`
 
 LVGL polls each input device from `Lvgl::timer_handler` (every
-`LV_DEF_REFR_PERIOD` milliseconds by default) and calls `Read::read`,
+`LV_DEF_REFR_PERIOD` milliseconds by default). It calls `Read::read`,
 which fills an `IndevData`:
 
 ```rust
@@ -59,11 +60,11 @@ static TOUCH: IndevCell<Touch> = IndevCell::new();
 let touch = Indev::create(&mut lv, &TOUCH, Touch, IndevKind::Pointer)?;
 ```
 
-`Indev::create` fails with `Error::AlreadyOwned` if the cell is in use,
-`Error::OutOfMemory` if LVGL cannot allocate the device, and
-`Error::InvalidArg` for `IndevKind::Button`, which needs its points
-(step 4). Dropping the `Indev` keeps the device; `touch.delete(&mut lv)`
-deletes it and releases the cell.
+`Indev::create` fails with `Error::AlreadyOwned` if the cell is in use.
+It fails with `Error::OutOfMemory` if LVGL cannot allocate the device. It
+fails with `Error::InvalidArg` for `IndevKind::Button`, which needs its
+points (step 4). If you drop the `Indev`, the device stays.
+`touch.delete(&mut lv)` deletes the device and releases the cell.
 
 ### 3. Route keys and encoder steps to a focus group
 
@@ -96,13 +97,13 @@ group.handle().set_default(&lv)?;
 
 `Handle<Group>` also has `focus_next`, `focus_prev`, `set_wrap`,
 `set_editing` (for encoders: steps edit the focused object instead of
-moving the focus), `focused`, `obj_count` and `remove_all`. Dropping the
-`Owned<Group>` deletes the group at the next drain and detaches its
+moving the focus), `focused`, `obj_count` and `remove_all`. If you drop
+the `Owned<Group>`, the next drain deletes the group and detaches its
 objects and devices. `ObjMut::remove_from_group` removes one object.
 
 To see what exists, including devices and groups that raw code created,
-use views. They borrow the session, so no exclusive call that could
-delete the device or group runs while a view lives:
+use views. Views borrow the session. Therefore no exclusive call that
+could delete the device or group runs while a view lives:
 
 ```rust
 for device in lv.input_devices() {
@@ -113,21 +114,21 @@ for device in lv.input_devices() {
 let first = lv.default_group().and_then(|group| group.obj_at(0));
 ```
 
-`GroupView` also has `obj_count` and `focused`; `Obj::group` gives the
-group of an object. A view gives no way to change anything: to move a
+`GroupView` also has `obj_count` and `focused`. `Obj::group` gives the
+group of an object. A view gives no way to change anything. To move a
 device to another group, use `Indev::set_group` with a `Handle<Group>`.
 `IndevView::is` tells which view stands for an `Indev` of the crate.
-A view of a group or device that raw code created holds only while no
-raw code deletes it.
+A view of a group or device that raw code created stays valid only while
+no raw code deletes it.
 
-To lend keypads and encoders to a dialog's group and give their previous
-groups back afterwards, see
+To lend keypads and encoders to the group of a dialog, and to give their
+previous groups back afterwards, see
 [Move input to a modal group](move-input-to-a-modal-group.md).
 
 ### 4. Map hardware buttons to points of the screen
 
 A button device presses a point of the screen for each button id. LVGL
-keeps the points, so they are a `'static` array:
+keeps the points. Therefore they are a `'static` array:
 
 ```rust
 use lvgl_rust::{Indev, IndevCell, IndevData, Read, sys};
@@ -152,24 +153,25 @@ static BUTTONS: IndevCell<Buttons> = IndevCell::new();
 Indev::create_button(&mut lv, &BUTTONS, Buttons, &POINTS)?;
 ```
 
-An id past the array reads as button 0 released, so a wrong id never
-makes LVGL read past `POINTS`. An empty array does not compile.
+An id past the array reads as button 0 released. Therefore a wrong id
+never makes LVGL read past `POINTS`. An empty array does not compile.
 
 ### 5. Keep the driver on LVGL's heap instead (optional, feature `heap`)
 
 `Indev::create_boxed(&mut lv, reader, kind)` and
-`Indev::create_button_boxed(&mut lv, reader, &POINTS)` take no cell: the
-driver goes in a block of LVGL's heap, freed when the device is deleted.
-They fail with `Error::OutOfMemory` if the block cannot be allocated.
+`Indev::create_button_boxed(&mut lv, reader, &POINTS)` take no cell. The
+driver goes in a block of the heap of LVGL. The crate frees the block when
+the device is deleted. Both functions fail with `Error::OutOfMemory` if the
+block cannot be allocated.
 
 ## Pitfalls
 
-- **Read is called with the lock held.** It runs inside `timer_handler`:
-  keep it short, do not block on a bus transfer, and never take the LVGL
-  lock in it. Sample the hardware elsewhere and read the latest state.
+- **Read is called with the lock held.** It runs inside `timer_handler`.
+  Keep it short. Do not block on a bus transfer. Never take the LVGL lock
+  in it. Sample the hardware elsewhere, and read the latest state.
 - **Delete devices outside callbacks.** `Indev::delete` takes `&mut Lvgl`
-  at depth 0, because LVGL keeps the device across the events it sends
-  while processing input.
+  at depth 0, because LVGL keeps the device across the events that it
+  sends while it processes input.
 - **Groups need handles.** Groups, `add_obj`, `set_group`, `GroupView`,
   `Handle<Group>::get`, `Lvgl::default_group`, `Obj::group` and
   `IndevView::group` do not exist in views-only mode
@@ -177,19 +179,19 @@ They fail with `Error::OutOfMemory` if the block cannot be allocated.
   The group takes one registry slot, and each object added to it needs a
   handle.
 - **Do not turn off `LV_USE_ASSERT_MALLOC`.** If LVGL cannot allocate the
-  list entry in `lv_group_add_obj`, the object keeps a group it is not in,
-  and `Obj::group` can return a freed group after that group is deleted.
+  list entry in `lv_group_add_obj`, the object keeps a group it is not in.
+  Then `Obj::group` can return a freed group after that group is deleted.
   With the assertion on, as in the vendored configurations, LVGL calls
-  `LV_ASSERT_HANDLER` first. Keep a handler that does not return, as
-  LVGL's default does.
+  `LV_ASSERT_HANDLER` first. Keep a handler that does not return, as the
+  default handler of LVGL does.
 - **Keep the kind of a device that has a group.** `IndevView::group` gives
   `None` for a device that is not a keypad or an encoder. Raw code that
   changes the kind of a device with `lv_indev_set_type` must not change it
-  back to a keypad or an encoder after the group was deleted: the device
-  then keeps a freed group.
-- **Raw access.** `Indev::as_ptr` returns the `lv_indev_t` for calls that have
-  no safe wrapper (`lv_indev_set_long_press_time`, `lv_indev_set_cursor`,
-  ...), made under the lock.
+  back to a keypad or an encoder after the group was deleted. The device
+  would then keep a freed group.
+- **Raw access.** `Indev::as_ptr` returns the `lv_indev_t` for calls that
+  have no safe wrapper (`lv_indev_set_long_press_time`,
+  `lv_indev_set_cursor`, ...). Make these calls under the lock.
 
 ## See also
 

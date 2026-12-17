@@ -15,58 +15,65 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Build embedded user interfaces in safe Rust with [LVGL](https://lvgl.io) 9.**
-One `unsafe impl` for your lock replaces `unsafe` on every call: `lvgl-rust` gives you safe, `no_std` Rust bindings to LVGL, the
-most widely used open-source embedded GUI library: widgets, styles, events,
-timers, animations, display and input drivers, for microcontrollers (ESP32,
-STM32, nRF, RP2040, RISC-V), embedded Linux, WebAssembly and desktop
-simulators. The bindings are generated at build time from your own
-`lv_conf.h`. Dangling objects are ruled out: a view kept across a call
-that may delete objects is a compile error, and a handle to a deleted
-object returns `Error::Dead`.
+One `unsafe impl` for your lock replaces `unsafe` on every call.
+`lvgl-rust` gives you safe, `no_std` Rust bindings to LVGL, the
+most widely used open-source embedded GUI library. LVGL provides widgets,
+styles, events, timers, animations, and display and input drivers. It runs on
+microcontrollers (ESP32, STM32, nRF, RP2040, RISC-V), embedded Linux,
+WebAssembly and desktop simulators. The bindings are generated at build time
+from your own `lv_conf.h`. `lvgl-rust` rules out dangling objects. A view
+kept across a call that may delete objects is a compile error. A handle to a
+deleted object returns `Error::Dead`.
+
+![A smart-home panel built with lvgl-rust, driven by a scripted pointer](assets/demonstration/demonstration.gif)
+
+This animation is real LVGL output, rendered by lvgl-rust on the host: see [its source](assets/demonstration/src/main.rs).
 
 | At a glance | |
 | --- | --- |
-| Safety | No dangling objects: views borrow the session, deletion needs exclusive access, handles report deleted objects. Checked by a compile-fail suite, Miri, loom and AddressSanitizer in CI |
+| Safety | No dangling objects: views borrow the session, deletion needs exclusive access, handles report deleted objects. CI checks this with a compile-fail suite, Miri, loom and AddressSanitizer |
 | Heap | **None required.** Without feature `heap`, lvgl-rust allocates nothing: drivers, styles and handlers live in `static`s. With it, closures and owned images go on LVGL's own heap |
-| Locking | **None.** You bring the lock; the crate takes a proof that you hold it |
-| Speed | A setter through a view costs the same as the raw C call (**2.0 ns** both); an event reaches a Rust closure **2.0 to 3.3 ns** later than a raw C callback ([measured](documentation/reference/overhead.md) on the host) |
+| Locking | **None.** You supply the lock. The crate takes a proof that you hold it |
+| Speed | A setter through a view costs the same as the raw C call (**2.0 ns** both). An event reaches a Rust closure **2.0 to 3.3 ns** later than a raw C callback ([measured](documentation/reference/overhead.md) on the host) |
 | Size | **5182 B** of code and **228 B** of `.bss` on a Cortex-M0 (`thumbv6m-none-eabi`) with 16 handle slots, 2.1 % of the test firmware's text ([measured](documentation/reference/overhead.md)) |
 | LVGL | 9.6.1, compiled from source by Cargo for your configuration |
 | Targets | Cortex-M0 to M33, RISC-V, WebAssembly and Linux, each built in CI (see [Supported platforms](#supported-platforms)) |
 
 ## Why lvgl-rust?
 
-LVGL is a C library: objects are raw pointers, deleting a parent deletes its
-children behind your back, and an event handler that deletes the object
-being dispatched is a use-after-free. Wrapping it naively in Rust keeps
-those bugs and hides them behind safe-looking methods. `lvgl-rust` is
-designed so that the compiler rules them out instead.
+LVGL is a C library. Objects are raw pointers. Deleting a parent deletes its
+children without notice. An event handler that deletes the object being
+dispatched causes a use-after-free. A naive Rust wrapper keeps these bugs
+and hides them behind methods that look safe. `lvgl-rust` makes the
+compiler rule them out instead.
 
 - **Sound by construction.** A view (`&Obj`, `&Label`) borrows the session,
-  so it cannot outlive a call that may delete objects. Creating, deleting,
-  cleaning and moving objects need exclusive access (`&mut Lvgl` or an
-  `ObjMut`). `Handle`s (4 bytes) can be stored and sent between threads,
-  and resolve to `Error::Dead` once the object is gone, whatever deleted it.
-  Which LVGL function needs which access is decided by an audit of LVGL's
-  own call graph, not by hand. See [the access model](documentation/explanation/access-model.md).
+  so it cannot outlive a call that may delete objects. To create, delete,
+  clean or move objects, you need exclusive access (`&mut Lvgl` or an
+  `ObjMut`). You can store a `Handle` (4 bytes) and send it between
+  threads. A handle resolves to `Error::Dead` when the object is gone,
+  whatever deleted it. An audit of the call graph of LVGL decides which LVGL
+  function needs which access. Nobody decides it by hand. See
+  [the access model](documentation/explanation/access-model.md).
 - **No allocator required.** The core and the generated wrappers allocate
   nothing. Constant styles (`const_style!`), images, button maps and grid
   templates stay in flash. Closures and owned images go on LVGL's own heap
   only with feature `heap`.
-- **No locking.** The crate never takes a lock: you implement `LvglAccess`
-  on the guard of the lock you already have (a `std` mutex, an RTOS mutex,
-  a critical section) and get a `Session`. Event handlers run with shared
-  access; work that needs exclusive access is deferred with `delete_later`
-  and `lv.post(f, data)`.
+- **No locking.** The crate never takes a lock. You implement `LvglAccess`
+  on the guard of the lock that you already have (a `std` mutex, an RTOS
+  mutex or a critical section). Then you get a `Session`. Event handlers
+  run with shared access. To do work that needs exclusive access, defer it
+  with `delete_later` or `lv.post(f, data)`.
 - **Generated for your `lv_conf.h`.** `lvgl-rust-sys` compiles LVGL for your
-  configuration, and `lvgl-rust`'s build script generates the safe API from
-  those exact bindings: every enabled widget (29 with the vendored
-  configuration) gets typed methods, disabled ones are absent, and anything
-  not wrapped yet stays reachable through `lvgl_rust::sys`.
-- **Small, measured overhead.** Shared setters are the raw call, resolving a
-  handle costs 2.6 ns on the reference machine, and a session is
-  zero-sized. Every number is regenerated by `mise run overhead` and
-  published in [the overhead reference](documentation/reference/overhead.md).
+  configuration. The build script of `lvgl-rust` generates the safe API from
+  those exact bindings. Every enabled widget (29 with the vendored
+  configuration) gets typed methods. Disabled widgets are absent. You can
+  reach anything that is not wrapped yet through `lvgl_rust::sys`.
+- **Small, measured overhead.** A shared setter is the raw call. Resolving a
+  handle costs 2.6 ns on the reference machine. A session is zero-sized.
+  `mise run overhead` regenerates every number.
+  [The overhead reference](documentation/reference/overhead.md) publishes
+  the numbers.
 
 ## Quick start
 
@@ -78,7 +85,7 @@ lvgl-rust = "0.4"
 ```
 
 Point `DEP_LV_CONFIG_PATH` at the directory of your `lv_conf.h`, for example
-in `.cargo/config.toml`, and enable the OBJ_ID hooks the handles rely on:
+in `.cargo/config.toml`. Then enable the OBJ_ID hooks that the handles need:
 
 ```toml
 [env]
@@ -91,7 +98,7 @@ DEP_LV_CONFIG_PATH = { value = "lvgl-configuration", relative = true }
 #define LV_USE_OBJ_ID_BUILTIN 0
 ```
 
-Then create a display, a button and a label, and react to clicks:
+The next program creates a display, a button and a label, and reacts to clicks:
 
 ```rust,ignore
 use lvgl_rust::{
@@ -164,9 +171,9 @@ fn main() -> Result<(), Error> {
 ```
 
 The [first application tutorial](documentation/tutorials/first-application.md)
-walks through this program step by step, and the desktop example
+explains this program step by step. The desktop example
 (`mise run example`, [`lvgl-rust/examples/desktop.rs`](lvgl-rust/examples/desktop.rs))
-puts most of the API together: drivers in statics, a clock bound to a
+uses most of the API: drivers in statics, a clock bound to a
 subject, windows with close buttons, a textarea and a keyboard, styles, a
 timer and an animation.
 
@@ -175,12 +182,12 @@ timer and an animation.
 | Crate | What it is | Use it when |
 | --- | --- | --- |
 | [`lvgl-rust`](lvgl-rust) | Safe, `no_std` bindings, generated at build time for your `lv_conf.h` | You write an application or a driver in Rust |
-| [`lvgl-rust-sys`](lvgl-rust-sys) | Raw `no_std` FFI bindings: compiles LVGL from source with `cc`, binds it with bindgen and exports the build configuration to dependent crates | You need the C API as is, or compile C code (fonts, drivers) against the same headers |
+| [`lvgl-rust-sys`](lvgl-rust-sys) | Raw `no_std` FFI bindings. It compiles LVGL from source with `cc`, binds it with bindgen and exports the build configuration to dependent crates | You need the C API as it is, or you compile C code (fonts, drivers) against the same headers |
 | [`lvgl-rust-gen`](lvgl-rust-gen) | Host-only generator and access audit used by `lvgl-rust`'s build script | Never directly |
 
-Raw and safe code can live side by side: `lvgl_rust::sys` re-exports
-`lvgl-rust-sys`, so a code base can move over one module at a time
-([migration guide](documentation/how-to-guides/migrate-from-raw-bindings.md)).
+Raw and safe code can exist side by side. `lvgl_rust::sys` re-exports
+`lvgl-rust-sys`, so you can move a code base to the safe API one module at a
+time ([migration guide](documentation/how-to-guides/migrate-from-raw-bindings.md)).
 
 ## Supported platforms
 
@@ -196,7 +203,7 @@ Raw and safe code can live side by side: `lvgl_rust::sys` re-exports
 | `*-emscripten` | Browsers, with Emscripten | Supported by the build script (`EMSDK`), not built in CI |
 | Xtensa (ESP32, ESP32-S3) | ESP-IDF or bare metal | Not built in CI: the build script derives clang's triple from Cargo's target |
 
-How to set up the C toolchain for each target:
+To configure the C toolchain for each target, read
 [build for embedded targets](documentation/how-to-guides/build-for-embedded-targets.md)
 and [supported targets](documentation/reference/supported-targets.md).
 
@@ -216,22 +223,23 @@ The API documentation is on [docs.rs](https://docs.rs/lvgl-rust).
 
 ## Frequently asked questions
 
-**How do I use LVGL from Rust?** Add `lvgl-rust`, point `DEP_LV_CONFIG_PATH`
-at your `lv_conf.h` and follow the [quick start](#quick-start). Cargo
-compiles LVGL from source; you need a C compiler for your target and
+**How do I use LVGL from Rust?** Add `lvgl-rust`. Point `DEP_LV_CONFIG_PATH`
+at your `lv_conf.h`. Then follow the [quick start](#quick-start). Cargo
+compiles LVGL from source. You need a C compiler for your target and
 `libclang` for bindgen.
 
 **Does it work without `std` or an allocator?** Yes. Both crates are
-`#![no_std]` and `lvgl-rust` allocates nothing. LVGL itself uses the heap
-your `lv_conf.h` selects (its builtin one by default), or a Rust allocator
-with feature `allocator`.
+`#![no_std]`, and `lvgl-rust` allocates nothing. LVGL itself uses the heap
+that your `lv_conf.h` selects (its built-in heap by default). With feature
+`allocator`, LVGL uses a Rust allocator.
 
 **Can I keep my existing raw LVGL code?** Yes. The safe crate builds on
-`lvgl-rust-sys` without changing it; `as_ptr()` and `Obj::from_raw` cross
-between the two while you migrate.
+`lvgl-rust-sys` and does not change it. `as_ptr()` and `Obj::from_raw`
+convert between the two layers while you migrate.
 
-**What does the safety cost?** A few nanoseconds per handle resolution or
-event, nothing per setter through a view, and a few kilobytes of flash. See
+**What does the safety cost?** Each handle resolution or event costs a few
+nanoseconds. A setter through a view costs nothing. The safe layer takes a
+few kilobytes of flash. See
 [the measurements](documentation/reference/overhead.md) and
 [where the costs come from](documentation/explanation/overhead.md).
 
@@ -248,8 +256,9 @@ mise tasks          # every task: tests, cross builds, size gate, audit, ...
 ```
 
 [Development tasks](documentation/reference/development-tasks.md) describes
-each task, and [`AGENTS.md`](AGENTS.md) the architecture and the rules for
-changes. Commit messages follow `type: summary` (`feat:`, `fix:`, `docs:`, ...).
+each task. [`AGENTS.md`](AGENTS.md) describes the architecture and the rules
+for changes. Commit messages follow `type: summary` (`feat:`, `fix:`,
+`docs:`, ...).
 
 ## License
 

@@ -21,13 +21,14 @@ hooks and use their own target directory. Most tasks set
 | --- | --- | --- |
 | `submodules` | `git submodule update --init --recursive`. | CI checks out submodules itself. |
 | `fetch` | `cargo fetch` for `lvgl-rust-sys/examples/external-fonts` and `lvgl-rust-sys/tests/fixtures/font_incremental`, whose nested builds run offline. | `ci.yml` Test (every matrix entry). |
-| `fmt` | `cargo fmt --all --check`; `rustfmt --check` on the compile-fail and compile-pass cases; `cargo fmt --check` for the external-fonts example, the incremental-font fixture and `assets/social-banner/screen`. | `ci.yml` Format. |
+| `fmt` | `cargo fmt --all --check`; `rustfmt --check` on the compile-fail and compile-pass cases; `cargo fmt --check` for the external-fonts example, the incremental-font fixture, `assets/social-banner/screen` and `assets/demonstration`. | `ci.yml` Format. |
 | `clippy` | Clippy on `lvgl-rust-sys` and `lvgl-rust-gen` (all targets), `lvgl-rust-sys` with all features, `lvgl-rust-sys` without default features. | `ci.yml` Clippy (the same three commands, one per matrix entry). |
 | `test-fast` | `cargo test -p lvgl-rust-sys --lib --test build_config`. | `release.yml` validate. |
 | `test` | `fetch`, then `cargo test -p lvgl-rust-sys -p lvgl-rust-gen` (full suite, integration tests included). | `ci.yml` Test (default). |
 | `package` | `cargo package` of the three crates, each built from its package (`lvgl-rust/conf`, mbx build-script cache off). | `ci.yml` Package; `release.yml` validate. |
 | `coverage` | `cargo llvm-cov` over `lvgl-rust-sys` (library and build-config tests), `lvgl-rust-gen`, and `lvgl-rust` with `async`, `heap`, `fmt` (`lvgl-rust/conf`), merged into `coverage.lcov`. The task excludes integration tests. | `coverage.yml`. |
 | `social-banner` | Renders `assets/social-banner/social-banner.png` (`assets/social-banner/render.sh`, resvg 0.49.0). The task downloads its fonts. | - |
+| `demonstration` | Renders `assets/demonstration/demonstration.gif` (`assets/demonstration/render.sh`): LVGL output of a scripted pointer, which the program encodes itself. An optional argument names a directory for one PNG file per frame. | Not in CI. |
 | `cross-wasm32` | Builds `lvgl-rust-sys` and `lvgl-rust` for `wasm32-unknown-unknown`, then the bindings with a second copy of clang's headers on the path (as on a machine with several LLVM installations). | `ci.yml` Cross (wasm32-unknown-unknown). |
 | `cross-wasip1` | With wasi-sdk-33 and wasmtime 50.0.0: `lvgl-rust-sys` library tests, `lvgl-rust` tests (`async`, `heap`, `fmt`) and the desktop example for `wasm32-wasip1`, run under wasmtime. | `ci.yml` Cross (wasm32-wasip1). |
 | `cross-riscv32` | Builds `lvgl-rust-sys` for `riscv32imc-unknown-none-elf`. | `ci.yml` Cross (riscv32imc-unknown-none-elf). |
