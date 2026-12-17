@@ -20,17 +20,18 @@ fn to_rgba(pixels: &[u8]) -> Vec<u8> {
 }
 
 pub fn write_png_frames(directory: &str, frames: &[Vec<u8>]) {
-    std::fs::create_dir_all(directory).unwrap();
+    std::fs::create_dir_all(directory).expect("create the frame directory");
     for (index, pixels) in frames.iter().enumerate() {
-        let file = File::create(format!("{directory}/frame-{index:03}.png")).unwrap();
+        let file =
+            File::create(format!("{directory}/frame-{index:03}.png")).expect("create a frame file");
         let mut encoder = png::Encoder::new(file, WIDTH as u32, HEIGHT as u32);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder
             .write_header()
-            .unwrap()
+            .expect("write the PNG header")
             .write_image_data(&to_rgba(pixels))
-            .unwrap();
+            .expect("write the PNG data");
     }
 }
 
@@ -62,9 +63,12 @@ pub fn write_gif(path: &str, frames: &[Vec<u8>], delays: &[u32]) {
             .collect()
     };
 
-    let file = File::create(path).unwrap();
-    let mut encoder = Encoder::new(file, WIDTH as u16, HEIGHT as u16, &palette).unwrap();
-    encoder.set_repeat(Repeat::Infinite).unwrap();
+    let file = File::create(path).expect("create the GIF file");
+    let mut encoder =
+        Encoder::new(file, WIDTH as u16, HEIGHT as u16, &palette).expect("write the GIF header");
+    encoder
+        .set_repeat(Repeat::Infinite)
+        .expect("write the GIF loop count");
 
     let mut previous: Option<Vec<u8>> = None;
     // The frame being built, whose delay can still grow.
@@ -73,7 +77,7 @@ pub fn write_gif(path: &str, frames: &[Vec<u8>], delays: &[u32]) {
         if let Some((mut frame, delay)) = pending {
             // GIF delays count hundredths of a second.
             frame.delay = (delay / 10) as u16;
-            encoder.write_frame(&frame).unwrap();
+            encoder.write_frame(&frame).expect("write a GIF frame");
         }
     };
 

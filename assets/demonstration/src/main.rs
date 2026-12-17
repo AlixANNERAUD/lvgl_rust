@@ -12,7 +12,7 @@ mod encode;
 mod script;
 
 use lvgl_rust::{
-    Display, DisplayCell, DrawBuf, DrawBuffers, Flush, FlushRequest, Font, Handle, Indev,
+    Display, DisplayCell, DrawBuf, DrawBuffers, Error, Flush, FlushRequest, Font, Handle, Indev,
     IndevCell, IndevData, IndevKind, IsA, Lvgl, LvglAccess, Obj, ObjMut, Read, RenderMode,
     Selector, Widget, WidgetExt, color,
     enums::{Align, EventCode, Part, State},
@@ -46,7 +46,11 @@ impl Flush for Framebuffer {
         for (y, row) in req.pixels().chunks(stride).enumerate() {
             let dst = (area.y1 as usize + y) * WIDTH * 4 + area.x1 as usize * 4;
             let n = row_bytes.min(row.len());
-            if let Some(out) = PIXELS.lock().unwrap().get_mut(dst..dst + n) {
+            if let Some(out) = PIXELS
+                .lock()
+                .expect("lock the pixels")
+                .get_mut(dst..dst + n)
+            {
                 out.copy_from_slice(&row[..n]);
             }
         }
@@ -91,6 +95,22 @@ static UI: OnceLock<Ui> = OnceLock::new();
 const TEMPERATURE_MIN: i32 = 160;
 const TEMPERATURE_MAX: i32 = 280;
 const POWER_MAX: i32 = 300;
+/// The values of the controls before the script touches them, and the values
+/// that it sets.
+const BRIGHTNESS_START: i32 = 30;
+const BRIGHTNESS_END: i32 = 85;
+const TEMPERATURE_START: i32 = 205;
+const TEMPERATURE_END: i32 = 245;
+
+/// Handlers run inside LVGL and cannot return an error, and a panic there
+/// would unwind through C code. They report a failed call on the standard
+/// error stream instead. The calls can fail only with an interior NUL in the
+/// text (never here) or with a full memory or request queue.
+fn report(what: &str, result: Result<(), Error>) {
+    if let Err(error) = result {
+        eprintln!("demonstration: {what} failed: {error:?}");
+    }
+}
 
 /// Updates every label and the bar from the values of the controls.
 /// Handlers call it with their shared access: it only sets text and a value.
@@ -111,20 +131,32 @@ fn refresh(lv: &Lvgl) {
     let power = (lights + heating).min(POWER_MAX);
 
     if let Ok(label) = ui.temperature.get(lv) {
-        let _ = label.set_text_fmt(format_args!("{}.{}°", temperature / 10, temperature % 10));
+        report(
+            "temperature text",
+            label.set_text_fmt(format_args!("{}.{}°", temperature / 10, temperature % 10)),
+        );
     }
     if let Ok(label) = ui.lights_label.get(lv) {
-        let _ = label.set_text_str(if lights_on {
-            "Lights  on"
-        } else {
-            "Lights  off"
-        });
+        report(
+            "lights text",
+            label.set_text_str(if lights_on {
+                "Lights  on"
+            } else {
+                "Lights  off"
+            }),
+        );
     }
     if let Ok(label) = ui.brightness_label.get(lv) {
-        let _ = label.set_text_fmt(format_args!("Brightness  {brightness}%"));
+        report(
+            "brightness text",
+            label.set_text_fmt(format_args!("Brightness  {brightness}%")),
+        );
     }
     if let Ok(label) = ui.power_label.get(lv) {
-        let _ = label.set_text_fmt(format_args!("Power  {power} W"));
+        report(
+            "power text",
+            label.set_text_fmt(format_args!("Power  {power} W")),
+        );
     }
     if let Ok(bar) = ui.power_bar.get(lv) {
         bar.set_value(power, true);
@@ -145,7 +177,7 @@ fn start_evening_scene(lv: &mut Lvgl, _: ()) {
         arc.set_value(220);
     }
     if let Ok(label) = ui.scene_label.get(lv) {
-        let _ = label.set_text_str("Scene: Evening");
+        report("scene text", label.set_text_str("Scene: Evening"));
     }
     refresh(lv);
 }
@@ -156,7 +188,10 @@ fn edit<W: Widget + IsA<Obj>>(
     object: Handle<W>,
     f: impl FnOnce(&mut ObjMut<'_, Obj>),
 ) {
-    f(&mut object.upcast::<Obj>().get_mut(lv).unwrap());
+    f(&mut object
+        .upcast::<Obj>()
+        .get_mut(lv)
+        .expect("the object is alive"));
 }
 
 /// The controls that the script touches, and the touch indicator.
@@ -200,62 +235,83 @@ fn slider_point(targets: &Targets, percent: i32) -> (i32, i32) {
 }
 
 fn center(lv: &mut Lvgl, object: Handle<impl IsA<Obj>>) -> (i32, i32) {
-    let object = object.upcast::<Obj>().get(lv).unwrap();
+    let object = object.upcast::<Obj>().get(lv).expect("the object is alive");
     let area = object.get_coords();
     ((area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2)
 }
 
 fn build(lv: &mut Lvgl) -> Anchors {
-    let mut screen = lv.screen_active_mut().unwrap();
+    let mut screen = lv
+        .screen_active_mut()
+        .expect("the display has an active screen");
     screen.set_style_bg_color(color::hex(0x101418), Selector::DEFAULT);
     screen.view().set_scrollable(false);
 
     // Each widget is created through the screen's `ObjMut`, lent as a view
     // for its shared setup, then kept by handle for its exclusive setup.
-    let title = Label::create(&mut screen).unwrap();
-    title.set_text_str("Living room").unwrap();
-    let title = title.handle().unwrap();
-    let scene_label = Label::create(&mut screen).unwrap();
-    scene_label.set_text_str("Scene: none").unwrap();
-    let scene_label = scene_label.handle().unwrap();
+    let title = Label::create(&mut screen).expect("create the title");
+    title.set_text_str("Living room").expect("set the title");
+    let title = title.handle().expect("take a handle of the title");
+    let scene_label = Label::create(&mut screen).expect("create the scene label");
+    scene_label
+        .set_text_str("Scene: none")
+        .expect("set the scene label");
+    let scene_label = scene_label
+        .handle()
+        .expect("take a handle of the scene label");
 
-    let arc = Arc::create(&mut screen).unwrap();
+    let arc = Arc::create(&mut screen).expect("create the arc");
     arc.set_range(TEMPERATURE_MIN, TEMPERATURE_MAX);
-    arc.set_value(205);
+    arc.set_value(TEMPERATURE_START);
     arc.on(EventCode::VALUE_CHANGED, |e| refresh(e.lv()))
-        .unwrap();
-    let arc = arc.handle().unwrap();
+        .expect("add the arc handler");
+    let arc = arc.handle().expect("take a handle of the arc");
 
-    let lights_label = Label::create(&mut screen).unwrap().handle().unwrap();
-    let switch = Switch::create(&mut screen).unwrap();
+    let lights_label = Label::create(&mut screen)
+        .expect("create the lights label")
+        .handle()
+        .expect("take a handle of the lights label");
+    let switch = Switch::create(&mut screen).expect("create the switch");
     switch
         .on(EventCode::VALUE_CHANGED, |e| refresh(e.lv()))
-        .unwrap();
-    let switch = switch.handle().unwrap();
-    let brightness_label = Label::create(&mut screen).unwrap().handle().unwrap();
-    let slider = Slider::create(&mut screen).unwrap();
-    slider.set_value(30, false);
+        .expect("add the switch handler");
+    let switch = switch.handle().expect("take a handle of the switch");
+    let brightness_label = Label::create(&mut screen)
+        .expect("create the brightness label")
+        .handle()
+        .expect("take a handle of the brightness label");
+    let slider = Slider::create(&mut screen).expect("create the slider");
+    slider.set_value(BRIGHTNESS_START, false);
     slider
         .on(EventCode::VALUE_CHANGED, |e| refresh(e.lv()))
-        .unwrap();
-    let slider = slider.handle().unwrap();
-    let scenes = Button::create(&mut screen).unwrap();
+        .expect("add the slider handler");
+    let slider = slider.handle().expect("take a handle of the slider");
+    let scenes = Button::create(&mut screen).expect("create the scene button");
     scenes
         .on(EventCode::CLICKED, |e| {
             // Handlers get shared access: exclusive work is posted.
-            let _ = e.lv().post(start_evening_scene, ());
+            report(
+                "evening scene request",
+                e.lv().post(start_evening_scene, ()),
+            );
         })
-        .unwrap();
-    let scenes = scenes.handle().unwrap();
+        .expect("add the scene button handler");
+    let scenes = scenes.handle().expect("take a handle of the scene button");
 
-    let power_label = Label::create(&mut screen).unwrap().handle().unwrap();
-    let power_bar = Bar::create(&mut screen).unwrap();
+    let power_label = Label::create(&mut screen)
+        .expect("create the power label")
+        .handle()
+        .expect("take a handle of the power label");
+    let power_bar = Bar::create(&mut screen).expect("create the power bar");
     power_bar.set_range(0, POWER_MAX);
-    let power_bar = power_bar.handle().unwrap();
+    let power_bar = power_bar.handle().expect("take a handle of the power bar");
 
     // The touch indicator: a translucent disc that follows the scripted
     // pointer. It is created last, so LVGL draws it above the widgets.
-    let indicator = Obj::create(&mut screen).unwrap().handle().unwrap();
+    let indicator = Obj::create(&mut screen)
+        .expect("create the touch indicator")
+        .handle()
+        .expect("take a handle of the touch indicator");
 
     // Thermostat arc, with its value and caption centered inside.
     let mut temperature = None;
@@ -264,13 +320,28 @@ fn build(lv: &mut Lvgl) -> Anchors {
         o.set_style_arc_width(ARC_WIDTH, Part::MAIN);
         o.set_style_arc_width(ARC_WIDTH, Part::INDICATOR);
         o.align(Align::TOP_LEFT, 24, 62);
-        let value = Label::create(o).unwrap();
-        value.set_text_str("20.5°").unwrap();
-        temperature = Some(value.handle().unwrap());
-        Label::create(o).unwrap().set_text_str("Heating").unwrap();
+        let value = Label::create(o).expect("create the temperature label");
+        value
+            .set_text_str("20.5°")
+            .expect("set the temperature label");
+        temperature = Some(
+            value
+                .handle()
+                .expect("take a handle of the temperature label"),
+        );
+        Label::create(o)
+            .expect("create the arc caption")
+            .set_text_str("Heating")
+            .expect("set the arc caption");
     });
-    let temperature = temperature.unwrap();
-    let caption = arc.get(lv).unwrap().child(1).unwrap().handle().unwrap();
+    let temperature = temperature.expect("the arc setup created the temperature label");
+    let caption = arc
+        .get(lv)
+        .expect("the arc is alive")
+        .child(1)
+        .expect("the arc has a caption")
+        .handle()
+        .expect("take a handle of the arc caption");
     edit(lv, temperature, |o| {
         o.set_style_text_font(Font::montserrat_40(), Selector::DEFAULT);
         o.align(Align::CENTER, 0, -6);
@@ -292,7 +363,7 @@ fn build(lv: &mut Lvgl) -> Anchors {
         power_bar,
     })
     .ok()
-    .unwrap();
+    .expect("the interface is built once");
 
     // Title row.
     edit(lv, title, |o| {
@@ -323,11 +394,17 @@ fn build(lv: &mut Lvgl) -> Anchors {
         o.set_size(206, 44);
         o.align(Align::TOP_LEFT, 250, 206);
         Label::create(o)
-            .unwrap()
+            .expect("create the button label")
             .set_text_str("Evening scene")
-            .unwrap();
+            .expect("set the button label");
     });
-    let scenes_label = scenes.get(lv).unwrap().child(0).unwrap().handle().unwrap();
+    let scenes_label = scenes
+        .get(lv)
+        .expect("the scene button is alive")
+        .child(0)
+        .expect("the scene button has a label")
+        .handle()
+        .expect("take a handle of the button label");
     edit(lv, scenes_label, |o| o.align(Align::CENTER, 0, 0));
 
     // Power row.
@@ -366,7 +443,12 @@ fn build(lv: &mut Lvgl) -> Anchors {
 /// Reads where the controls are. LVGL computes the layout in the first
 /// timer periods, so this runs after them.
 fn measure(lv: &mut Lvgl, anchors: &Anchors) -> Targets {
-    let slider = anchors.slider.upcast::<Obj>().get(lv).unwrap().get_coords();
+    let slider = anchors
+        .slider
+        .upcast::<Obj>()
+        .get(lv)
+        .expect("the slider is alive")
+        .get_coords();
     Targets {
         switch: center(lv, anchors.switch),
         // The knob of the slider is as wide as the slider is high: the
@@ -398,9 +480,9 @@ fn main() {
     let output = std::env::args().nth(1).expect("output GIF path");
     let frames_directory = std::env::args().nth(2);
 
-    let mut guard = Guard(LVGL.lock().unwrap());
-    *PIXELS.lock().unwrap() = vec![0; WIDTH * HEIGHT * 4];
-    let mut lv = lvgl_rust::init(&mut guard).unwrap();
+    let mut guard = Guard(LVGL.lock().expect("lock LVGL"));
+    *PIXELS.lock().expect("lock the pixels") = vec![0; WIDTH * HEIGHT * 4];
+    let mut lv = lvgl_rust::init(&mut guard).expect("initialize LVGL");
     let _display = Display::create(
         &mut lv,
         &PANEL,
@@ -410,8 +492,9 @@ fn main() {
         DrawBuffers::single(&BUF),
         RenderMode::Full,
     )
-    .unwrap();
-    let _pointer = Indev::create(&mut lv, &POINTER, ScriptedPointer, IndevKind::Pointer).unwrap();
+    .expect("create the display");
+    let _pointer = Indev::create(&mut lv, &POINTER, ScriptedPointer, IndevKind::Pointer)
+        .expect("create the pointer device");
 
     let anchors = build(&mut lv);
     let indicator = anchors.indicator;
@@ -435,9 +518,11 @@ fn main() {
         tick_inc(FRAME_MS);
         lv.timer_handler();
 
-        let pixels = PIXELS.lock().unwrap().clone();
+        let pixels = PIXELS.lock().expect("lock the pixels").clone();
         match frames.last() {
-            Some(last) if *last == pixels => *delays.last_mut().unwrap() += FRAME_MS,
+            Some(last) if *last == pixels => {
+                *delays.last_mut().expect("a frame has a delay") += FRAME_MS
+            }
             _ => {
                 frames.push(pixels);
                 delays.push(FRAME_MS);
@@ -457,17 +542,13 @@ fn main() {
 }
 
 fn targets_to_script(targets: &Targets) -> script::Controls {
-    let start_brightness = 30;
-    let end_brightness = 85;
-    let start_temperature = 205;
-    let end_temperature = 245;
     script::Controls {
         switch: targets.switch,
-        slider_from: slider_point(targets, start_brightness),
-        slider_to: slider_point(targets, end_brightness),
-        arc_from: arc_point(targets, start_temperature),
-        arc_to: arc_point(targets, end_temperature),
-        arc_via: arc_point(targets, (start_temperature + end_temperature) / 2),
+        slider_from: slider_point(targets, BRIGHTNESS_START),
+        slider_to: slider_point(targets, BRIGHTNESS_END),
+        arc_from: arc_point(targets, TEMPERATURE_START),
+        arc_to: arc_point(targets, TEMPERATURE_END),
+        arc_via: arc_point(targets, (TEMPERATURE_START + TEMPERATURE_END) / 2),
         button: targets.button,
     }
 }

@@ -24,7 +24,7 @@ simulators. The bindings are generated at build time from your own
 that may delete objects is a compile error, and a handle to a deleted
 object returns `Error::Dead`.
 
-![Animation of a smart-home panel built with lvgl-rust: a pointer taps a switch, drags a slider and an arc, and presses a button, and Rust event handlers update the labels](assets/demonstration/demonstration.gif)
+![A smart-home panel built with lvgl-rust, driven by a scripted pointer](assets/demonstration/demonstration.gif)
 
 This animation is real LVGL output, rendered by lvgl-rust on the host: see [its source](assets/demonstration/src/main.rs).
 
