@@ -380,6 +380,12 @@ What the suites cover:
   raw sender that passes the system layer gets a view of it, and a
   handler's `delete_later` and `clean_later` on it and its child are
   refused (not views-only: the checks need handles).
+- `lvgl-rust/tests/indexed_flush.rs`: the slice a flush receives with an
+  indexed color format (I1, set by a raw call, since `DisplayFormat` has no
+  indexed format): in partial mode the palette (8 bytes) and every row of
+  the area, the last one of the screen included. The configuration of
+  `lvgl-rust` defines `LV_DRAW_SW_SUPPORT_I1` only, so the test covers I1
+  only. Runs views-only too.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
