@@ -21,7 +21,7 @@ use lvgl_rust::{
 };
 use script::{Pointer, Script};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
 pub const WIDTH: usize = 480;
 pub const HEIGHT: usize = 320;
@@ -46,9 +46,11 @@ impl Flush for Framebuffer {
         for (y, row) in req.pixels().chunks(stride).enumerate() {
             let dst = (area.y1 as usize + y) * WIDTH * 4 + area.x1 as usize * 4;
             let n = row_bytes.min(row.len());
+            // A panic here would unwind through C code, so take the pixels
+            // even from a poisoned lock.
             if let Some(out) = PIXELS
                 .lock()
-                .expect("lock the pixels")
+                .unwrap_or_else(PoisonError::into_inner)
                 .get_mut(dst..dst + n)
             {
                 out.copy_from_slice(&row[..n]);
@@ -104,8 +106,7 @@ const TEMPERATURE_END: i32 = 245;
 
 /// Handlers run inside LVGL and cannot return an error, and a panic there
 /// would unwind through C code. They report a failed call on the standard
-/// error stream instead. The calls can fail only with an interior NUL in the
-/// text (never here) or with a full memory or request queue.
+/// error stream instead.
 fn report(what: &str, result: Result<(), Error>) {
     if let Err(error) = result {
         eprintln!("demonstration: {what} failed: {error:?}");
