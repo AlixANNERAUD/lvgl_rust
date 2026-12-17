@@ -14,7 +14,8 @@ the target keeps working.
 - libclang for bindgen. bindgen must find the C headers of the target. If
   it does not find them, pass them with
   `BINDGEN_EXTRA_CLANG_ARGS_<target>`. The build script never passes
-  `--target`. bindgen derives the clang triple from `TARGET` of Cargo.
+  `--target`. bindgen derives the clang triple from the `TARGET`
+  variable that Cargo sets.
 - Rust 1.85 or newer (`rust-version` of the workspace).
 - Atomics: the crates need atomic loads and stores of 8, 16 and 32 bits.
   They need no compare-and-swap. The registry, the debug counters and

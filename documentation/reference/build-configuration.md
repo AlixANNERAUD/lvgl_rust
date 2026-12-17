@@ -7,8 +7,8 @@ they export, the files that they generate and the cfgs that they set.
 The build scripts of `lvgl-rust-sys` and `lvgl-rust` read their variables
 with `cargo:rerun-if-env-changed`, so a change to one variable reruns the
 build script. For these variables, an empty value means unset. Scripts and
-tests read the development variables at the end. The build scripts do not
-read them.
+tests read the variables of the Development variables section. The build
+scripts do not read them.
 
 ## lvgl-rust-sys inputs
 
@@ -31,7 +31,7 @@ documentation):
 | `LIBCLANG_PATH`, `CLANG_PATH`, `LLVM_CONFIG_PATH` | Where clang-sys finds libclang, and the `clang` executable whose built-in headers bindgen adds to the include path. |
 
 The build script never passes `--target` to clang. For cross builds,
-bindgen derives the clang triple from `TARGET` of Cargo.
+bindgen derives the clang triple from the `TARGET` variable that Cargo sets.
 
 ### Rebuild triggers
 
@@ -104,8 +104,8 @@ bindgen settings: the headers are `shims/lvgl_sys.h` (which includes
 `Default`, writes no layout tests, uses `core` types with `core::ffi` C
 types, and uses `-fvisibility=default`. It also uses `-ffreestanding` for
 the targets that get `shims/freestanding`. There, only the headers of clang
-itself are found. In a hosted build, the `<stdint.h>` of clang defers to
-another copy with `#include_next`. The headers of a second clang on the
+itself are found. Without `-ffreestanding`, the `<stdint.h>` of clang defers
+to another copy with `#include_next`. The headers of a second clang on the
 path would leave the integer types undefined. The C compiler keeps its
 defaults, because the flag changes no type.
 

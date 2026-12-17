@@ -64,5 +64,5 @@ hooks and use their own target directory. Most tasks set
 | `pr-title.yml` | Pull requests opened, edited, reopened or synchronised. | Checks that the title follows Conventional Commits: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `build`, `conf`, `chore`, `style` or `revert`, an optional `(scope)`, an optional `!`, then `: ` and a summary. release-plz builds the changelogs from these titles. |
 
 Every compiling job installs the toolchain with `jdx/mise-action` and
-restores the mbx cache with `jdx/mr-boxington-action`, and saves it on
-pushes to `main`.
+restores the mbx cache with `jdx/mr-boxington-action`. The job saves the
+cache only on pushes to `main`.
