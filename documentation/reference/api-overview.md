@@ -430,7 +430,7 @@ The drain deletes them first, before the requests above.
 | `DeferredLink` | The link that the instance struct of a class embeds. Zero (as LVGL creates instances) means "not queued". `DeferredLink::new()`. | - | one pointer per object |
 | `DeferredClass` | The queue of one class: `unsafe const fn new(offset)`, the offset of the link in the instance. One per class, in a `static`. | - | 4 pointers (16 B on 32-bit targets); 5 to 8 B of crate `.bss` for the chain head |
 | `unsafe fn DeferredClass::request_delete(&'static self, NonNull<lv_obj_t>)` | Queues the object (idempotent). It needs no session, allocates nothing, makes no LVGL call and works on any thread. The call is ignored once `deinit` started. The object must not be freed before the call returns. | none | - |
-| `unsafe fn DeferredClass::forget(&self, NonNull<lv_obj_t>)` | Call it from the class destructor. It removes the object from its queue if it is there. | inside LVGL's destructor | - |
+| `unsafe fn DeferredClass::forget(&self, NonNull<lv_obj_t>)` | Call it from the class destructor. It removes the object from its queue if it is there. | inside LVGL's object destructor | - |
 | `unsafe fn DeferredClass::delete_now(&self, &mut Lvgl, NonNull<lv_obj_t>) -> Result<(), Error>` | Deletes at once, after the checks of the drain. It returns `Internal` for a display layer and `Busy` for a screen being loaded. | exclusive | - |
 
 ## Timers (handles)
