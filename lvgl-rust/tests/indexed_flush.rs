@@ -23,12 +23,13 @@ unsafe impl LvglAccess for Guard {}
 const I1_PALETTE: usize = 2 * 4;
 
 /// A 64-pixel wide I1 display (8 bytes a row). Creation checks the buffer
-/// against the default color format, RGB565, whose row takes 128 bytes: the
-/// buffer holds 19 rows of I1 after the palette, so that a refresh of the
-/// whole screen needs two flushes.
+/// against the default color format, whose row takes 128 bytes (RGB565) or
+/// 256 bytes (XRGB8888 with `color_depth_32`): the buffer holds one such
+/// row, and 32 rows of I1 after the palette, so that a refresh of the whole
+/// screen (40 rows) needs two flushes.
 const WIDTH: u32 = 64;
-const HEIGHT: u32 = 30;
-const BUFFER: usize = 160;
+const HEIGHT: u32 = 40;
+const BUFFER: usize = 264;
 static I1_BUFFER: DrawBuf<BUFFER> = DrawBuf::new();
 static I1_CELL: DisplayCell<Check> = DisplayCell::new();
 static FLUSHES: AtomicU32 = AtomicU32::new(0);
