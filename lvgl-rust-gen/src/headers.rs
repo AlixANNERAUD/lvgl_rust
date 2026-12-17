@@ -128,12 +128,13 @@ fn nullable_params(doc: &str) -> Vec<String> {
     let mut nullable = Vec::new();
     let mut current: Option<(String, String)> = None;
     let mut finish = |entry: Option<(String, String)>| {
-        if let Some((name, text)) = entry
-            && (text.contains("@nullable")
+        if let Some((name, text)) = entry {
+            if text.contains("@nullable")
                 || text.contains("or NULL")
-                || text.contains("can be NULL"))
-        {
-            nullable.push(name);
+                || text.contains("can be NULL")
+            {
+                nullable.push(name);
+            }
         }
     };
     for line in doc.lines() {

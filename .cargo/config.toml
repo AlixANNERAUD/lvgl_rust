@@ -1,3 +1,9 @@
 # Development defaults; only applies to cargo invocations from this checkout.
 [env]
 DEP_LV_CONFIG_PATH = { value = "lvgl-rust-sys/conf", relative = true }
+
+# Keep the latest dependency releases in Cargo.lock. Resolver 3 otherwise
+# prefers releases that support the lower rust-version. The workspace uses
+# resolver 2, which already does this.
+[resolver]
+incompatible-rust-versions = "allow"

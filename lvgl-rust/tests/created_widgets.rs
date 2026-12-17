@@ -93,10 +93,10 @@ mod tracker {
             // fails only if raw code loads a screen from one of its own
             // handlers, or if a widget on the screen may still be under
             // construction. The retry runs at the next drain.
-            if observe::<R>(event.lv(), screen) == Err(Error::Busy)
-                && let Ok(handle) = screen.handle()
-            {
-                let _ = event.lv().post(retry::<R>, handle);
+            if observe::<R>(event.lv(), screen) == Err(Error::Busy) {
+                if let Ok(handle) = screen.handle() {
+                    let _ = event.lv().post(retry::<R>, handle);
+                }
             }
         })?;
         if let Err(error) = synchronize::<R>(lv, display) {

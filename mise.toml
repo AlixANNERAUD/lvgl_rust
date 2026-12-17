@@ -227,20 +227,34 @@ env.CARGO_TARGET_DIR = "target/overhead"
 run = "lvgl-rust/benches/overhead-report.sh"
 
 [tasks.msrv]
-description = "Check the workspace with the minimum Rust version, on the host and the cross targets"
+description = "Check the published libraries with the minimum Rust version and the latest dependency releases, on the host and the cross targets"
 # Keep in sync with `rust-version` in the root Cargo.toml.
-tools = { rust = { version = "1.89", targets = "wasm32-unknown-unknown,riscv32imc-unknown-none-elf" } }
+tools = { rust = { version = "1.85", targets = "wasm32-unknown-unknown,riscv32imc-unknown-none-elf" } }
 env.RUSTFLAGS = "-D warnings"
 # A separate target directory: another compiler version invalidates the
 # regular build.
 env.CARGO_TARGET_DIR = "target/msrv"
 env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
-run = [
-  "rustc --version",
-  "cargo check --workspace --all-targets",
-  "cargo check -p lvgl-rust-sys -p lvgl-rust --target wasm32-unknown-unknown",
-  "cargo check -p lvgl-rust-sys -p lvgl-rust --target riscv32imc-unknown-none-elf --features lvgl-rust/growable-registry",
-]
+# `cargo update` selects the latest dependency releases, so the task fails
+# when one of them needs a newer Rust. The task restores Cargo.lock on exit.
+# Only the libraries are checked: dev-dependencies can need a newer Rust.
+# `allocator` needs its own lv_conf.h.
+run = """
+mkdir -p target/msrv/allocator-conf
+cp Cargo.lock target/msrv/Cargo.lock.saved
+trap 'cp target/msrv/Cargo.lock.saved Cargo.lock' EXIT INT TERM
+rustc --version
+cargo update
+cargo check -p lvgl-rust-sys -p lvgl-rust -p lvgl-rust-gen
+cargo check -p lvgl-rust-gen --features cli
+DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust-sys/conf cargo check -p lvgl-rust-sys --all-features
+cargo check -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,free-observer,growable-registry,deferred-delete,external-class-policy,shadcn-theme
+cargo check -p lvgl-rust --features async,heap,deferred-delete,views-only,host-object-ids
+sed 's/^#define LV_USE_STDLIB_MALLOC .*/#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM/' lvgl-rust/conf/lv_conf.h > target/msrv/allocator-conf/lv_conf.h
+DEP_LV_CONFIG_PATH={{config_root}}/target/msrv/allocator-conf cargo check -p lvgl-rust --features allocator,heap
+cargo check -p lvgl-rust-sys -p lvgl-rust --target wasm32-unknown-unknown
+cargo check -p lvgl-rust-sys -p lvgl-rust --target riscv32imc-unknown-none-elf --features lvgl-rust/growable-registry
+"""
 
 # lvgl-rust builds lvgl-rust-sys with its own configuration (OBJ_ID hooks
 # enabled), so its tasks set `DEP_LV_CONFIG_PATH` and use their own target
