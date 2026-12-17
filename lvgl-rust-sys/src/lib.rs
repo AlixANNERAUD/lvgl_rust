@@ -261,6 +261,8 @@ mod tests {
             lv_init();
             lvgl_sys_image_cache_drop(c"A:missing.png".as_ptr().cast());
             lvgl_sys_image_cache_drop(core::ptr::null());
+            lv_image_cache_drop(c"A:missing.png".as_ptr().cast());
+            lv_image_cache_drop(core::ptr::null());
         }
     }
 

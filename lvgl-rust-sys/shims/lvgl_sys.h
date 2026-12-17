@@ -73,7 +73,9 @@ extern "C"
     bool lvgl_sys_display_has_screen(const lv_display_t * disp, const lv_obj_t * obj);
 
     /** Removes the image cache entries decoded from `src` (forwards to
-     *  `lv_image_cache_drop`). */
+     *  `lv_image_cache_drop`). Kept for compatibility: LVGL 9.6.1 declares
+     *  `lv_image_cache_drop` in `lv_image_decoder.h`, and new code calls it
+     *  directly. */
     void lvgl_sys_image_cache_drop(const void * src);
 
     /**
