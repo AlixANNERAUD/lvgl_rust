@@ -137,13 +137,13 @@ mod desktop {
                 // The close button deletes its window later: handlers cannot
                 // delete.
                 close.on_with(EventCode::CLICKED, root, |e, root| {
-                    if let Ok(root) = root.get(e.lv())
-                        && root.delete_later().is_ok()
-                    {
-                        CLOSED.fetch_add(1, Relaxed);
-                        let _ = e
-                            .lv()
-                            .post(|lv: &mut Lvgl, ()| OPEN.set(lv, OPEN.get(lv) - 1), ());
+                    if let Ok(root) = root.get(e.lv()) {
+                        if root.delete_later().is_ok() {
+                            CLOSED.fetch_add(1, Relaxed);
+                            let _ = e
+                                .lv()
+                                .post(|lv: &mut Lvgl, ()| OPEN.set(lv, OPEN.get(lv) - 1), ());
+                        }
                     }
                 })?;
                 let close = close.handle()?;
