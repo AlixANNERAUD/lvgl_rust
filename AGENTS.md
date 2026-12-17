@@ -148,7 +148,9 @@ building: compiling old sources against the 9.6 `lv_conf.h` fails.
 
    Verify with `diff lvgl/lv_conf_template.h conf/lv_conf.h`. Then derive
    `lvgl-rust/conf/lv_conf.h` from it; the two differ only by
-   `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` (check with
+   `LV_USE_OBJ_ID 1`, `LV_USE_OBJ_ID_BUILTIN 0` and `LV_USE_PRIVATE_API`
+   wrapped in `#ifndef`, so `mise run test-deferred-delete` can set it
+   through `LVGL_CFLAGS` (check with
    `diff lvgl-rust-sys/conf/lv_conf.h lvgl-rust/conf/lv_conf.h`).
 3. Build and look for new LVGL deprecation warnings (`#warning ... is
    deprecated`). The build is expected to be warning-free with `conf/`.
