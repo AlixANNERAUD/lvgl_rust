@@ -1,6 +1,7 @@
 # Migrate from raw bindings
 
-Objects that use a class descriptor of the host keep their raw owner.
+Objects that use a class descriptor that the host defines keep their raw
+owner.
 Enable `external-class-policy` to export a policy hook if safe code must
 edit the children of that class. See the
 [structural rules](../explanation/object-lifetime.md#structural-checks).
@@ -37,9 +38,10 @@ application. Each object grows by 4 bytes on 32-bit targets. Views-only
 mode (`LVGL_RUST_HANDLE_SLOTS=0`, see [Configure LVGL](configure-lvgl.md))
 needs the same lines. The ids of LVGL itself (`LV_USE_OBJ_ID_BUILTIN 1`)
 are lost: every object has id 0. If your application assigns ids itself,
-enable the `host-object-ids` feature in views-only mode. Rename your
-`lv_obj_assign_id` to `lvgl_rust_host_assign_id`. Keep the four other
-functions (see [Host-owned object identity](host-owned-object-identity.md)).
+enable the `host-object-ids` feature in views-only mode. In that case,
+rename your `lv_obj_assign_id` to `lvgl_rust_host_assign_id` and keep the
+four other functions (see
+[Host-owned object identity](host-owned-object-identity.md)).
 
 ### 2. Depend on lvgl-rust and reach the raw API through it
 
@@ -197,7 +199,7 @@ the related methods ([Handle events](handle-events.md)).
   synchronous deletion under a re-entrant lock. It also replaces unlocked
   `lv_obj_delete_async` calls in `Drop` implementations.
 - For an object that must die with a Rust value, keep an `Owned<W>`
-  (`create_owned`, `own()`). If you drop it, on any thread, the next drain
+  (`create_owned`, `own()`). If you drop it on any thread, the next drain
   deletes the object.
 - Windows and dialogs become components with the `Component` trait: a
   root handle and part handles.

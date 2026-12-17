@@ -16,8 +16,8 @@ changes, run `mise run overhead` again.
 
 ## Where the bytes are
 
-The size-gate firmware initializes LVGL, creates, owns, cleans and deletes
-objects, and runs the timer handler. It measured:
+The size-gate firmware initialises LVGL, creates, owns, cleans and deletes
+objects, and runs the timer handler. Its sizes are:
 
 | Target | Configuration | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -62,7 +62,7 @@ In `lv_conf.h`:
 
 `DrawBuf`s are `static`s in `.bss`. In partial mode, a buffer needs at
 least one row. A tenth of the screen is a common trade-off. One buffer
-instead of two halves the memory and serializes rendering and flushing.
+instead of two halves the memory and serialises rendering and flushing.
 See [Write a display driver](write-a-display-driver.md).
 
 ### 3. Size the handle registry
@@ -88,7 +88,8 @@ LVGL_RUST_HANDLE_SLOTS = "16"
 ```
 
 If you cannot bound the number of handles at build time, enable the
-`growable-registry` feature. Do not size for the worst case. The static
+`growable-registry` feature. In that case, do not size for the worst
+case. The static
 slots stay. When they run out, chunks from the global allocator double the
 capacity, up to 65,535 slots. The feature needs a `#[global_allocator]`. It
 adds 4 B for each possible chunk and an 8-byte slot to the static. That is

@@ -96,7 +96,7 @@ fn main() {
 }
 ```
 
-Use `cc`, which is target-aware (it honors `CC_<target>` and
+Use `cc`, which is target-aware (it honours `CC_<target>` and
 `CFLAGS_<target>`), and the exported definitions. Do not substitute the
 host target. Do not guess definitions that affect the ABI.
 

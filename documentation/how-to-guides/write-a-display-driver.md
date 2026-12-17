@@ -6,7 +6,7 @@ lvgl-rust makes when the geometry changes.
 
 ## What you need
 
-- An initialized session (`lvgl_rust::init`). See the
+- An initialised session (`lvgl_rust::init`). See the
   [first application tutorial](../tutorials/first-application.md).
 - A way to send pixels to the panel: SPI, a parallel bus, a framebuffer.
 - The color format the panel takes, matching `LV_COLOR_FORMAT_DEFAULT`

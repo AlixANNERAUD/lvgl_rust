@@ -109,8 +109,9 @@ lvgl-rust = { version = "0.4", features = ["color_depth_16"] }
 
 The feature defines both values for the C library, bindgen and the
 metadata exported to other build scripts. Keep `LV_COLOR_FORMAT_DEFAULT`
-inside `#ifndef LV_COLOR_FORMAT_DEFAULT`. Do not define
-`LV_COLOR_DEPTH` yourself. Otherwise the feature and the file disagree.
+inside `#ifndef LV_COLOR_FORMAT_DEFAULT`, and do not define
+`LV_COLOR_DEPTH` yourself. If you break one of these rules, the feature
+and the file disagree.
 If you enable several features (with `--all-features`, for example), the
 smallest depth wins and the build prints a warning.
 
@@ -142,11 +143,11 @@ entry costs 8 bytes. [Reduce the footprint](reduce-the-footprint.md)
 and the [overhead reference](../reference/overhead.md) give the totals.
 
 If the application has a global allocator and cannot bound its handles,
-enable the `growable-registry` feature of lvgl-rust. Do not use a large
-`LVGL_RUST_HANDLE_SLOTS`. The registry starts with `LVGL_RUST_HANDLE_SLOTS`
-static slots. When all slots are in use, it allocates chunks that double
-its size, up to 65,535 slots. The chunks are never freed
-([features reference](../reference/features.md)).
+enable the `growable-registry` feature of lvgl-rust. In that case, do not
+use a large `LVGL_RUST_HANDLE_SLOTS`. The registry starts with
+`LVGL_RUST_HANDLE_SLOTS` static slots. When all slots are in use, it
+allocates chunks that double its size, up to 65,535 slots. The chunks are
+never freed ([features reference](../reference/features.md)).
 
 ```toml
 [dependencies]

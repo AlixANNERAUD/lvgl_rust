@@ -82,11 +82,11 @@ group of `start_owned`. If you have exclusive access, call
   another group keeps that group. A previous group that was deleted
   during the scope gives no group.
 - **End nested scopes in reverse order.** A dialog over a dialog gives the
-  input back exactly in two cases. In the first case, the inner scope ends
-  first. In the second case, both scopes are dropped before the same drain
-  (both dialogs closed in one frame). The other order is safe, but the
-  devices end in the group of the outer dialog, or in no group if that
-  group was deleted.
+  input back to the right groups only in two cases. In the first case, the
+  inner scope ends first. In the second case, both scopes are dropped
+  before the same drain (both dialogs closed in one frame). The other
+  order is safe, but the devices end in the group of the outer dialog, or
+  in no group if that group was deleted.
 - **The cell stays claimed until the drain.** After a drop, a new `start`
   on the same cell returns `Error::AlreadyOwned` until the next drain.
 - **Pointer and button devices take no group.** LVGL ignores
