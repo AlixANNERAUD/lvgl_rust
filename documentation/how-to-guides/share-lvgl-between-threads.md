@@ -1,15 +1,15 @@
 # Share LVGL between threads
 
-LVGL is not thread safe. lvgl-rust never locks: you bring the lock, and
-prove you hold it by implementing `LvglAccess` for its guard. This guide
-shows correct implementations for a hosted program, bare-metal firmware,
-an RTOS and async code, then how the other threads and interrupts talk to
-the graphics code without the lock.
+LVGL is not thread safe. lvgl-rust never locks. You bring the lock, and
+you prove that you hold it by implementing `LvglAccess` for its guard.
+This guide shows correct implementations for a hosted program, bare-metal
+firmware, an RTOS and async code. It then shows how the other threads and
+interrupts talk to the graphics code without the lock.
 
 ## What you need
 
 - lvgl-rust configured as in [Configure LVGL](configure-lvgl.md).
-- A lock that serializes every LVGL call of your program: one, used by
+- A lock that serializes every LVGL call of your program. Use one lock for
   all the code that touches LVGL.
 
 ## Steps
@@ -17,10 +17,10 @@ the graphics code without the lock.
 ### 1. Wrap the lock's guard in a type of its own
 
 The guard type must prove exclusive, non-recursive access to LVGL. Use a
-newtype dedicated to it, never a guard type that other mutexes share (a
-bare `std::sync::MutexGuard<'_, ()>` is also the guard of every other
-`Mutex<()>` of the program). Keep its field private and give it one
-constructor that takes the LVGL lock:
+newtype dedicated to this purpose. Never use a guard type that other
+mutexes share. (A bare `std::sync::MutexGuard<'_, ()>` is also the guard
+of every other `Mutex<()>` of the program.) Keep its field private. Give
+it one constructor that takes the LVGL lock:
 
 ```rust
 use lvgl_rust::LvglAccess;
@@ -42,9 +42,9 @@ impl Guard {
 unsafe impl LvglAccess for Guard {}
 ```
 
-The `LvglAccess` contract also requires that the end of one guard's
-lifetime synchronizes-with the start of the next one, on any thread.
-Mutexes provide this; a flag you set and clear yourself with relaxed
+The `LvglAccess` contract also requires that the end of the lifetime of
+one guard synchronizes-with the start of the next guard, on any thread.
+Mutexes provide this. A flag that you set and clear yourself with relaxed
 stores does not.
 
 ### 2. Start a session from the guard for each batch of work
@@ -63,9 +63,9 @@ fn frame() -> u32 {
 
 `lvgl_rust::init(&mut guard)` starts the first session. `Lvgl::enter`
 returns `Error::Reentrant` if a session is already active or a callback
-is running, and `Error::NotInitialized` before `init` or after
-`Lvgl::deinit`. Starting a session also carries out the requests other
-threads made since the previous one (step 5).
+is running. It returns `Error::NotInitialized` before `init` or after
+`Lvgl::deinit`. Starting a session also executes the requests that other
+threads made since the previous session (step 5).
 
 ### 3. Pick the lock for your platform
 
@@ -106,7 +106,7 @@ can make one.
 
 **Several tasks on an RTOS.** Wrap the RTOS mutex guard exactly as in
 step 1. The RTOS mutex must give Release/Acquire ordering between unlock
-and lock, which mutexes of FreeRTOS, Zephyr and similar kernels do on
+and lock. The mutexes of FreeRTOS, Zephyr and similar kernels do this on
 their supported cores.
 
 **Async code.** `next_event` takes the lock with an async function and
@@ -136,13 +136,14 @@ unsafe impl LvglAccess for Guard {}
 
 LVGL needs a millisecond tick. Pick one source:
 
-- `lvgl_rust::tick_inc(ms)` needs no guard: call it from a timer
+- `lvgl_rust::tick_inc(ms)` needs no guard. Call it from a timer
   interrupt or a dedicated thread. On targets with 32-bit atomic
-  read-modify-write it is a `fetch_add`. On `thumbv6m` and `riscv32imc`,
-  which have none, it is a load and a store, so two concurrent callers
-  can lose ticks: call it from one context only there.
-- `lv.set_tick_cb(f)` makes an `extern "C" fn() -> u32` returning
-  milliseconds LVGL's clock instead, for example on a hosted system:
+  read-modify-write, it is a `fetch_add`. `thumbv6m` and `riscv32imc` have
+  no such instruction. There it is a load and a store, so two concurrent
+  callers can lose ticks. Call it from one context only on these targets.
+- `lv.set_tick_cb(f)` makes `f` the clock of LVGL instead. `f` is an
+  `extern "C" fn() -> u32` that returns milliseconds. Use it, for example, on a hosted
+  system:
 
   ```rust
   use std::{sync::OnceLock, time::Instant};
@@ -158,7 +159,7 @@ LVGL needs a millisecond tick. Pick one source:
 
 ### 5. Let other threads change the interface
 
-Views (`&Obj`), `ObjMut`, `Session` and `Lvgl` are `!Send`: they never
+Views (`&Obj`), `ObjMut`, `Session` and `Lvgl` are `!Send`. They never
 leave the thread that holds the guard. Three things do cross threads:
 
 - **Handles.** A `Handle<W>` is 4 bytes, `Copy`, `Send` and `Sync`. Store
@@ -175,40 +176,41 @@ leave the thread that holds the guard. Three things do cross threads:
   }
   ```
 
-  A handle never keeps its object alive: once the object is deleted,
+  A handle never keeps its object alive. After the object is deleted,
   `get` returns `Error::Dead`. To share a handle through a `static`, use
   `HandleCell<W>` (an atomic of 4 bytes with `get` and `set`).
 
-- **Owned values.** Dropping an `Owned<W>` needs no guard: it records the
-  request with two atomic stores, and the object (or timer, or group) is
-  deleted at the next drain, which runs in `Lvgl::enter` and in
+- **Owned values.** Dropping an `Owned<W>` needs no guard. It records the
+  request with two atomic stores. The next drain deletes the object (or
+  timer, or group). The drain runs in `Lvgl::enter` and in
   `Lvgl::timer_handler`. Drop it on any thread.
 
-- **Plain data.** For values the interface reads often (sensor readings,
-  touch state), keep them in atomics and read them from a timer callback
-  or an input driver, with no lock on the producer's side.
+- **Plain data.** For values that the interface reads often (sensor
+  readings, touch state), keep them in atomics. Read them from a timer
+  callback or an input driver. The producer needs no lock.
 
 ## Pitfalls
 
-- **Never borrow a guard for `'static`.** No guard may be leaked
-  (`Box::leak`) or kept in a `static` and then passed to `init` or
-  `Lvgl::enter`. The session would give a `&'static Lvgl`, which a
-  thread-local could carry into a restricted handler running in the middle
-  of layout or rendering. Drop each guard when its access ends.
+- **Never borrow a guard for `'static`.** Do not leak a guard
+  (`Box::leak`) or keep it in a `static` and then pass it to `init` or
+  `Lvgl::enter`. The session would give a `&'static Lvgl`. A thread-local
+  could carry it into a restricted handler that runs in the middle of
+  layout or rendering. Drop each guard when its access ends.
 - **Do not lock inside callbacks.** Event handlers, timers and animation
-  callbacks run inside `timer_handler`, with the lock already held:
-  locking a std mutex there deadlocks. Use the shared access they receive
-  (`e.lv()`, `ctx.lv()`), and `Lvgl::post` for exclusive work.
-- **Do not implement `LvglAccess` for a guard shared with other locks**,
-  and do not make two different mutexes produce the same guard type: the
-  guard would no longer prove anything.
+  callbacks run inside `timer_handler`, with the lock already held. If you
+  lock a std mutex there, the program deadlocks. Use the shared access
+  that they receive (`e.lv()`, `ctx.lv()`). Use `Lvgl::post` for exclusive
+  work.
+- **Do not implement `LvglAccess` for a guard shared with other locks.**
+  Do not make two different mutexes produce the same guard type. The guard
+  would no longer prove anything.
 - **Interrupt handlers do not call LVGL.** They may call `tick_inc`,
   complete a deferred flush (`FlushDone::ready`) and update atomics read by
   drivers.
 - **No compare-and-swap.** The crate itself uses only loads and stores
-  outside the lock, so it builds for `thumbv6m` and `riscv32imc`; if your
-  lock needs compare-and-swap there, take it from a critical-section
-  implementation or your RTOS.
+  outside the lock, so it builds for `thumbv6m` and `riscv32imc`. If your
+  lock needs compare-and-swap on these targets, take the lock from a
+  critical-section implementation or from your RTOS.
 
 ## See also
 
