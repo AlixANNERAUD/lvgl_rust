@@ -1,26 +1,27 @@
 # Build configuration
 
-Every input the build scripts read, the metadata they export, the files
-they generate and the cfgs they set. Cargo features are in
-[Cargo features](features.md).
+This page lists every input that the build scripts read, the metadata that
+they export, the files that they generate and the cfgs that they set.
+[Cargo features](features.md) lists the Cargo features.
 
 The build scripts of `lvgl-rust-sys` and `lvgl-rust` read their variables
-with `cargo:rerun-if-env-changed`, so changing one reruns the build
-script; for them, an empty value means unset. The development variables
-at the end are read by scripts and tests, not by the build scripts.
+with `cargo:rerun-if-env-changed`, so a change to one variable reruns the
+build script. For these variables, an empty value means unset. Scripts and
+tests read the variables of the Development variables section. The build
+scripts do not read them.
 
 ## lvgl-rust-sys inputs
 
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `DEP_LV_CONFIG_PATH` | none (the repository's `.cargo/config.toml` sets `lvgl-rust-sys/conf` for commands run in the checkout) | Directory containing `lv_conf.h`. Required, except with the `use-vendored-config` feature or `DOCS_RS`, which fall back to `lvgl-rust-sys/conf`. The build fails if the directory does not exist or has no `lv_conf.h`. The directory is on the include path, and its `.c` files (searched recursively) are compiled into `liblvgl.a`. |
-| `LVGL_CFLAGS` | none | Extra preprocessor definitions, comma-separated, each `NAME` or `NAME=VALUE` (blank entries ignored, spaces trimmed). Passed to the C compiler and to bindgen, and exported as `DEP_LVGL_RUST_SYS_CFLAGS`. The `test-external-classes` task uses `LV_USE_PRIVATE_API=1` to construct its test classes. |
-| `LVGL_FONTS_DIR` | none | Legacy fonts: the directory's `.c` files are compiled into `liblvgl.a`, the directory is added to the include path, and its top-level `.h` files are passed to bindgen. Any change rebuilds LVGL and the bindings. A `fonts/` directory is never picked up implicitly. |
-| `EMSDK` | none | Emscripten SDK root, required for `*-emscripten` targets: bindgen gets `-I` for `upstream/emscripten/system/include/libc`, `upstream/emscripten/system/lib/libc/musl/arch/emscripten` and `upstream/emscripten/system/include/SDL`. The build panics if it is unset. |
-| `DOCS_RS` | none | Any non-empty value: the vendored `lvgl-rust-sys/conf` is used when `DEP_LV_CONFIG_PATH` is unset. |
-| `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` | none (the level of the Cargo profile) | Optimization level of the files under `lvgl/src/draw/sw/blend`: `0`, `1`, `2`, `3`, `s` or `z` (spaces trimmed). Any other value fails the build. The other files keep the level of the Cargo profile. Only with `build-lvgl`. |
+| `LVGL_CFLAGS` | none | Extra preprocessor definitions, comma-separated, each `NAME` or `NAME=VALUE` (blank entries ignored, spaces trimmed). The build passes them to the C compiler and to bindgen, and exports them as `DEP_LVGL_RUST_SYS_CFLAGS`. The `test-external-classes` task uses `LV_USE_PRIVATE_API=1` to construct its test classes. |
+| `LVGL_FONTS_DIR` | none | Legacy fonts. The build compiles the `.c` files of the directory into `liblvgl.a`, adds the directory to the include path, and passes its top-level `.h` files to bindgen. Any change rebuilds LVGL and the bindings. The build never picks up a `fonts/` directory implicitly. |
+| `EMSDK` | none | Emscripten SDK root. Required for `*-emscripten` targets. bindgen gets `-I` for `upstream/emscripten/system/include/libc`, `upstream/emscripten/system/lib/libc/musl/arch/emscripten` and `upstream/emscripten/system/include/SDL`. The build panics if the variable is unset. |
+| `DOCS_RS` | none | Any non-empty value. The build then uses the vendored `lvgl-rust-sys/conf` when `DEP_LV_CONFIG_PATH` is unset. |
+| `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL` | none (the level of the Cargo profile) | Optimization level of the files under `lvgl/src/draw/sw/blend`: `0`, `1`, `2`, `3`, `s` or `z` (spaces trimmed). Any other value fails the build. The other files keep the level of the Cargo profile. It applies only with `build-lvgl`. |
 
-Read by `cc` and bindgen rather than the build script (see their
+`cc` and bindgen read these variables, not the build script (see their
 documentation):
 
 | Variable | Effect |
@@ -29,33 +30,35 @@ documentation):
 | `BINDGEN_EXTRA_CLANG_ARGS_<target>` (and `BINDGEN_EXTRA_CLANG_ARGS`) | Extra clang arguments for bindgen, typically the C library headers given to the C compiler. |
 | `LIBCLANG_PATH`, `CLANG_PATH`, `LLVM_CONFIG_PATH` | Where clang-sys finds libclang, and the `clang` executable whose built-in headers bindgen adds to the include path. |
 
-The build script never passes `--target` to clang: for cross builds,
-bindgen derives the clang triple from Cargo's `TARGET`.
+The build script never passes `--target` to clang. For cross builds,
+bindgen derives the clang triple from the `TARGET` variable that Cargo sets.
 
 ### Rebuild triggers
 
-Besides the variables above, the build script reruns when one of
-bindgen's and clang-sys's variables changes (including the
-`BINDGEN_EXTRA_CLANG_ARGS_<target>` forms of a cross build), or one of
-these: `<config dir>/lv_conf.h`, `lvgl/src`, `lvgl/include`,
-`lvgl/lvgl.h`, `shims/`, the `LVGL_FONTS_DIR` directory, and, with
-`shadcn-theme`, `lvgl_theme_shadcn/src` and `lvgl_theme_shadcn/include`.
+Besides the variables above, the build script reruns when a variable of
+bindgen or clang-sys changes (including the
+`BINDGEN_EXTRA_CLANG_ARGS_<target>` forms of a cross build). It also reruns
+when one of these files or directories changes: `<config dir>/lv_conf.h`,
+`lvgl/src`, `lvgl/include`, `lvgl/lvgl.h`, `shims/`, the `LVGL_FONTS_DIR`
+directory, and, with `shadcn-theme`, `lvgl_theme_shadcn/src` and
+`lvgl_theme_shadcn/include`.
 
 ### Native configuration
 
 The same include paths, definitions and target compiler flags feed the C
 compiler (`liblvgl.a`, with `build-lvgl`), bindgen and the exported metadata.
 
-For RISC-V targets that encode standard extensions in the Rust target triple,
-the build script derives `-march` from `TARGET` and uses `CARGO_CFG_TARGET_ABI`
-when it names a RISC-V calling convention. Otherwise it infers `-mabi` from the
-extensions. For instance, `riscv32imafc-unknown-none-elf` gets
-`-march=rv32imafc -mabi=ilp32f`. For Xtensa targets, the build script passes
-`-mlongcalls` to the C compiler and exports it in
-`DEP_LVGL_RUST_SYS_COMPILER_FLAGS` (omitted from bindgen, since it affects only
-code generation). `cc` applies `CFLAGS_<target>` after these defaults. If you
-override the architecture or calling convention for C, pass the same override to
-bindgen through `BINDGEN_EXTRA_CLANG_ARGS_<target>`.
+For RISC-V targets that encode standard extensions in the Rust target
+triple, the build script derives `-march` from `TARGET`. It uses
+`CARGO_CFG_TARGET_ABI` when that names a RISC-V calling convention.
+Otherwise it infers `-mabi` from the extensions. For instance,
+`riscv32imafc-unknown-none-elf` gets `-march=rv32imafc -mabi=ilp32f`. For
+Xtensa targets, the build script passes `-mlongcalls` to the C compiler and
+exports it in `DEP_LVGL_RUST_SYS_COMPILER_FLAGS`. The build script omits it
+from bindgen, because it affects only code generation. `cc` applies
+`CFLAGS_<target>` after these defaults. If you override the architecture or
+calling convention for C, pass the same override to bindgen through
+`BINDGEN_EXTRA_CLANG_ARGS_<target>`.
 
 Include paths, in order:
 
@@ -79,36 +82,37 @@ Definitions:
 | `LV_DRAW_SW_SUPPORT_<FORMAT>=0` | With `software-draw-only-selected-formats`, for each format whose feature is off. |
 | `LVGL_CFLAGS` entries | When set. |
 
-Sources compiled into `liblvgl.a` (`build-lvgl` only), in this order of
-directories: the `LVGL_FONTS_DIR` directory if set, `lvgl/src`, the
-configuration directory, `shims`, and `lvgl_theme_shadcn/src` with
-`shadcn-theme`. Every `.c` file of a directory is found recursively and
-compiled in sorted order. With a `software-draw-*` feature, the generated
-`$OUT_DIR/software_draw_formats_check.c` is compiled too: it includes
-`lvgl.h` and stops with an `#error` when `lv_conf.h` changed one of the
-values that the features set.
+The build compiles these sources into `liblvgl.a` (`build-lvgl` only), in
+this order of directories: the `LVGL_FONTS_DIR` directory if set, `lvgl/src`,
+the configuration directory, `shims`, and `lvgl_theme_shadcn/src` with
+`shadcn-theme`. The build finds every `.c` file of a directory recursively
+and compiles the files in sorted order. With a `software-draw-*` feature, the
+build also compiles the generated `$OUT_DIR/software_draw_formats_check.c`.
+It includes `lvgl.h` and stops with an `#error` when `lv_conf.h` changed one
+of the values that the features set.
 
-With `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL`, the files under
-`lvgl/src/draw/sw/blend` are compiled by a second `cc` build, with the same
-include paths, definitions and flags and the given optimization level, into
-`$OUT_DIR/software-blend/`. Their objects are added to the same
-`liblvgl.a`, and the main build leaves these files out, so each file is
+With `LVGL_SOFTWARE_BLEND_OPTIMIZATION_LEVEL`, a second `cc` build compiles
+the files under `lvgl/src/draw/sw/blend`. It uses the same include paths,
+definitions and flags, and the given optimization level. The objects go into
+`$OUT_DIR/software-blend/`. The build adds the objects to the same
+`liblvgl.a`. The main build leaves these files out, so each file is
 compiled once.
 
-bindgen: headers `shims/lvgl_sys.h` (which includes `lvgl.h`), the
-top-level headers of `LVGL_FONTS_DIR` and `lv_theme_shadcn.h` with
-`shadcn-theme`; no comments, `Default` derived, no layout tests,
-`core` types with `core::ffi` C types, `-fvisibility=default`, and
-`-ffreestanding` for the targets that get `shims/freestanding` (only
-clang's own headers are found there; hosted, its `<stdint.h>` defers to
-another copy with `#include_next`, and a second clang's headers on the
-path would leave the integer types undefined). The C compiler keeps its
-defaults: the flag changes no type.
+bindgen settings: the headers are `shims/lvgl_sys.h` (which includes
+`lvgl.h`), the top-level headers of `LVGL_FONTS_DIR` and, with
+`shadcn-theme`, `lv_theme_shadcn.h`. bindgen writes no comments, derives
+`Default`, writes no layout tests, uses `core` types with `core::ffi` C
+types, and uses `-fvisibility=default`. It also uses `-ffreestanding` for
+the targets that get `shims/freestanding`. There, only the headers of clang
+itself are found. Without `-ffreestanding`, the `<stdint.h>` of clang defers
+to another copy with `#include_next`. The headers of a second clang on the
+path would leave the integer types undefined. The C compiler keeps its
+defaults, because the flag changes no type.
 
 ## Exported metadata (`links = "lvgl_rust_sys"`)
 
 Dependent build scripts read these variables. Their names and separators
-are a public contract: changing one is a breaking change.
+are a public contract. A change to one is a breaking change.
 
 | Variable | Content | Separator |
 | --- | --- | --- |
@@ -116,9 +120,9 @@ are a public contract: changing one is a breaking change.
 | `DEP_LVGL_RUST_SYS_DEFINES` | The crate's definitions: `LV_CONF_INCLUDE_SIMPLE=1` and the color depth definitions, as `NAME` or `NAME=VALUE`. | `;` |
 | `DEP_LVGL_RUST_SYS_CFLAGS` | The `LVGL_CFLAGS` entries. | `,` |
 | `DEP_LVGL_RUST_SYS_COMPILER_FLAGS` | Derived target compiler flags (`-march` and `-mabi` for supported RISC-V triples, `-mlongcalls` for Xtensa targets, empty elsewhere). | space |
-| `DEP_LVGL_RUST_SYS_TARGET` | Cargo target triple of the build. | — |
-| `DEP_LVGL_RUST_SYS_BINDINGS` | Absolute path to the generated `bindings.rs`. | — |
-| `DEP_LVGL_RUST_SYS_LINKED` | `1` when `build-lvgl` compiled the C library, `0` otherwise. | — |
+| `DEP_LVGL_RUST_SYS_TARGET` | Cargo target triple of the build. | - |
+| `DEP_LVGL_RUST_SYS_BINDINGS` | Absolute path to the generated `bindings.rs`. | - |
+| `DEP_LVGL_RUST_SYS_LINKED` | `1` when `build-lvgl` compiled the C library, `0` otherwise. | - |
 
 C code compiled against LVGL (fonts, drivers, custom widgets) must use
 the include paths, definitions and compiler flags. Pass the
@@ -131,34 +135,34 @@ the same environment overrides apply when compiling that code.
 | --- | --- |
 | `DEP_LVGL_RUST_HANDLE_SLOTS` | The number of handle slots after rounding (`0` in views-only mode); the static slots with `growable-registry`. |
 
-`links = "lvgl_rust"` also means only one copy of `lvgl-rust` can be in a
-build: it defines LVGL's OBJ_ID hook symbols.
+`links = "lvgl_rust"` also means that only one copy of `lvgl-rust` can be in
+a build, because it defines the OBJ_ID hook symbols of LVGL.
 
 ## lvgl-rust inputs
 
 | Variable | Default | Values | Effect |
 | --- | --- | --- | --- |
-| `LVGL_RUST_HANDLE_SLOTS` | 32 | 0 to 32,768 | Size of the handle registry, rounded up to a power of two: `8·N + 24` B of `.bss` on 32-bit targets. With feature `growable-registry`, the static slots and the size of the first chunk: the registry then grows to 2N, 4N, ... slots, up to 65,535, from the global allocator, and its static takes `8·N + 24 + 4·(16 − log2 N) + 8` B (cfg `lvgl_rust_growable`). `0`, or the `views-only` feature, selects views-only mode (cfg `lvgl_rust_views_only`): no handles, `Owned`, timers, groups, components or deferred deletion by handle; 8 B of state. The OBJ_ID hooks stay required. |
+| `LVGL_RUST_HANDLE_SLOTS` | 32 | 0 to 32,768 | Size of the handle registry, rounded up to a power of two. It takes `8·N + 24` B of `.bss` on 32-bit targets. With feature `growable-registry`, the value is the number of static slots and the size of the first chunk. The registry then grows to 2N, 4N, ... slots, up to 65,535, from the global allocator. Its static takes `8·N + 24 + 4·(16 − log2 N) + 8` B (cfg `lvgl_rust_growable`). The value `0`, or the `views-only` feature, selects views-only mode (cfg `lvgl_rust_views_only`). This mode has no handles, `Owned`, timers, groups, components or deferred deletion by handle, and it uses 8 B of state. The OBJ_ID hooks stay required. |
 | `LVGL_RUST_POST_SLOTS` | 4 | 0 to 255 | Entries of the `Lvgl::post` queue: `8·P + 4` B of `.bss`, none for 0. |
-| `LVGL_RUST_MAX_CALLBACK_DEPTH` | 16 | 1 to 254 | Nested callbacks (event handlers, timers, animations, observers) that run Rust code; deeper ones are skipped (`skipped` with `debug-counters`). |
+| `LVGL_RUST_MAX_CALLBACK_DEPTH` | 16 | 1 to 254 | Nested callbacks (event handlers, timers, animations, observers) that run Rust code. The crate skips deeper ones (`skipped` with `debug-counters`). |
 | `LVGL_RUST_GEN_STRICT` | unset | any non-empty value | Stale table entries (functions or parameters missing from these bindings and not in `universe.txt`) fail the build instead of printing a warning. Every mise task sets it to `1`. |
-| `DOCS_RS` | unset | any non-empty value | Documentation mode (cfg `lvgl_rust_docs`): the OBJ_ID, allocator and `build-lvgl` checks are skipped and no OBJ_ID hook is defined (also in views-only mode). |
-| `DEP_LVGL_RUST_SYS_BINDINGS`, `DEP_LVGL_RUST_SYS_INCLUDE_PATHS`, `DEP_LVGL_RUST_SYS_LINKED` | set by `lvgl-rust-sys` | — | The bindings the generator reads, the header directories it scans (those ending in `include` or `shims`), and the linked check. |
+| `DOCS_RS` | unset | any non-empty value | Documentation mode (cfg `lvgl_rust_docs`). The build skips the OBJ_ID, allocator and `build-lvgl` checks and defines no OBJ_ID hook (also in views-only mode). |
+| `DEP_LVGL_RUST_SYS_BINDINGS`, `DEP_LVGL_RUST_SYS_INCLUDE_PATHS`, `DEP_LVGL_RUST_SYS_LINKED` | set by `lvgl-rust-sys` | - | The bindings the generator reads, the header directories it scans (those ending in `include` or `shims`), and the linked check. |
 
-An out-of-range value is a `compile_error!` naming the variable and its
-range.
+An out-of-range value gives a `compile_error!` that names the variable and
+its range.
 
 ### `lv_conf.h` requirements of lvgl-rust
 
 | Setting | Required when | Otherwise |
 | --- | --- | --- |
-| `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | always (outside `DOCS_RS`), with handles and in views-only mode | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`; the application must not, unless it enables `host-object-ids` in views-only mode. The crate then keeps `lv_obj_assign_id`, which logs the construction and calls the application's `lvgl_rust_host_assign_id(*const lv_obj_class_t, *mut lv_obj_t)`; the application defines that function, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`. In views-only mode every object has id 0 and `lv_obj_stringify_id` gives NULL (`lv_obj_dump_tree` prints `obj0`). Cost: 4 B per object. |
+| `LV_USE_OBJ_ID 1`, `LV_OBJ_ID_AUTO_ASSIGN 1`, `LV_USE_OBJ_ID_BUILTIN 0` | always (outside `DOCS_RS`), with handles and in views-only mode | `compile_error!` with the lines to add. `lvgl-rust` defines `lv_obj_assign_id`, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`. The application must not define them, unless it enables `host-object-ids` in views-only mode. The crate then keeps `lv_obj_assign_id`. It logs the construction and calls `lvgl_rust_host_assign_id(*const lv_obj_class_t, *mut lv_obj_t)` of the application. The application defines that function, `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and `lv_obj_stringify_id`. In views-only mode, every object has id 0 and `lv_obj_stringify_id` gives NULL (`lv_obj_dump_tree` prints `obj0`). Cost: 4 B per object. |
 | `LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM` | feature `allocator` | `compile_error!`. |
 | `lv_malloc_core` that returns blocks aligned to at least a pointer | `LV_STDLIB_CUSTOM` without feature `allocator`, and a custom class with state | Not checked. A block aligned to less breaks the alignment that the state of the class needs. A state aligned to at most `HEAP_ALIGN` (the size of a pointer) sits at a fixed offset, and the slack of a more aligned state (`alignment - HEAP_ALIGN` bytes) assumes `HEAP_ALIGN`. The built-in allocator (TLSF), the C library `malloc` and feature `allocator` already do this. |
 | `build-lvgl` feature of `lvgl-rust-sys` (`DEP_LVGL_RUST_SYS_LINKED=1`) | always (outside `DOCS_RS`) | `compile_error!`. |
 
 `lvgl-rust/conf/lv_conf.h` is a vendored configuration with these
-settings; it differs from `lvgl-rust-sys/conf/lv_conf.h` only by
+settings. It differs from `lvgl-rust-sys/conf/lv_conf.h` only by
 `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0`.
 
 ## lvgl-rust-gen inputs
@@ -166,7 +170,7 @@ settings; it differs from `lvgl-rust-sys/conf/lv_conf.h` only by
 | Variable | Read by | Effect |
 | --- | --- | --- |
 | `LVGL_RUST_GEN_STRICT` | `lvgl-rust`'s build script, passed as `Config::strict` | See above. |
-| `UPDATE_GOLDEN` | `lvgl-rust-gen/tests/generate.rs` | Any value: rewrites `tests/golden/` instead of comparing the generated output with it. |
+| `UPDATE_GOLDEN` | `lvgl-rust-gen/tests/generate.rs` | Any value. The test rewrites `tests/golden/` instead of comparing the generated output with it. |
 | `CLANG` | `lvgl-rust-gen audit` (feature `cli`) | The clang used to compile LVGL to LLVM IR. Default `clang`. |
 | `CARGO` | `lvgl-rust-gen bump` (feature `cli`) | The cargo used to build the bindings of `lvgl-rust/conf` in `target/bump`. Default `cargo`. |
 
@@ -192,7 +196,7 @@ fail the build.
 | `$OUT_DIR/coverage.txt` | `lvgl-rust` (through `lvgl-rust-gen`) | One line per bound function, in the format below. |
 | `$OUT_DIR/config.rs` | `lvgl-rust` | `HANDLE_SLOTS`, `MAX_CALLBACK_DEPTH`, `POST_SLOTS`, and one `compile_error!` per configuration error. |
 
-`coverage.txt` lines:
+Each line of `coverage.txt` has one of these forms:
 
 | Line | Meaning |
 | --- | --- |
@@ -212,6 +216,6 @@ fail the build.
 | --- | --- | --- |
 | `lv_use_<x>` | `lvgl-rust` | One per `LV_USE_*` constant of the bindings, set when its value is 1 (`lv_use_label`, `lv_use_chart`, `lv_use_grid`, ...). Disabled widgets are absent from the bindings, so nothing is generated for them. |
 | `lvgl_rust_views_only` | `lvgl-rust` | `LVGL_RUST_HANDLE_SLOTS=0` or the `views-only` feature. |
-| `lvgl_rust_host_hooks` | `lvgl-rust` | Views-only mode with the `host-object-ids` feature: the crate defines `lv_obj_assign_id` only, and it calls the application's `lvgl_rust_host_assign_id`. The construction log (36 B of `.bss` on 32-bit targets) exists in every mode. |
+| `lvgl_rust_host_hooks` | `lvgl-rust` | Views-only mode with the `host-object-ids` feature. The crate defines `lv_obj_assign_id` only, and it calls `lvgl_rust_host_assign_id` of the application. The construction log (36 B of `.bss` on 32-bit targets) exists in every mode. |
 | `lvgl_rust_docs` | `lvgl-rust` | `DOCS_RS` set. |
 | `loom` | `RUSTFLAGS="--cfg loom"` | Model checking (`mise run loom`). |
