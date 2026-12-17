@@ -2,32 +2,32 @@
 
 Some hosts share one LVGL between several clients: applications in
 sandboxes, WebAssembly modules, scripts, remote sessions. Each client must
-reach only its own objects, and when a client goes away its objects must
-go too. lvgl-rust leaves that policy to the host: it gives handles, and
-the host keeps, for each client, a table of the handles that client may
+reach only its own objects. When a client goes away, its objects must go
+too. lvgl-rust leaves that policy to the host. lvgl-rust gives handles.
+For each client, the host keeps a table of the handles that the client may
 use. This guide builds that table.
 
-The code below is the `host` module of
-[`lvgl-rust/tests/clients.rs`](../../lvgl-rust/tests/clients.rs), which runs
-it against LVGL.
+The code in this guide is the `host` module of
+[`lvgl-rust/tests/clients.rs`](../../lvgl-rust/tests/clients.rs). That file
+runs the code against LVGL.
 
 ## What you need
 
 - lvgl-rust with handles (not views-only mode), configured as in
   [Configure LVGL](configure-lvgl.md).
 - An allocator for the tables (`Vec` here). A host without one can use
-  fixed arrays: nothing below depends on growing.
-- Optionally, the `free-observer` feature, to forget objects LVGL deletes
-  on its own (step 5).
+  fixed arrays, because nothing below depends on growth.
+- Optionally, the `free-observer` feature, to forget objects that LVGL
+  deletes on its own (step 5).
 
 ## Steps
 
 ### 1. Give clients indices, never handles
 
-A client gets a number that means something only in its own table, like
-a file descriptor. It never sees a `Handle`: a raw handle names a slot of
-the registry shared by every client, so a client that guesses one could
-reach another client's object.
+A client gets a number that has meaning only in its own table, like a
+file descriptor. The client never sees a `Handle`. A raw handle names a
+slot of the registry that every client shares. A client that guesses a raw
+handle could reach the object of another client.
 
 ```rust
 use lvgl_rust::{Error, Handle, Lvgl, Obj, WidgetExt};
@@ -75,12 +75,12 @@ impl Client {
 }
 ```
 
-Two clients can hold the same index: it names a different object in each
-table, or nothing.
+Two clients can hold the same index. The index names a different object
+in each table, or nothing.
 
 ### 2. Resolve every request through the client's table
 
-Look the index up in the table of the client that sent it, then resolve
+Look up the index in the table of the client that sent it. Then resolve
 the handle as usual. A deleted object, or an index from another client,
 gives `Error::Dead`.
 
@@ -98,10 +98,10 @@ pub fn create_child(
 }
 ```
 
-Give each client a root container of its own when it starts (an `Obj` on
-the screen, inserted in its table) and create everything else inside it.
-Never insert shared objects (a screen, a display layer) in a client's
-table: the client could then delete or restyle them.
+When a client starts, give it a root container of its own (an `Obj` on
+the screen, inserted in its table). Create everything else inside the
+container. Never insert shared objects (a screen, a display layer) in the
+table of a client. The client could then delete or restyle them.
 
 ### 3. Delete a client's objects when it goes away
 
@@ -119,33 +119,36 @@ impl Client {
 }
 ```
 
-The order does not matter: deleting a parent deletes its children, whose
-handles then report `Dead`. A deletion the structural checks refuse (a
-part of a widget) returns an error and leaves the object to its widget.
+The order does not matter. The deletion of a parent deletes its children,
+and their handles then report `Dead`. If the structural checks refuse a
+deletion (a part of a widget), the call returns an error and leaves the
+object to its widget.
 
 ### 4. Reuse indices only after removing them
 
-An entry whose object was deleted stays in the table, and resolving it
-gives `Error::Dead`, until the host calls `remove`. Reuse an index only
-after telling the client it is gone, or an old index of that client
-reaches its new object. Handles themselves are never confused: a slot's
-generation changes when its object is freed.
+An entry whose object was deleted stays in the table until the host calls
+`remove`. Resolving the entry gives `Error::Dead`. Reuse an index only
+after you tell the client that it is gone. Otherwise an old index of that
+client reaches its new object. Handles themselves are never confused,
+because the generation of a slot changes when its object is freed.
 
 ### 5. Forget objects LVGL deletes on its own (`free-observer`)
 
-LVGL also deletes objects the client never asked about: children with
-their parent, a screen unloaded with auto-deletion. Without help, their
-entries stay until the next lookup fails. With the `free-observer`
-feature, the host is told about every tracked object LVGL frees:
+LVGL also deletes objects that the client never asked about: children
+with their parent, and a screen unloaded with auto-deletion. Without help,
+their entries stay until the next lookup fails. With the `free-observer`
+feature, the host receives a notice for every tracked object that LVGL
+frees:
 
 ```toml
 [dependencies]
 lvgl-rust = { version = "0.4", features = ["free-observer"] }
 ```
 
-The observer is a plain function, called inside LVGL's destructor: it
-gets no context, must not call LVGL or lvgl-rust, and cannot enter a
-session. Record the handle and process it after the LVGL work:
+The observer is a plain function. The crate calls it inside the destructor
+of LVGL. It gets no context, it must not call LVGL or lvgl-rust, and it
+cannot enter a session. Record the handle and process it after the LVGL
+work:
 
 ```rust
 use std::sync::Mutex;
@@ -182,31 +185,33 @@ pub fn forget_freed(clients: &mut [Client]) {
 }
 ```
 
-Install it once: `lv.set_free_observer(record)?`. It fails with
-`Error::Busy` if another observer is installed, and `take_free_observer`
-removes it. Without `std`, a fixed ring of raw handles
-(`Handle::into_raw`) behind your own lock does the same. A host with many objects per client can keep a map from handle
-to `(client, index)` instead of scanning every table.
+Install the observer once with `lv.set_free_observer(record)?`. The call
+fails with `Error::Busy` if another observer is installed.
+`take_free_observer` removes the observer. Without `std`, a fixed ring of
+raw handles (`Handle::into_raw`) behind your own lock does the same. A
+host with many objects for each client can keep a map from handle to
+`(client, index)` instead of a scan of every table.
 
 ## Costs
 
-- The table: one `Option<Handle<Obj>>` per object, 4 bytes, in the host's
-  memory. lvgl-rust adds nothing per client.
-- `free-observer`: one function pointer, 4 bytes of `.bss` on 32-bit
+- The table costs one `Option<Handle<Obj>>` for each object, 4 bytes, in
+  the memory of the host. lvgl-rust adds nothing for each client.
+- `free-observer` costs one function pointer, 4 bytes of `.bss` on 32-bit
   targets, and a test in the OBJ_ID free hook. Without it, no event
-  callback per object is needed either: stale entries are found by the
-  lookup.
+  callback for each object is needed either. The lookup finds stale
+  entries.
 
 ## Pitfalls
 
 - **Raw handles are not capabilities.** `Handle::from_raw` accepts any
   number, and a lookup only checks the slot, its generation and the
-  class: a guessed number can name any tracked object. Give clients
+  class. A guessed number can name any tracked object. Give clients
   indices into their own table.
 - **Never call LVGL from the observer.** It runs while LVGL destroys the
-  object. Keep the lock it takes free while you call LVGL.
-- **Objects the host creates for a client belong in its table,** objects
-  it shares with every client do not.
+  object. If the observer takes a lock, do not hold that lock while you call
+  LVGL.
+- **Objects that the host creates for a client belong in its table.**
+  Objects that it shares with every client do not.
 
 ## See also
 
