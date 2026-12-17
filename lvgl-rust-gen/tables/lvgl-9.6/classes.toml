@@ -23,11 +23,6 @@ manual = [
     # (lv_msgbox.c:291-296): the deleted object gets the structural checks
     # (manual.rs).
     "lv_msgbox_close",
-    # The open list's label shows the options as static text: re-pointed
-    # after every change (manual.rs).
-    "lv_dropdown_set_options",
-    "lv_dropdown_set_options_static",
-    "lv_dropdown_clear_options",
     # A textarea edits its label's text in place (manual.rs).
     "lv_label_set_text_static",
     # `1 << (bit + 4)` on an `int` stored in an 8-bit field: LVGL checks

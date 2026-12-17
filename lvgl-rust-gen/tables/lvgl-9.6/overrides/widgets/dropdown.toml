@@ -7,6 +7,10 @@ why = "widgets/dropdown/lv_dropdown.c:552,558: `option` is only read (lv_strlen,
 params.options = { kind = "copied_str" }
 why = "widgets/dropdown/lv_dropdown.c:1566-1585: update_options lv_mallocs a buffer and lv_strcpys `options` into it, so dropdown->options keeps the copy, not the caller pointer. NULL is rejected by LV_CHECK_ARG at :227 and LV_ASSERT at :1555."
 
+[fn.lv_dropdown_set_options_static]
+params.options = { kind = "static_str" }
+why = "widgets/dropdown/lv_dropdown.c:261 stores the caller pointer in dropdown->options, with static_options set at :260 so that LVGL never frees it, and the open list's label shows it as static text (refresh_list_label, :1506-1514). NULL is rejected by LV_CHECK_ARG at :245."
+
 [fn.lv_dropdown_set_selected]
 params.sel_opt = { kind = "checked" }
 why = "widgets/dropdown/lv_dropdown.c:422 clamps with a plain ternary (`sel_opt < option_cnt ? sel_opt : option_cnt-1`). sel_opt_id is then used only as a coordinate multiplier (:1477, :1280, :1327) or in string scans bounded by txt_len (:527), so an out-of-range value cannot index memory."
