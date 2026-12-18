@@ -82,6 +82,34 @@ orientation in the panel is simpler when the panel supports it: create the
 display with the rotated resolution and keep `Rotation::Degrees0`.
 `rotated_area()` rotates `area()` as it is, offset included.
 
+To refuse the color formats that the driver cannot send, implement
+`Flush::accepts_format`. It has no `self`. It returns `true` for every
+format by default:
+
+```rust
+use lvgl_rust::{Flush, FlushRequest, sys};
+
+impl Flush for Panel {
+    fn flush(&mut self, req: FlushRequest<'_>) {
+        // ...
+    }
+
+    fn accepts_format(format: sys::lv_color_format_t) -> bool {
+        format == sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565
+    }
+}
+```
+
+`Display::create`, `Display::create_boxed` and the geometry setters of
+step 5 call it. See the errors in steps 3 and 5.
+
+`lv_display_create` sets the color format of a new display to
+`LV_COLOR_FORMAT_DEFAULT` (`lvgl-rust-sys/lvgl/src/display/lv_display.c:93`).
+A driver that refuses this format (for example one that accepts only
+`LV_COLOR_FORMAT_RGB565_SWAPPED`) can never create a display, unless
+`lv_conf.h` or a `color_depth_*` feature sets a default format that the
+driver accepts.
+
 ### 2. Declare the cell and the draw buffers as statics
 
 ```rust
@@ -133,7 +161,7 @@ let display = Display::create(
 | Error | When |
 | --- | --- |
 | `Error::AlreadyOwned` | The cell or a buffer is in use, or both buffers are the same `static`. |
-| `Error::InvalidArg` | A size is 0 or above `LV_COORD_MAX`, or a buffer is too small for `mode` (one row in partial mode, the screen otherwise). |
+| `Error::InvalidArg` | A size is 0 or above `LV_COORD_MAX`, a buffer is too small for `mode` (one row in partial mode, the screen otherwise), or `Flush::accepts_format` of the driver refuses the default color format of the display. In the last case the crate deletes the new display and drops the driver. |
 | `Error::OutOfMemory` | LVGL could not allocate the display. |
 
 The returned `Display` is two pointers (8 bytes on 32-bit targets). If you
@@ -181,9 +209,9 @@ what LVGL will render:
 
 | Method | Fails with |
 | --- | --- |
-| `set_resolution(&mut lv, width, height)` | `InvalidArg` for 0, a size above `LV_COORD_MAX` or one whose buffer sizes would wrap LVGL's 32-bit arithmetic; `TooSmall` if the buffers cannot hold a row of the new width (partial mode) or the new screen (full and direct modes). |
+| `set_resolution(&mut lv, width, height)` | `InvalidArg` for 0, a size above `LV_COORD_MAX` or one whose buffer sizes would wrap LVGL's 32-bit arithmetic, or a color format that `accepts_format` refuses (the same for every setter below); `TooSmall` if the buffers cannot hold a row of the new width (partial mode) or the new screen (full and direct modes). |
 | `set_rotation(&mut lv, Rotation::Degrees90)` | `TooSmall` if the buffers cannot hold what LVGL renders once the resolutions are swapped. The driver rotates the pixels it sends. |
-| `set_color_format(&mut lv, DisplayFormat::Rgb565Swapped)` | `TooSmall` if the buffers cannot hold the screen or row in the new format. |
+| `set_color_format(&mut lv, DisplayFormat::Rgb565Swapped)` | `InvalidArg` if `accepts_format` refuses the format (the display keeps its old format); `TooSmall` if the buffers cannot hold the screen or row in the new format. |
 | `set_render_mode(&mut lv, RenderMode::Full)` | `TooSmall` unless the buffers hold the whole screen (partial mode always succeeds). |
 | `set_tile_count(&mut lv, count)` | `InvalidArg` outside `1..=255` or above the buffer size in bytes. |
 
@@ -226,7 +254,14 @@ draw buffers stay `static`s.
 - **Raw calls bypass the checks.** `display.as_ptr()` gives the
   `lv_display_t` for raw calls. LVGL itself checks buffer sizes only when
   they are set, and only with `LV_USE_CHECK_ARG`. A raw
-  `lv_display_set_resolution` can make LVGL render past the buffers.
+  `lv_display_set_resolution` can make LVGL render past the buffers. A raw
+  `lv_display_set_color_format` bypasses `Flush::accepts_format`: a driver
+  that must not misread pixels checks the format of the data it gets. After
+  such a call, every setter of step 5 fails while the format is refused. The
+  general way out is a raw `lv_display_set_color_format` to an accepted
+  format whose pixels the draw buffers hold: the raw call checks no size.
+  `set_color_format` works only if `DisplayFormat` names that format
+  and the draw buffers fit it.
 - **Ticks and the timer handler still have to run.** LVGL draws nothing
   unless something calls `tick_inc` (or sets a tick callback) and
   `Lvgl::timer_handler` runs regularly.

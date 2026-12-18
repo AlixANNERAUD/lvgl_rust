@@ -386,6 +386,21 @@ What the suites cover:
   the area, the last one of the screen included. The configuration of
   `lvgl-rust` defines `LV_DRAW_SW_SUPPORT_I1` only, so the test covers I1
   only. Runs views-only too.
+- `lvgl-rust/tests/display_accepted_formats.rs`: `Flush::accepts_format`
+  against LVGL. The default accepts every format. A driver that refuses
+  the default format of a new display makes `Display::create` and
+  `create_boxed` fail with `InvalidArg`, deletes the display and drops the
+  driver once, and leaves the cell and the buffer free. A change to a
+  refused format fails and keeps the old one. A display whose format raw
+  code set to a refused one refuses every geometry change. The way out is
+  a raw `lv_display_set_color_format` to an accepted format whose
+  pixels the draw buffers hold (`set_color_format` works only for a format that `DisplayFormat` names,
+  with buffers that fit). Runs views-only too.
+  The unit test `every_field_of_a_new_core_holds_its_zero_value`
+  (`src/display.rs`) checks that `DisplayCore::new()` has no non-zero
+  field: a `static` `DisplayCell` must
+  stay in `.bss`, so a field that holds a function pointer starts as
+  `None`.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
