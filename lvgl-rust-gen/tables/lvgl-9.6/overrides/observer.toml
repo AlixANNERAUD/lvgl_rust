@@ -72,11 +72,11 @@ why = "widgets/bar/lv_bar.c:304: the subject must be an int subject (LV_CHECK_AR
 
 [fn.lv_roller_bind_value]
 params.subject = { kind = "retained", rust = "IntSubject" }
-why = "widgets/roller/lv_roller.c:298: the subject must be an int subject (LV_CHECK_ARG only); LVGL adds an observer node to it (lv_subject_add_observer_obj) and keeps the pointer for the object's lifetime. Also registers a VALUE_CHANGED handler that sets the subject."
+why = "widgets/roller/lv_roller.c:299: the subject must be an int subject (LV_CHECK_ARG only); LVGL adds an observer node to it (lv_subject_add_observer_obj) and keeps the pointer for the object's lifetime. Also registers a VALUE_CHANGED handler that sets the subject."
 
 [fn.lv_dropdown_bind_value]
 params.subject = { kind = "retained", rust = "IntSubject" }
-why = "widgets/dropdown/lv_dropdown.c:720: the subject must be an int subject (LV_CHECK_ARG only); LVGL adds an observer node to it (lv_subject_add_observer_obj) and keeps the pointer for the object's lifetime. Also registers a VALUE_CHANGED handler that sets the subject."
+why = "widgets/dropdown/lv_dropdown.c:728: the subject must be an int subject (LV_CHECK_ARG only); LVGL adds an observer node to it (lv_subject_add_observer_obj) and keeps the pointer for the object's lifetime. Also registers a VALUE_CHANGED handler that sets the subject."
 
 [fn.lv_spinbox_bind_value]
 params.subject = { kind = "retained", rust = "IntSubject" }

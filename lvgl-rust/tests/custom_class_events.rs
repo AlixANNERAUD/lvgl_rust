@@ -399,7 +399,7 @@ mod deletion {
             );
         }
         // `lv_obj_event` checks the object and sends `VALUE_CHANGED`
-        // (`lv_obj.c:1860-1873`), whose raw handler deletes it. The function
+        // (`lv_obj.c:1864-1877`), whose raw handler deletes it. The function
         // sees `VALUE_CHANGED` before the handler, and `lv_obj_event_base`
         // then reports the `KEY` event deleted: the function does not run
         // for it.
@@ -447,7 +447,7 @@ mod deletion {
         }
         let (keys, changes) = (KEYS.load(Relaxed), CHANGES.load(Relaxed));
         // `KEY` bubbles from the child to `Toggle`. The base processing of
-        // `Toggle` checks it and sends `VALUE_CHANGED` (`lv_obj.c:1860-1873`),
+        // `Toggle` checks it and sends `VALUE_CHANGED` (`lv_obj.c:1864-1877`),
         // whose raw handler deletes the container: `Toggle` and the target
         // are freed inside the base processing. `lv_obj_event_base` reports
         // the `KEY` event deleted, and the function does not run for it.

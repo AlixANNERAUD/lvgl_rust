@@ -152,7 +152,7 @@ unsafe extern "C" fn read_trampoline<R: Read>(
 
 /// The read callback of a button device with `N` points: LVGL indexes the
 /// points with the id the reader reports, unchecked
-/// (`lv_indev.c:1227-1228`).
+/// (`lv_indev.c:1231-1232`).
 unsafe extern "C" fn button_trampoline<R: Read, const N: usize>(
     indev: *mut sys::lv_indev_t,
     data: *mut sys::lv_indev_data_t,
@@ -373,7 +373,7 @@ impl Indev {
             sys::lv_indev_set_type(i, kind.raw());
             if !points.is_null() {
                 // After the type: LVGL keeps the points of button devices
-                // only (`lv_indev.c:487-489`).
+                // only (`lv_indev.c:491-493`).
                 sys::lv_indev_set_button_points(i, points);
             }
             sys::lv_indev_set_driver_data(i, base.as_ptr().cast());
@@ -384,7 +384,7 @@ impl Indev {
     /// Deletes the device, then drops the reader and releases the cell (or
     /// frees the block of a boxed device). Exclusive access at depth 0: no
     /// frame holds the device (input processing keeps it across events,
-    /// `lv_indev.c:202-268`).
+    /// `lv_indev.c:206-272`).
     pub fn delete(self, lv: &mut Lvgl) {
         let _ = lv;
         // SAFETY: exclusive access; the reader is dropped after LVGL stopped
@@ -461,7 +461,7 @@ impl<'a> IndevView<'a> {
     /// The kind of device, or `None` when no type was set
     /// (`lv_indev_get_type`).
     pub fn kind(self) -> Option<IndevKind> {
-        // SAFETY: shared access; a live device (`lv_indev.c:324-329`).
+        // SAFETY: shared access; a live device (`lv_indev.c:328-333`).
         IndevKind::from_raw(unsafe { sys::lv_indev_get_type(self.as_ptr()) })
     }
 
@@ -471,7 +471,7 @@ impl<'a> IndevView<'a> {
     }
 
     /// The group of this device, or `None` (`lv_indev_get_group`). LVGL
-    /// keeps a group only for keypads and encoders (`lv_indev.c:473-479`):
+    /// keeps a group only for keypads and encoders (`lv_indev.c:477-483`):
     /// the view gives `None` for every other kind, whatever the field holds.
     ///
     /// Limit: raw code that changes the kind of a device
@@ -486,12 +486,12 @@ impl<'a> IndevView<'a> {
         if !matches!(self.kind(), Some(IndevKind::Keypad | IndevKind::Encoder)) {
             return None;
         }
-        // SAFETY: shared access; a live device (`lv_indev.c:338-343`).
+        // SAFETY: shared access; a live device (`lv_indev.c:342-347`).
         let group = unsafe { sys::lv_indev_get_group(self.as_ptr()) };
         // SAFETY: `lv_group_delete` clears the field of a device through
         // `lv_indev_set_group(indev, NULL)` (`lv_group.c:93-100`), which
         // does nothing unless the device is a keypad or an encoder
-        // (`lv_indev.c:477`). A keypad or an encoder never had another
+        // (`lv_indev.c:481`). A keypad or an encoder never had another
         // kind since its group was set (see the limit above), so a group
         // read from it is live, and stays so while the session is
         // borrowed.

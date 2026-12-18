@@ -55,7 +55,7 @@ That file runs the code against LVGL.
   `1726-1730`).
 - The layers (bottom, top and system) belong to the display and stay when a
   screen is loaded. LVGL keeps pointers to the children of the system layer
-  (`lv_indev.c:465`, `785-787`: the cursor of an input device; `lv_sysmon.c:107`:
+  (`lv_indev.c:469`, `789-791`: the cursor of an input device; `lv_sysmon.c:107`:
   the labels of the performance and memory monitors), so lvgl-rust gives
   no view of it on a `Display` and refuses to change its children.
 
