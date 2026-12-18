@@ -24,6 +24,10 @@ use embedded_graphics_core::{
 /// | [`Rgb666`] | `RGB888`, `XRGB8888` (the two low bits of each channel are dropped) |
 /// | [`Gray8`] | `L8` |
 /// | [`BinaryColor`] | `I1` (a set bit is [`BinaryColor::On`]) |
+///
+/// Do not set `LV_COLOR_16_SWAP` to 1 in `lv_conf.h`: LVGL then swaps the
+/// bytes of RGB565 pixels in place before the flush, and the `RGB565`
+/// decoder reads swapped colors. Use the format `RGB565_SWAPPED` instead.
 pub trait TargetColor: PixelColor + sealed::Sealed {
     /// Whether pixels of `format` can become this color.
     #[doc(hidden)]
@@ -168,7 +172,12 @@ pub mod walk {
     impl Source<'_> {
         /// The bit of the first pixel, if every pixel of the area, and
         /// every row of it, lies inside `data` for pixels of `bits` bits.
+        /// An area with no pixel (width or height 0) is refused: `Pixels`
+        /// would never end for a width of 0.
         fn origin(&self, bits: usize) -> Option<usize> {
+            if self.width == 0 {
+                return None;
+            }
             let row_bits = self.stride.checked_mul(8)?;
             let first = self
                 .y
@@ -193,7 +202,7 @@ pub mod walk {
         bit: usize,
         column: usize,
         width: usize,
-        rows: usize,
+        left: usize,
         marker: PhantomData<(C, D)>,
     }
 
@@ -201,21 +210,29 @@ pub mod walk {
         type Item = C;
 
         fn next(&mut self) -> Option<C> {
-            if self.rows == 0 {
+            if self.left == 0 {
                 return None;
             }
             let color = D::decode(self.data, self.bit);
+            self.left -= 1;
             self.bit += D::BITS;
             self.column += 1;
-            if self.column == self.width {
+            // After the last row the next row does not exist: its start
+            // could overflow, so the walk stops here.
+            if self.column == self.width && self.left != 0 {
                 self.column = 0;
-                self.rows -= 1;
                 self.row_bit += self.stride_bits;
                 self.bit = self.row_bit;
             }
             Some(color)
         }
+
+        fn size_hint(&self) -> (usize, Option<usize>) {
+            (self.left, Some(self.left))
+        }
     }
+
+    impl<C, D: Decode<C>> ExactSizeIterator for Pixels<'_, C, D> {}
 
     /// One `fill_contiguous` call with the pixels of `source`, decoded by
     /// `D`. One instantiation for each decoder: no test of the format for
@@ -230,6 +247,11 @@ pub mod walk {
         D: Decode<T::Color>,
     {
         let first = source.origin(D::BITS).ok_or(Refusal::Geometry)?;
+        // The area lies inside `data`, so its pixel count fits in `usize`.
+        let left = source
+            .width
+            .checked_mul(source.height)
+            .ok_or(Refusal::Geometry)?;
         let pixels = Pixels::<T::Color, D> {
             data: source.data,
             stride_bits: source.stride * 8,
@@ -237,7 +259,7 @@ pub mod walk {
             bit: first,
             column: 0,
             width: source.width,
-            rows: source.height,
+            left,
             marker: PhantomData,
         };
         Ok(target.fill_contiguous(rectangle, pixels))
@@ -528,6 +550,8 @@ mod tests {
             area(4, 2, 0, 2, 8),
             // A height of 0.
             area(4, 0, 0, 0, 8),
+            // A width of 0: the walk would never end.
+            area(0, 2, 0, 0, 8),
             // Products that overflow.
             area(4, 2, usize::MAX, 0, 8),
             area(4, usize::MAX, 0, 0, 8),
@@ -542,6 +566,91 @@ mod tests {
             ));
         }
         assert_eq!(target.calls, before);
+    }
+
+    /// A target that reads every color it is given and notes the size
+    /// hint of the colors before the first one.
+    struct ReadAll {
+        count: usize,
+        hint: (usize, Option<usize>),
+    }
+
+    impl OriginDimensions for ReadAll {
+        fn size(&self) -> Size {
+            Size::new(1000, 1000)
+        }
+    }
+
+    impl DrawTarget for ReadAll {
+        type Color = Rgb565;
+        type Error = ();
+
+        fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(&mut self, _: I) -> Result<(), ()> {
+            panic!("the adapter calls fill_contiguous");
+        }
+
+        fn fill_contiguous<I: IntoIterator<Item = Rgb565>>(
+            &mut self,
+            _: &Rectangle,
+            colors: I,
+        ) -> Result<(), ()> {
+            let colors = colors.into_iter();
+            self.hint = colors.size_hint();
+            self.count = colors.count();
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_colors_end_after_the_last_pixel_with_an_exact_size_hint() {
+        let data = [0u8; 16];
+        let source = Source {
+            data: &data,
+            stride: 8,
+            x: 0,
+            y: 0,
+            width: 3,
+            height: 2,
+        };
+        let rectangle = Rectangle::new(Point::new(0, 0), Size::new(3, 2));
+        let mut target = ReadAll {
+            count: 0,
+            hint: (0, None),
+        };
+        let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+        assert!(matches!(
+            Rgb565::fill(&mut target, format, &rectangle, &source),
+            Ok(Ok(()))
+        ));
+        assert_eq!(target.hint, (6, Some(6)));
+        assert_eq!(target.count, 6);
+    }
+
+    #[test]
+    fn a_huge_stride_does_not_overflow_after_the_last_row() {
+        // The stride is the largest one whose bit count fits in `usize`.
+        // The area is valid (one row, at column 1), but the start of the
+        // row after it would overflow.
+        let data = [0u8; 4];
+        let source = Source {
+            data: &data,
+            stride: usize::MAX / 8,
+            x: 1,
+            y: 0,
+            width: 1,
+            height: 1,
+        };
+        let rectangle = Rectangle::new(Point::new(0, 0), Size::new(1, 1));
+        let mut target = ReadAll {
+            count: 0,
+            hint: (0, None),
+        };
+        let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+        assert!(matches!(
+            Rgb565::fill(&mut target, format, &rectangle, &source),
+            Ok(Ok(()))
+        ));
+        assert_eq!(target.count, 1);
     }
 
     #[test]
