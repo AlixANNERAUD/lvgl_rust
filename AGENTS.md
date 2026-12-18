@@ -386,6 +386,11 @@ What the suites cover:
   the area, the last one of the screen included. The configuration of
   `lvgl-rust` defines `LV_DRAW_SW_SUPPORT_I1` only, so the test covers I1
   only. Runs views-only too.
+- `lvgl-rust/tests/flush_sessions.rs`: `Lvgl::enter` inside `Flush::flush`
+  fails with `Error::Reentrant` for a refresh by the session holder and for
+  raw `lv_refr_now` and `lv_timer_handler` with no session, and a session
+  starts again after the flush. Fails without the level of
+  `flush_trampoline`.
 - `lvgl-rust/tests/display_accepted_formats.rs`: `Flush::accepts_format`
   against LVGL. The default accepts every format. A driver that refuses
   the default format of a new display makes `Display::create` and
@@ -1139,6 +1144,12 @@ review the `access.toml` and `events.toml` diffs.
   since direct mode with two buffers copies areas between them with their
   stored shapes. Drivers sit right after their header (`layout::trailing`)
   in a `repr(C)` cell or an `LvBox` block; keep both layouts in step.
+  `flush_trampoline` enters a callback level (`enter_unskippable`: any depth,
+  never skipped, since LVGL waits for `flushing`) around `Flush::flush`.
+  LVGL renders during the flush and holds layers and draw tasks, and raw
+  code can run a refresh at depth 0 with no session, so without the level
+  safe driver code could start a session there. The deferred completion
+  (`FlushDone`) touches only the atomic flag and needs no level.
 - **Diagnostic counters.** `counters::count` is the only way to bump
   them, a load and a store like the registry (no read-modify-write), and
   it compiles to nothing without `debug-counters`. Count only what the

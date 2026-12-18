@@ -237,20 +237,24 @@ pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
     Some(DepthGuard { _p: PhantomData })
 }
 
-/// A callback level for the destructor of a custom class with state
-/// (`custom_class.rs`), which runs no crate code that needs access: inside
-/// it, [`Lvgl::enter`] fails. Entered at any depth, so that no drop is
-/// skipped; at the largest depth the counter stays as it is (already
-/// non-zero) and `None` leaves it there.
+/// A callback level that is never skipped, for a crate callback that runs
+/// application code without access to LVGL: the destructor of a custom class
+/// state (`custom_class.rs`), the flush callback of a display
+/// (`display.rs`) and, in later changes, the release of drivers. Inside it,
+/// [`Lvgl::enter`] fails. The level is entered at any depth, so that no
+/// drop and no flush is skipped (LVGL waits for the end of a flush). At the
+/// largest depth the counter stays as it is (already non-zero), and `None`
+/// leaves it there.
 ///
 /// # Safety
 ///
-/// Call it only from a destructor that LVGL runs on the thread that holds
-/// access to LVGL (the session holder, or the raw code that called LVGL),
-/// and keep the guard within that destructor. The function writes `depth`
-/// without the token: the caller must be the only code that uses the
-/// registry header at that moment.
-pub(crate) unsafe fn enter_destructor() -> Option<DepthGuard> {
+/// Call it only from a callback that LVGL runs on the thread that holds
+/// access to LVGL (the session holder, or the raw code that called LVGL: a
+/// destructor, or a flush made by `lv_refr_now` or `lv_timer_handler` with
+/// no crate session), and keep the guard within that callback. The function
+/// writes `depth` without the token: the caller must be the only code that
+/// uses the registry header at that moment.
+pub(crate) unsafe fn enter_unskippable() -> Option<DepthGuard> {
     let depth = &reg().hdr.depth;
     depth.set(depth.get().checked_add(1)?);
     Some(DepthGuard { _p: PhantomData })

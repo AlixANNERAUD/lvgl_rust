@@ -589,7 +589,8 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
 ) {
     // SAFETY: LVGL calls this for a display made by `Display::create` or
     // `create_boxed`, whose driver data is a core followed by a `D`, under
-    // the token.
+    // the token. LVGL runs the callback on the thread that holds access
+    // (the session holder or raw code), which `enter_unskippable` requires.
     unsafe {
         let base = sys::lv_display_get_driver_data(disp)
             .cast::<DisplayCore>()
@@ -631,6 +632,14 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             core::slice::from_raw_parts_mut(px_map, len)
         };
         let driver = &mut *trailing::<DisplayCore, D>(base);
+        // LVGL renders while it calls this function and keeps layers and
+        // draw tasks across it. The driver is user code: inside a callback
+        // level, `Lvgl::enter` fails there. The level is needed even when
+        // the session holder called LVGL: raw code can run a refresh with
+        // no session, at depth 0. It is never skipped (LVGL waits for
+        // `flushing` to clear), and ends when `flush` returns. A deferred
+        // completion (`FlushDone`) touches only the atomic flag.
+        let _level = crate::base::enter_unskippable();
         driver.flush(FlushRequest {
             area,
             rotated_area,

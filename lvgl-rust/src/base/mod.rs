@@ -35,7 +35,7 @@ pub use handle::{Handle, HandleCell, Owned, Tracked};
 pub use objmut::ObjMut;
 #[cfg(all(lv_use_keyboard, lv_use_textarea, not(lvgl_rust_views_only)))]
 pub(crate) use session::enter_crate_callback;
-pub(crate) use session::enter_destructor;
+pub(crate) use session::enter_unskippable;
 pub use session::{DepthGuard, Lvgl, LvglAccess, Session, init, tick_inc};
 #[cfg(not(lvgl_rust_views_only))]
 pub use view::WidgetExt;

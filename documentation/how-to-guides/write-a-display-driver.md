@@ -59,6 +59,11 @@ impl Flush for Panel {
   before you send.
 - The driver must be `Send + 'static`. LVGL calls it from
   `Lvgl::timer_handler`, with the lock held.
+- `flush` runs inside a callback level. `Lvgl::enter` always fails there
+  with `Error::Reentrant`. This holds when the application runs the refresh
+  with a session, and also when raw code runs it with no session
+  (`lv_refr_now` or `lv_timer_handler`). LVGL renders while it calls
+  `flush`, so no object call can be safe there.
 
 A `FlushRequest` also describes the pixels, so that a driver does not read
 this from the display with raw calls:
@@ -248,6 +253,10 @@ draw buffers stay `static`s.
   `timer_handler` until the flush completes. Complete the flush from an
   interrupt or another thread. Never complete it later on that same
   thread, or LVGL waits forever.
+- **Do not start a session in `flush`.** Keep the data that the driver
+  needs in the driver, or send it from `flush` to the thread that holds
+  access (for example through an atomic value or a queue). The next
+  session can then act on it.
 - **Size buffers for the mode.** Direct and full modes need buffers that
   hold the whole screen. Partial mode needs at least one row. More rows
   mean fewer flushes for each refresh.
