@@ -373,13 +373,16 @@ struct DisplayCore {
     /// display. 4 bytes on 32-bit targets (the 64-bit padding absorbs it).
     subscription_id: Cell<u32>,
     /// `D::accepts_format` of the driver, set by `install`: the geometry
-    /// setters have no `D`. `None` (every format) until then, so that
-    /// `DisplayCore::new()` is all zero bytes and a `static` cell stays in
-    /// `.bss`: a function pointer as the initial value would move the cell,
-    /// the driver and any frame buffer in it, to `.data`. The field makes
-    /// the core 8 bytes larger on 64-bit targets (64 to 72) and 4 bytes on
-    /// 32-bit targets (36 to 40). `Option` of a function pointer has the
-    /// size of the pointer.
+    /// setters have no `D`. `None` until then, so that every field of
+    /// `DisplayCore::new()` holds its zero value and a `static` cell stays
+    /// in `.bss`: a function pointer as the initial value would move the
+    /// cell, the driver and any frame buffer in it, to `.data`. Only
+    /// `install` makes a `Display`, and it sets the field first, so
+    /// `change_geometry` never reads `None`; it treats `None` as every
+    /// format. Compared with a core without the field, the core is 8 bytes
+    /// larger on 64-bit targets (64 to 72) and 4 bytes on 32-bit targets
+    /// (36 to 40). `Option` of a function pointer has the size of the
+    /// pointer.
     accepts: Cell<Option<AcceptsFormat>>,
 }
 
@@ -859,7 +862,8 @@ impl Display {
     /// if the buffers are too small. The check covers every change, so a
     /// display whose format raw code set to a refused one refuses all
     /// changes. The general way out is a raw `lv_display_set_color_format`
-    /// to an accepted format. [`Display::set_color_format`] works only if
+    /// to an accepted format whose pixels the draw buffers hold (the raw
+    /// call checks no size). [`Display::set_color_format`] works only if
     /// `DisplayFormat` names the accepted format (it has no I1, for
     /// example) and the buffers fit it (raw code may also have changed the
     /// resolution).
@@ -1097,9 +1101,12 @@ mod tests {
     /// buffer in it: no field of a new core may start with a non-zero value
     /// (a function pointer would move the whole cell to `.data`, which
     /// costs flash and a copy at startup). The core has padding, so the
-    /// test reads each field and not the bytes of the core.
+    /// test reads each field and not the bytes of the core. Each field holds
+    /// its zero value; the bytes of `None` of a `Buffer` outside its niche
+    /// are not specified, so the placement in `.bss` also depends on the
+    /// output of the compiler.
     #[test]
-    fn a_new_core_is_all_zero() {
+    fn every_field_of_a_new_core_holds_its_zero_value() {
         use core::mem::transmute_copy;
 
         let core = DisplayCore::new();

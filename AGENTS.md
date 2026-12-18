@@ -393,11 +393,12 @@ What the suites cover:
   driver once, and leaves the cell and the buffer free. A change to a
   refused format fails and keeps the old one. A display whose format raw
   code set to a refused one refuses every geometry change. The way out is
-  a raw `lv_display_set_color_format` to an accepted format
-  (`set_color_format` works only for a format that `DisplayFormat` names,
+  a raw `lv_display_set_color_format` to an accepted format whose
+  pixels the draw buffers hold (`set_color_format` works only for a format that `DisplayFormat` names,
   with buffers that fit). Runs views-only too.
-  The unit test `a_new_core_is_all_zero` (`src/display.rs`) checks that
-  `DisplayCore::new()` has no non-zero field: a `static` `DisplayCell` must
+  The unit test `every_field_of_a_new_core_holds_its_zero_value`
+  (`src/display.rs`) checks that `DisplayCore::new()` has no non-zero
+  field: a `static` `DisplayCell` must
   stay in `.bss`, so a field that holds a function pointer starts as
   `None`.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
