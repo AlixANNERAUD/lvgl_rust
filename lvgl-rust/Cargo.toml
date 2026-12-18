@@ -69,6 +69,30 @@ color_depth_16 = ["lvgl-rust-sys/color_depth_16"]
 color_depth_24 = ["lvgl-rust-sys/color_depth_24"]
 color_depth_32 = ["lvgl-rust-sys/color_depth_32"]
 
+# docs.rs sets `DOCS_RS`: the build script skips the configuration checks
+# and links nothing (`mise run doc` does the same). Every additive feature
+# that adds public items or changes what the pages describe is on. Left out:
+# - `views-only` removes handles, `Owned`, groups and components from the API,
+#   and `host-object-ids` only applies with it (not additive);
+# - the `color_depth_*` features gate no item of this crate, so the pages keep
+#   the color depth of the vendored configuration;
+# - `shadcn-theme` adds nothing to this crate (its bindings are documented
+#   with `lvgl-rust-sys`).
+[package.metadata.docs.rs]
+features = [
+  "async",
+  "heap",
+  "allocator",
+  "fmt",
+  "defmt",
+  "debug-counters",
+  "growable-registry",
+  "external-class-policy",
+  "free-observer",
+  "deferred-delete",
+  "embedded-graphics",
+]
+
 [dependencies]
 # The safe layer calls into the linked C library: `build-lvgl` is required.
 lvgl-rust-sys = { version = "0.4.1", path = "../lvgl-rust-sys", default-features = false, features = ["build-lvgl"] }

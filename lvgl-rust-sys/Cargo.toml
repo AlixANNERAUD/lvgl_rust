@@ -59,6 +59,14 @@ software-draw-al88 = []
 software-draw-a8 = []
 software-draw-i1 = []
 
+# docs.rs sets `DOCS_RS`: the build uses the vendored configuration. The
+# `shadcn-theme` feature adds the bindings of the shadcn theme and is
+# additive. The `color_depth_*` and `software-draw-*` features only change
+# what LVGL compiles and add no item, so docs.rs builds them with their
+# defaults.
+[package.metadata.docs.rs]
+features = ["shadcn-theme"]
+
 [dependencies]
 
 
