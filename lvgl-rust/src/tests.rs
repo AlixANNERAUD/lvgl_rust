@@ -422,6 +422,46 @@ mod heap {
         assert_eq!(deferred::queued(), 0);
     }
 
+    /// A value whose drop panics, in a box with a header that has a drop of
+    /// its own. `LvBox::free` must still drop the header and free the
+    /// block: Miri's leak check sees a block that is never freed.
+    #[test]
+    #[cfg_attr(panic = "abort", ignore)]
+    fn a_box_is_freed_when_the_drop_of_its_value_panics() {
+        struct Bomb;
+
+        impl Drop for Bomb {
+            fn drop(&mut self) {
+                panic!("the drop of the value panics");
+            }
+        }
+
+        struct Header {
+            _shared: Arc<()>,
+        }
+
+        let mut guard = guard();
+        let _lv = session(&mut guard);
+        let shared = Arc::new(());
+        let block = LvBox::<Header, Bomb>::new(
+            Header {
+                _shared: shared.clone(),
+            },
+            Bomb,
+        )
+        .ok()
+        .unwrap()
+        .into_raw();
+        assert_eq!(Arc::strong_count(&shared), 2);
+        // SAFETY: the box's own block, under the token, used no more.
+        let caught = std::panic::catch_unwind(core::panic::AssertUnwindSafe(|| unsafe {
+            LvBox::<Header, Bomb>::free(block)
+        }));
+        assert!(caught.is_err());
+        // The header was dropped (once); the leak check covers the block.
+        assert_eq!(Arc::strong_count(&shared), 1);
+    }
+
     #[test]
     fn zeroed_boxes_are_built_in_place() {
         #[repr(align(16))]

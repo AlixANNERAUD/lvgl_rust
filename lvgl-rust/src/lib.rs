@@ -58,6 +58,8 @@ mod custom_class;
 mod display;
 mod display_event;
 mod draw;
+#[cfg(feature = "embedded-graphics")]
+mod embedded_graphics;
 mod error;
 mod event;
 #[cfg(lv_use_grid)]
@@ -229,6 +231,10 @@ pub use display::{
 };
 pub use display_event::{DisplayEvent, DisplayEventCode, DisplaySub};
 pub use draw::DrawEvent;
+#[cfg(feature = "embedded-graphics")]
+pub use embedded_graphics::TargetColor;
+#[cfg(feature = "embedded-graphics")]
+pub use embedded_graphics_core;
 pub use error::Error;
 #[cfg(not(lvgl_rust_views_only))]
 pub use event::EventSub;

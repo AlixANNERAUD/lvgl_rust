@@ -92,6 +92,18 @@ pub(crate) fn run_posted() {
         return;
     }
     QUEUE.running.set(true);
+    /// Clears `running` also when a posted function panics: safe code can
+    /// catch the panic around `Lvgl::timer_handler`, and a flag that stayed
+    /// set would stop every later drain from running posted work.
+    struct Running;
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            QUEUE.running.set(false);
+        }
+    }
+
+    let _running = Running;
     // Entries posted while these run wait for the next drain.
     for _ in 0..QUEUE.len.get() {
         let head = QUEUE.head.get() as usize;
@@ -105,5 +117,4 @@ pub(crate) fn run_posted() {
             unsafe { (entry.run)(lv, entry.data) };
         }
     }
-    QUEUE.running.set(false);
 }
