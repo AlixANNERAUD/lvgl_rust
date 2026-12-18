@@ -312,6 +312,34 @@ fn a_panicking_posted_function_does_not_stop_later_posted_work() {
     assert_eq!(RAN.load(Relaxed), 2);
 }
 
+/// `Lvgl::enter` marks LVGL as entered before it drains. A posted function
+/// that panics in that drain, with the panic caught around `Lvgl::enter`,
+/// must not leave the mark: every later `Lvgl::enter` would fail with
+/// `Error::Reentrant`.
+#[test]
+#[cfg_attr(panic = "abort", ignore)]
+fn a_panic_in_the_drain_of_enter_leaves_no_session_marked_as_entered() {
+    static RAN: AtomicU32 = AtomicU32::new(0);
+    fn explode(_: &mut Lvgl, _: ()) {
+        panic!("a posted function panics");
+    }
+    fn count(_: &mut Lvgl, _: ()) {
+        RAN.fetch_add(1, Relaxed);
+    }
+    let mut guard = guard();
+    {
+        let lv = session(&mut guard);
+        lv.post(explode, ()).unwrap();
+        lv.post(count, ()).unwrap();
+    }
+    assert!(catch_unwind(AssertUnwindSafe(|| Lvgl::enter(&mut guard).map(|_| ()))).is_err());
+    assert_eq!(RAN.load(Relaxed), 0);
+    // A session starts again, and the entry behind the panic runs in its
+    // drain.
+    drop(Lvgl::enter(&mut guard).expect("the panic left the session marked as entered"));
+    assert_eq!(RAN.load(Relaxed), 1);
+}
+
 #[test]
 fn posted_work_runs_at_the_drain_with_exclusive_access() {
     static RAN: Mutex<Vec<u32>> = Mutex::new(Vec::new());

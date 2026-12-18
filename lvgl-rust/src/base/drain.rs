@@ -197,7 +197,10 @@ mod slots {
     /// uses it. Token held, depth 0.
     #[cfg(feature = "heap")]
     unsafe fn drop_boxed_timer(block: *mut core::ffi::c_void) {
-        /// Marks that a drain stopped before it scanned every slot.
+        /// Marks that the next drain must scan the slots again. The closure
+        /// can panic, and the unwinding stops either the drain before it
+        /// scanned every slot or `act` (`Owned::delete`) before it released
+        /// the slot.
         struct Rescan;
 
         impl Drop for Rescan {

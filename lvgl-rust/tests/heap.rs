@@ -151,6 +151,39 @@ fn a_boxed_timer_whose_closure_panics_in_drop_is_deleted_once() {
     assert_eq!(Arc::strong_count(&ticks), 1);
 }
 
+/// A boxed timer whose closure panics in its drop, dropped with no session.
+/// The drain of `Lvgl::enter` deletes it, and safe code catches the panic
+/// around `Lvgl::enter`. The call must leave no session marked as entered,
+/// and the timer must be gone.
+#[test]
+#[cfg_attr(panic = "abort", ignore)]
+fn a_panic_in_the_boxed_timer_drop_of_enter_leaves_no_session_marked_as_entered() {
+    let mut guard = guard();
+    let drops = Arc::new(AtomicU32::new(0));
+    let (timer, handle) = {
+        let lv = session(&mut guard);
+        let bomb = Bomb(drops.clone());
+        let timer = lv
+            .timer_boxed(10, move |_| {
+                let _ = &bomb;
+            })
+            .unwrap();
+        let handle = timer.handle();
+        (timer, handle)
+    };
+    drop(timer);
+    let caught = catch_unwind(AssertUnwindSafe(|| Lvgl::enter(&mut guard).map(|_| ())));
+    assert!(caught.is_err());
+    assert_eq!(drops.load(Relaxed), 1);
+    let mut lv = Lvgl::enter(&mut guard).expect("the panic left the session marked as entered");
+    assert_eq!(handle.pause(&lv), Err(Error::Dead));
+    assert_eq!(Arc::strong_count(&drops), 1);
+    // Neither this drain nor the next one drops the closure again.
+    tick_inc(10);
+    lv.timer_handler();
+    assert_eq!(drops.load(Relaxed), 1);
+}
+
 /// A panic that stops the drain in the middle of its scan must not hide the
 /// requests that the scan did not reach. Two timers whose closures panic:
 /// whatever the order of their slots, the second drain carries out the

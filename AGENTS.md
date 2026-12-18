@@ -1140,7 +1140,9 @@ review the `access.toml` and `events.toml` diffs.
   `drop_boxed_timer`, inside a level (`enter_unskippable`). A guard sets
   `any_req` again if the drop unwinds, so the next drain scans the slots
   that this one did not reach. `run_posted` clears its `running` flag in a
-  guard. A panic inside an LVGL call (a handler, a destructor) crosses
+  guard. `enter_raw` builds the `Session` before it drains, so a panic in
+  the drain of `Lvgl::enter` clears `entered` (the unwind drops the
+  session); `Lvgl::init` runs no application code. A panic inside an LVGL call (a handler, a destructor) crosses
   `extern "C"` and aborts: only code that the drain itself calls needs
   these guards. `tests/heap.rs` and `tests/events.rs` test them. Timers
   are not in the model of `ffi_stub.rs`.
