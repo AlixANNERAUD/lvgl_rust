@@ -353,7 +353,7 @@ macro_rules! style_props {
 pub struct GradDsc(sys::lv_grad_dsc_t);
 
 // SAFETY: never written: LVGL writes `state` only for linear, radial and
-// conical gradients (`lv_draw_sw_grad.c:275, 462, 537`), which `new` does
+// conical gradients (`lv_draw_sw_grad.c:269, 456, 531`), which `new` does
 // not make.
 unsafe impl Sync for GradDsc {}
 

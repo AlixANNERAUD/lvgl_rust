@@ -49,7 +49,7 @@ impl core::fmt::Display for Error {
             #[cfg(lvgl_rust_growable)]
             Error::OutOfMemory => "out of memory",
             Error::InvalidArg => "invalid argument",
-            Error::Busy => "LVGL still uses it; retried later",
+            Error::Busy => "LVGL still uses it, a queue is full, or a free observer is installed",
             Error::Internal => "LVGL keeps pointers to it: refused",
             Error::Reentrant => "LVGL is already initialized, or a session or callback is active",
             Error::NotInitialized => "LVGL is not initialized",

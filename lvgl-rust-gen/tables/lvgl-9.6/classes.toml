@@ -267,7 +267,7 @@ max_depth = 1
 
 [composite.dropdown]
 # The list lives on the screen and LVGL resets its pointer when the list is
-# deleted (lv_dropdown.c:790, 830): not a part.
+# deleted (lv_dropdown.c:798, 838): not a part.
 parts = []
 max_depth = 1
 
@@ -322,7 +322,7 @@ parts = []
 max_depth = 1
 
 # A dropdown's list: open and draw take child 0 as its label, unchecked
-# (lv_dropdown.c:818, 1484-1491).
+# (lv_dropdown.c:826, 1492-1499).
 [composite.dropdownlist]
 parts = ["child:0"]
 max_depth = 1

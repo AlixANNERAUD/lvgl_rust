@@ -19,6 +19,24 @@ pub trait Flush: Send + 'static {
     /// the buffer is free; [`FlushRequest::defer`] hands that over to an
     /// interrupt or another thread instead.
     fn flush(&mut self, req: FlushRequest<'_>);
+
+    /// Whether the driver sends pixels of `format`. [`Display::create`],
+    /// `Display::create_boxed` and the setters of the geometry
+    /// ([`Display::set_color_format`] and the others) fail with
+    /// [`Error::InvalidArg`] when the format that the display would have is
+    /// not accepted. Every format by default.
+    ///
+    /// The function takes no `self`: the answer depends on the type of the
+    /// driver only. The check does not cover raw calls
+    /// (`lv_display_set_color_format`), so a driver that must not misread
+    /// pixels still checks [`FlushRequest`] data itself.
+    fn accepts_format(format: sys::lv_color_format_t) -> bool
+    where
+        Self: Sized,
+    {
+        let _ = format;
+        true
+    }
 }
 
 /// How LVGL renders into the draw buffers.
@@ -64,6 +82,17 @@ impl Rotation {
             Rotation::Degrees90 => sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_90,
             Rotation::Degrees180 => sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_180,
             Rotation::Degrees270 => sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_270,
+        }
+    }
+
+    /// The rotation for a value of `lv_display_rotation_t`. LVGL defines
+    /// four values only: any other value gives `Degrees0`.
+    fn from_raw(raw: sys::lv_display_rotation_t) -> Self {
+        match raw {
+            r if r == sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_90 => Rotation::Degrees90,
+            r if r == sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_180 => Rotation::Degrees180,
+            r if r == sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_270 => Rotation::Degrees270,
+            _ => Rotation::Degrees0,
         }
     }
 }
@@ -335,6 +364,9 @@ impl DrawBuffers {
     }
 }
 
+/// `Flush::accepts_format` of a driver, without the driver type.
+type AcceptsFormat = fn(sys::lv_color_format_t) -> bool;
+
 /// The crate's state of a display: the start of its [`DisplayCell`], or of
 /// its block on LVGL's heap (`Display::create_boxed`), the driver right
 /// after it ([`trailing`]). The display's driver data points to it.
@@ -351,6 +383,18 @@ struct DisplayCore {
     /// ([`Display::on`]): 0 until the first one, never reused by another
     /// display. 4 bytes on 32-bit targets (the 64-bit padding absorbs it).
     subscription_id: Cell<u32>,
+    /// `D::accepts_format` of the driver, set by `install`: the geometry
+    /// setters have no `D`. `None` until then, so that every field of
+    /// `DisplayCore::new()` holds its zero value and a `static` cell stays
+    /// in `.bss`: a function pointer as the initial value would move the
+    /// cell, the driver and any frame buffer in it, to `.data`. Only
+    /// `install` makes a `Display`, and it sets the field first, so
+    /// `change_geometry` never reads `None`; it treats `None` as every
+    /// format. Compared with a core without the field, the core is 8 bytes
+    /// larger on 64-bit targets (64 to 72) and 4 bytes on 32-bit targets
+    /// (36 to 40). `Option` of a function pointer has the size of the
+    /// pointer.
+    accepts: Cell<Option<AcceptsFormat>>,
 }
 
 /// The last identifier given to a display by [`Display::subscription_id`].
@@ -370,6 +414,7 @@ impl DisplayCore {
             buffers: Cell::new([None, None]),
             release: Cell::new(None),
             subscription_id: Cell::new(0),
+            accepts: Cell::new(None),
         }
     }
 }
@@ -404,10 +449,21 @@ impl<D> Default for DisplayCell<D> {
 }
 
 /// Pixels to send, handed to [`Flush::flush`].
+///
+/// Every field is `Send` and `Sync`, so the request is too.
 pub struct FlushRequest<'a> {
     area: sys::lv_area_t,
+    rotated_area: sys::lv_area_t,
     pixels: &'a mut [u8],
     stride: usize,
+    format: sys::lv_color_format_t,
+    rotation: Rotation,
+    last: bool,
+    // The adapter for embedded-graphics targets, which a later change adds,
+    // reads the field below.
+    /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
+    #[allow(dead_code)]
+    matrix_rotation: bool,
     flushing: &'a AtomicBool,
     deferred: bool,
 }
@@ -418,9 +474,52 @@ impl<'a> FlushRequest<'a> {
         self.area
     }
 
+    /// [`area`](FlushRequest::area) as it lies on the panel: the result of
+    /// `lv_display_rotate_area` on a copy of the area, taken when the flush
+    /// starts. It equals `area()` without rotation. It rotates `area()` as
+    /// it is, offset included.
+    ///
+    /// LVGL renders in the coordinates of the rotated screen and does not
+    /// rotate the pixels: the driver does (see [`rotation`](FlushRequest::rotation)).
+    /// The exception is matrix rotation: with `LV_DRAW_TRANSFORM_USE_MATRIX`
+    /// set to 1 and `lv_display_set_matrix_rotation`, LVGL rotates the pixels
+    /// with the matrix of the layer (`lv_refr.c:1002-1058`), and in direct and
+    /// full modes the buffer then has the original resolution
+    /// (`lv_refr.c:916-919`).
+    pub fn rotated_area(&self) -> sys::lv_area_t {
+        self.rotated_area
+    }
+
+    /// The color format of the pixels (`lv_color_format_t`), read from the
+    /// display when the flush starts.
+    pub fn color_format(&self) -> sys::lv_color_format_t {
+        self.format
+    }
+
+    /// The rotation of the display when the flush starts
+    /// (`lv_display_get_rotation`).
+    pub fn rotation(&self) -> Rotation {
+        self.rotation
+    }
+
+    /// Whether this is the last area of the refresh
+    /// (`lv_display_flush_is_last`). A driver whose panel needs a signal
+    /// at the end of a frame sends it after the flush where this is true.
+    pub fn is_last(&self) -> bool {
+        self.last
+    }
+
     /// Bytes between the starts of two rows.
     pub fn stride(&self) -> usize {
         self.stride
+    }
+
+    /// The number of palette bytes at the start of
+    /// [`pixels`](FlushRequest::pixels): 8, 16, 64 or 1024 for the indexed
+    /// formats I1, I2, I4 and I8 (4 bytes a color), 0 for every other
+    /// format. The rows start at this offset.
+    pub fn palette_len(&self) -> usize {
+        palette_bytes(self.format)
     }
 
     /// The rendered pixels: the start of the draw buffer, as LVGL passes it.
@@ -430,12 +529,13 @@ impl<'a> FlushRequest<'a> {
     /// screen).
     ///
     /// For an indexed format (I1, I2, I4 and I8) LVGL puts a palette first:
-    /// 8, 16, 64 and 1024 bytes (4 bytes a color). The slice includes it and
-    /// the rows start after it, so a driver skips the palette
-    /// (`pixels()[palette..]`). Row `y` of the slice starts at
-    /// `palette + y * stride()`: a row of the area in partial mode, a row of
-    /// the screen in direct and full modes. For the other formats the rows
-    /// start at the beginning of the slice.
+    /// [`palette_len`](FlushRequest::palette_len) bytes (8, 16, 64 and 1024,
+    /// 4 bytes a color). The slice includes it and the rows start after it,
+    /// so a driver skips the palette (`req.pixels()[palette_len..]`, with
+    /// `palette_len` read before the call). Row `y` of the slice starts at
+    /// `palette_len + y * stride()`: a row of the area in partial mode, a
+    /// row of the screen in direct and full modes. For the other formats
+    /// `palette_len` is 0 and the rows start at the beginning of the slice.
     pub fn pixels(&mut self) -> &mut [u8] {
         self.pixels
     }
@@ -498,6 +598,10 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         let core = &*base;
         core.flushing.store(true, Ordering::Relaxed);
         let area = *area;
+        let mut rotated_area = area;
+        sys::lv_display_rotate_area(disp, &mut rotated_area);
+        let format = sys::lv_display_get_color_format(disp);
+        let partial = sys::lv_display_get_render_mode(disp) == RenderMode::Partial.raw();
         let buf = sys::lv_display_get_buf_active(disp);
         let stride = if buf.is_null() {
             0
@@ -514,10 +618,13 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
                 len = b.len - px_map.offset_from(b.data) as usize;
             }
         }
-        if sys::lv_display_get_render_mode(disp) == RenderMode::Partial.raw() {
+        if partial {
             let rows = (area.y2 - area.y1 + 1).max(0) as usize;
-            let palette = palette_bytes(sys::lv_display_get_color_format(disp));
-            len = len.min(stride.saturating_mul(rows).saturating_add(palette));
+            len = len.min(
+                stride
+                    .saturating_mul(rows)
+                    .saturating_add(palette_bytes(format)),
+            );
         }
         let pixels = if len == 0 {
             &mut []
@@ -535,8 +642,13 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         let _level = crate::base::enter_unskippable();
         driver.flush(FlushRequest {
             area,
+            rotated_area,
             pixels,
             stride,
+            format,
+            rotation: Rotation::from_raw(sys::lv_display_get_rotation(disp)),
+            last: sys::lv_display_flush_is_last(disp),
+            matrix_rotation: sys::lv_display_get_matrix_rotation(disp),
             flushing: &core.flushing,
             deferred: false,
         });
@@ -599,7 +711,10 @@ impl Display {
     /// default one. Fails with [`Error::AlreadyOwned`] if the cell or a
     /// buffer is in use (or both buffers are the same), and
     /// [`Error::InvalidArg`] if a buffer is too small for `mode` (one line
-    /// in partial mode, the screen otherwise).
+    /// in partial mode, the screen otherwise) or if the driver does not
+    /// accept the default color format of the display
+    /// ([`Flush::accepts_format`]): the display is then deleted, and the
+    /// driver dropped.
     pub fn create<D: Flush>(
         lv: &mut Lvgl,
         cell: &'static DisplayCell<D>,
@@ -614,6 +729,7 @@ impl Display {
             return Err(Error::AlreadyOwned);
         }
         let (disp, size) = Self::prepare(width, height, &buffers, mode)?;
+        Self::check_format::<D>(disp)?;
         // The cell's pointer, so that the driver after the core is in reach.
         let core = NonNull::from(cell).cast::<DisplayCore>();
         // SAFETY: the cell is unclaimed: nothing else touches the driver,
@@ -639,7 +755,9 @@ impl Display {
     /// one block of LVGL's heap instead of an application `static`, freed
     /// when the display is deleted ([`Display::try_delete`], which refuses
     /// while a flush is pending). Fails with [`Error::OutOfMemory`] if the
-    /// block cannot be allocated.
+    /// block cannot be allocated, and like [`Display::create`] with
+    /// [`Error::InvalidArg`] if the driver does not accept the color format
+    /// of the display.
     #[cfg(feature = "heap")]
     pub fn create_boxed<D: Flush>(
         lv: &mut Lvgl,
@@ -651,6 +769,7 @@ impl Display {
     ) -> Result<Display, Error> {
         let _ = lv;
         let (disp, size) = Self::prepare(width, height, &buffers, mode)?;
+        Self::check_format::<D>(disp)?;
         let Ok(block) = LvBox::new(DisplayCore::new(), driver) else {
             // SAFETY: not handed out; nothing uses it yet.
             unsafe { sys::lv_display_delete(disp.as_ptr()) };
@@ -708,6 +827,19 @@ impl Display {
         Ok((disp, size))
     }
 
+    /// Deletes the new display `disp` and fails with [`Error::InvalidArg`]
+    /// unless the driver accepts its color format.
+    fn check_format<D: Flush>(disp: NonNull<sys::lv_display_t>) -> Result<(), Error> {
+        // SAFETY: a display just created, under the token.
+        let format = unsafe { sys::lv_display_get_color_format(disp.as_ptr()) };
+        if D::accepts_format(format) {
+            return Ok(());
+        }
+        // SAFETY: not handed out; nothing uses it yet.
+        unsafe { sys::lv_display_delete(disp.as_ptr()) };
+        Err(Error::InvalidArg)
+    }
+
     /// Claims the buffers and hands the display to the driver at `core`.
     ///
     /// # Safety
@@ -732,6 +864,7 @@ impl Display {
             c.claimed.set(true);
             c.buffers.set([Some(buffers.first), buffers.second]);
             c.release.set(Some(release));
+            c.accepts.set(Some(D::accepts_format));
             // A cell is reused after its display was deleted: the new
             // display must not answer to subscriptions of the old one.
             c.subscription_id.set(0);
@@ -811,7 +944,16 @@ impl Display {
 
     /// Applies a change of the geometry if the buffers hold what LVGL then
     /// renders, and reshapes them; [`Error::InvalidArg`] if LVGL's sizes
-    /// would wrap, [`Error::TooSmall`] if the buffers are too small.
+    /// would wrap or the driver does not accept the color format that the
+    /// display would have ([`Flush::accepts_format`]), [`Error::TooSmall`]
+    /// if the buffers are too small. The check covers every change, so a
+    /// display whose format raw code set to a refused one refuses all
+    /// changes. The general way out is a raw `lv_display_set_color_format`
+    /// to an accepted format whose pixels the draw buffers hold (the raw
+    /// call checks no size). [`Display::set_color_format`] works only if
+    /// `DisplayFormat` names the accepted format (it has no I1, for
+    /// example) and the buffers fit it (raw code may also have changed the
+    /// resolution).
     fn change_geometry(
         &self,
         change: impl FnOnce(&mut Geometry),
@@ -819,10 +961,20 @@ impl Display {
     ) -> Result<(), Error> {
         let d = self.disp.as_ptr();
         // SAFETY: under the token (every caller has `&mut Lvgl`), a live
-        // display with its buffers.
+        // display with its buffers; the core stays allocated while the
+        // display is live.
         unsafe {
             let mut geometry = Geometry::of(d);
             change(&mut geometry);
+            let accepted = self
+                .core
+                .as_ref()
+                .accepts
+                .get()
+                .is_none_or(|accepts| accepts(geometry.format));
+            if !accepted {
+                return Err(Error::InvalidArg);
+            }
             if !geometry.addressable() {
                 return Err(Error::InvalidArg);
             }
@@ -879,6 +1031,8 @@ impl Display {
     }
 
     /// Changes the color format LVGL renders in. Fails with
+    /// [`Error::InvalidArg`] if the driver does not accept the format
+    /// ([`Flush::accepts_format`]; the old format stays), and with
     /// [`Error::TooSmall`] if the draw buffers cannot hold what LVGL
     /// renders in the new format (LVGL rewrites the format of the existing
     /// buffers without checking them, `lv_display.c:658-660`).
@@ -1004,6 +1158,23 @@ mod tests {
     #[repr(align(16))]
     struct Wide(#[allow(dead_code)] u8);
 
+    #[test]
+    fn rotations_round_trip_through_lvgl_values() {
+        for rotation in [
+            Rotation::Degrees0,
+            Rotation::Degrees90,
+            Rotation::Degrees180,
+            Rotation::Degrees270,
+        ] {
+            assert_eq!(Rotation::from_raw(rotation.raw()), rotation);
+        }
+        // A value LVGL does not define.
+        assert_eq!(
+            Rotation::from_raw(sys::lv_display_rotation_t::MAX),
+            Rotation::Degrees0
+        );
+    }
+
     /// The flush and read callbacks find the driver with `trailing`: it
     /// must be the cell's field, whatever the driver's alignment.
     #[test]
@@ -1028,6 +1199,46 @@ mod tests {
         indev(&IndevCell::<u16>::new());
         indev(&IndevCell::<u64>::new());
         indev(&IndevCell::<Wide>::new());
+    }
+
+    /// A `static` cell must stay in `.bss`, with the driver and any frame
+    /// buffer in it: no field of a new core may start with a non-zero value
+    /// (a function pointer would move the whole cell to `.data`, which
+    /// costs flash and a copy at startup). The core has padding, so the
+    /// test reads each field and not the bytes of the core. Each field holds
+    /// its zero value; the bytes of `None` of a `Buffer` outside its niche
+    /// are not specified, so the placement in `.bss` also depends on the
+    /// output of the compiler.
+    #[test]
+    fn every_field_of_a_new_core_holds_its_zero_value() {
+        use core::mem::transmute_copy;
+
+        let core = DisplayCore::new();
+        assert!(!core.flushing.load(core::sync::atomic::Ordering::Relaxed));
+        assert!(!core.claimed.get());
+        assert_eq!(core.subscription_id.get(), 0);
+        assert!(core.buffers.get().iter().all(|buffer| buffer.is_none()));
+        // `None` of a function pointer is the null pointer.
+        let release = core.release.get();
+        assert_eq!(size_of_val(&release), size_of::<usize>());
+        // SAFETY: an `Option` of a function pointer has the size of a
+        // pointer (checked above) and every bit pattern is a valid `usize`.
+        assert_eq!(unsafe { transmute_copy::<_, usize>(&release) }, 0);
+        let accepts = core.accepts.get();
+        assert!(accepts.is_none());
+        assert_eq!(size_of_val(&accepts), size_of::<usize>());
+        // SAFETY: as above.
+        assert_eq!(unsafe { transmute_copy::<_, usize>(&accepts) }, 0);
+    }
+
+    /// The numbers in the comment of `DisplayCore::accepts`.
+    #[test]
+    fn the_core_has_the_documented_size() {
+        match size_of::<usize>() {
+            8 => assert_eq!(size_of::<DisplayCore>(), 72),
+            4 => assert_eq!(size_of::<DisplayCore>(), 40),
+            _ => {}
+        }
     }
 
     /// Boxed drivers (`LvBox`, feature `heap`) put the driver at

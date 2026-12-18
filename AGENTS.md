@@ -391,6 +391,21 @@ What the suites cover:
   raw `lv_refr_now` and `lv_timer_handler` with no session, and a session
   starts again after the flush. Fails without the level of
   `flush_trampoline`.
+- `lvgl-rust/tests/display_accepted_formats.rs`: `Flush::accepts_format`
+  against LVGL. The default accepts every format. A driver that refuses
+  the default format of a new display makes `Display::create` and
+  `create_boxed` fail with `InvalidArg`, deletes the display and drops the
+  driver once, and leaves the cell and the buffer free. A change to a
+  refused format fails and keeps the old one. A display whose format raw
+  code set to a refused one refuses every geometry change. The way out is
+  a raw `lv_display_set_color_format` to an accepted format whose
+  pixels the draw buffers hold (`set_color_format` works only for a format that `DisplayFormat` names,
+  with buffers that fit). Runs views-only too.
+  The unit test `every_field_of_a_new_core_holds_its_zero_value`
+  (`src/display.rs`) checks that `DisplayCore::new()` has no non-zero
+  field: a `static` `DisplayCell` must
+  stay in `.bss`, so a field that holds a function pointer starts as
+  `None`.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
@@ -956,13 +971,13 @@ review the `access.toml` and `events.toml` diffs.
   which is why `LvglAccess` forbids `'static` guards. Change the tiers
   through `audit.toml` and `mise run audit`, never by hand.
 - **The system layer.** LVGL keeps pointers to its direct children (the
-  cursor of a pointer device, `lv_indev.c:465`, `785-787`; the monitor
+  cursor of a pointer device, `lv_indev.c:469`, `789-791`; the monitor
   labels, `lv_sysmon.c:107`) and raw code may keep more. Nothing tells
   them from other children, so `structural.rs` (`is_system_child`,
   `is_system_layer`) refuses to delete, own, move or reorder every direct
   child, to clean the layer, to create a direct child in it and to move into
   it (`accepts_children`). LVGL can still add a direct child: the list of a
-  dropdown on an overlay inside the layer (`lv_dropdown.c:602`, `775`). Deeper objects stay editable: LVGL points only to
+  dropdown on an overlay inside the layer (`lv_dropdown.c:610`, `783`). Deeper objects stay editable: LVGL points only to
   direct children. It is a rule of the code, not a `classes.toml` entry.
   Keep it in every route that reaches the layer (`Lvgl::layer_sys`,
   `Obj::get_screen`, `DisplayEvent::screen`) by leaving it in the checks,

@@ -221,7 +221,7 @@ impl crate::ObjMut<'_, crate::widgets::Label> {
     /// `lv_label_bind_text` with a NULL format.
     pub fn bind_text(&mut self, subject: &'static IntSubject) -> Result<(), Error> {
         // SAFETY: exclusive access; an initialised int subject, for which
-        // LVGL uses "%d" (`lv_label.c:692-695`).
+        // LVGL uses "%d" (`lv_label.c:701-704`).
         let observer =
             unsafe { sys::lv_label_bind_text(self.as_raw(), subject.as_ptr(), core::ptr::null()) };
         if observer.is_null() {

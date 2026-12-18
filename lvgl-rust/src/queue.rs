@@ -427,7 +427,7 @@ type QueueBox<E, const N: usize> = LvBox<*mut core::ffi::c_void, EventQueue<E, N
 /// before removing it (a DELETE handler can send to an ancestor that
 /// trickles events down to the object, `lv_obj_event.c:381-397`, until
 /// `lv_event_remove_all` runs after the DELETE send,
-/// `lv_obj_tree.c:673-688`), and a frame may be recording into it.
+/// `lv_obj_tree.c:682-697`), and a frame may be recording into it.
 ///
 /// # Safety
 ///
@@ -466,7 +466,7 @@ unsafe extern "C" fn owned_delete_trampoline<E: Copy + Send + 'static, const N: 
 ) {
     // SAFETY: as above; DELETE of the queue's object, which never bubbles
     // (`lv_obj_event.c:431`) and is sent once (`is_deleting`,
-    // `lv_obj_tree.c:666-670`).
+    // `lv_obj_tree.c:675-679`).
     if let Some(waker) = unsafe { retire_queue::<E, N>(sys::lv_event_get_user_data(e)) } {
         waker.wake();
     }
