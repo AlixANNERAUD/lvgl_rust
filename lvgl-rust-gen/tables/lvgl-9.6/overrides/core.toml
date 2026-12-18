@@ -9,7 +9,7 @@ why = "Only forwarded during the call: core/lv_obj_style.c:697 -> core/lv_obj_st
 
 [fn.lv_obj_get_child_by_type]
 params.idx = { kind = "checked" }
-why = "core/lv_obj_tree.c:345-360: idx is only a match counter. The loops are bounded by child_cnt (i < cnt / i >= 0), and children[i] is indexed only by i, so any idx returns NULL or a valid child."
+why = "core/lv_obj_tree.c:354-369: idx is only a match counter. The loops are bounded by child_cnt (i < cnt / i >= 0), and children[i] is indexed only by i, so any idx returns NULL or a valid child."
 
 [fn.lv_obj_get_click_area]
 params.area = { kind = "out" }
@@ -37,11 +37,11 @@ why = "core/lv_obj_scroll.c:526 fully initializes it with lv_area_set (misc/lv_a
 
 [fn.lv_obj_get_sibling]
 params.idx = { kind = "checked" }
-why = "core/lv_obj_tree.c:370-373: a negative sum returns NULL, then lv_obj_get_child bounds-checks (lv_obj_tree.c:323-331: negative idx is rebased and checked, then 'if(idu < child_cnt)'). Caveat: index+idx can overflow int32 (signed UB), but lv_obj_get_child range-checks any resulting value."
+why = "core/lv_obj_tree.c:379-382: a negative sum returns NULL, then lv_obj_get_child bounds-checks (lv_obj_tree.c:332-340: negative idx is rebased and checked, then 'if(idu < child_cnt)'). Caveat: index+idx can overflow int32 (signed UB), but lv_obj_get_child range-checks any resulting value."
 
 [fn.lv_obj_get_sibling_by_type]
 params.idx = { kind = "checked" }
-why = "core/lv_obj_tree.c:383-387: the sum goes to lv_obj_get_child_by_type, which uses it only as a counter with loops bounded by child_cnt (lv_obj_tree.c:345-360). No direct indexing by idx."
+why = "core/lv_obj_tree.c:392-396: the sum goes to lv_obj_get_child_by_type, which uses it only as a counter with loops bounded by child_cnt (lv_obj_tree.c:354-369). No direct indexing by idx."
 
 [fn.lv_obj_hit_test]
 params.point = { kind = "copied" }
@@ -53,7 +53,7 @@ why = "core/lv_obj_pos.c:1367 copies *area into a local area_tmp (obj_invalidate
 
 [fn.lv_obj_move_to_index]
 params.index = { kind = "checked" }
-why = "core/lv_obj_tree.c:208-219: a negative index is rebased by child count, then a plain if returns when index < 0 or index >= parent_child_count, before any children[] access at 221-234."
+why = "core/lv_obj_tree.c:217-228: a negative index is rebased by child count, then a plain if returns when index < 0 or index >= parent_child_count, before any children[] access at 230-243."
 
 [fn.lv_area_align]
 params.base = { kind = "copied" }

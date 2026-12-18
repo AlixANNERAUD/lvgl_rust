@@ -309,6 +309,12 @@ fn labels_take_formatted_text() {
         Err(lvgl_rust::Error::InvalidArg)
     );
     assert_eq!(lvgl_rust::Error::Dead.to_string(), "the object was deleted");
+    // `Busy` is also returned for a full queue and an installed free
+    // observer, so its text must not say that a retry succeeds.
+    assert_eq!(
+        lvgl_rust::Error::Busy.to_string(),
+        "LVGL still uses it, a queue is full, or a free observer is installed"
+    );
     lv.edit(|lv| lv.screen_active()?.child(-1))
         .unwrap()
         .delete()
