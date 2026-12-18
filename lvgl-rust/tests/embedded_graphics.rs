@@ -196,7 +196,17 @@ fn scene(step: u32) -> [Block; 2] {
     [(orange.0, orange.1, 16, 8, ORANGE), (37, 20, 21, 12, WHITE)]
 }
 
-fn scene_color(step: u32, x: i32, y: i32) -> Rgb {
+/// The scene of a rotated display: it lies inside the 40 × 40 pixels that
+/// the screen has at every rotation, with a block in the top left corner
+/// and an asymmetric one, so that a wrong direction is seen.
+fn rotated_scene(step: u32) -> [Block; 2] {
+    let orange = if step == 0 { (2, 3) } else { (22, 32) };
+    [(orange.0, orange.1, 14, 6, ORANGE), (25, 17, 13, 19, WHITE)]
+}
+
+type Scene = fn(u32) -> [Block; 2];
+
+fn scene_color(scene: Scene, step: u32, x: i32, y: i32) -> Rgb {
     scene(step)
         .iter()
         .rev()
@@ -205,7 +215,7 @@ fn scene_color(step: u32, x: i32, y: i32) -> Rgb {
 }
 
 /// Creates the objects of the scene on the active screen of `display`.
-fn build(display: &Display) -> [*mut sys::lv_obj_t; 2] {
+fn build(display: &Display, scene: Scene) -> [*mut sys::lv_obj_t; 2] {
     // SAFETY: a live display, under the token. Raw objects, without style.
     unsafe {
         let screen = sys::lv_display_get_screen_active(display.as_ptr());
@@ -280,12 +290,32 @@ fn check_scene<C: Expect + std::fmt::Debug>(
     mode: RenderMode,
     offset: (i32, i32),
 ) {
+    check_scene_rotated(cell, format, mode, offset, Rotation::Degrees0);
+}
+
+/// `check_scene` on a display turned by `rotation` (no offset then: the
+/// adapter refuses both together). LVGL renders the scene in the
+/// coordinates of the rotated screen. The pixel of the panel at `(x, y)`
+/// must have the color of the scene at the point that
+/// `lv_display_rotate_point` gives for `(x, y)`: it maps a point of the
+/// panel to a point of the rotated screen.
+fn check_scene_rotated<C: Expect + std::fmt::Debug>(
+    cell: &'static DisplayCell<Lenient<C>>,
+    format: sys::lv_color_format_t,
+    mode: RenderMode,
+    offset: (i32, i32),
+    rotation: Rotation,
+) {
+    let rotated = rotation != Rotation::Degrees0;
+    assert!(!rotated || offset == (0, 0));
+    let scene: Scene = if rotated { rotated_scene } else { scene };
     let mut guard = guard();
     let mut lv = session(&mut guard);
     let display = lenient(&mut lv, cell, Frame::new(), format, mode);
+    display.set_rotation(&mut lv, rotation).unwrap();
     // SAFETY: a live display, under the token.
     unsafe { sys::lv_display_set_offset(display.as_ptr(), offset.0, offset.1) };
-    let blocks = build(&display);
+    let blocks = build(&display, scene);
     for step in 0..2 {
         if step == 1 {
             let (x, y, ..) = scene(1)[0];
@@ -303,13 +333,16 @@ fn check_scene<C: Expect + std::fmt::Debug>(
                 let (sx, sy) = (x - offset.0, y - offset.1);
                 let inside = (0..WIDTH as i32).contains(&sx) && (0..HEIGHT as i32).contains(&sy);
                 let expected = inside.then(|| {
-                    let (r, g, b) = scene_color(step, sx, sy);
+                    let mut point = sys::lv_point_t { x: sx, y: sy };
+                    // SAFETY: a live display, under the token.
+                    unsafe { sys::lv_display_rotate_point(display.as_ptr(), &mut point) };
+                    let (r, g, b) = scene_color(scene, step, point.x, point.y);
                     C::expected(r, g, b)
                 });
                 assert_eq!(
                     frame.at(x as u32, y as u32),
                     expected,
-                    "pixel ({x}, {y}), step {step}, format {format}, {mode:?}, offset {offset:?}"
+                    "pixel ({x}, {y}), step {step}, format {format}, {mode:?}, {rotation:?}, offset {offset:?}"
                 );
             }
         }
@@ -475,7 +508,7 @@ fn a_format_changed_by_a_raw_call_gives_a_format_error_and_draws_nothing() {
     // A target for `Rgb565`, on a display that raw code turned to I1.
     let i1 = sys::lv_color_format_t_LV_COLOR_FORMAT_I1;
     let display = lenient(&mut lv, &RGB565_CELL, Frame::new(), i1, RenderMode::Partial);
-    build(&display);
+    build(&display, scene);
     refresh(&display);
     let adapter = target(&RGB565_CELL, &mut lv);
     assert_eq!(adapter.target().drawn(), 0);
@@ -494,7 +527,7 @@ fn a_target_error_is_kept_until_take_error_and_counted() {
     frame.fail = vec![1, 3];
     let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
     let display = lenient(&mut lv, &RGB565_CELL, frame, format, RenderMode::Partial);
-    build(&display);
+    build(&display, scene);
     refresh(&display);
     let adapter = target(&RGB565_CELL, &mut lv);
     let calls = adapter.target().rectangles.len();
@@ -538,7 +571,7 @@ fn the_frame_end_function_runs_once_after_the_last_area() {
     .unwrap();
     // SAFETY: a live display, under the token.
     unsafe { sys::lv_display_set_color_format(display.as_ptr(), format) };
-    build(&display);
+    build(&display, scene);
     refresh(&display);
     let adapter = target(&RGB565_CELL, &mut lv);
     let calls = adapter.target().rectangles.len();
@@ -563,31 +596,128 @@ fn the_frame_end_function_runs_once_after_the_last_area() {
     delete(display, &mut lv);
 }
 
+const TURNS: [Rotation; 3] = [
+    Rotation::Degrees90,
+    Rotation::Degrees180,
+    Rotation::Degrees270,
+];
+
 #[test]
-fn a_rotated_display_gives_an_unsupported_error_and_draws_nothing() {
+fn a_rotated_display_draws_the_rotated_scene_in_every_color_format_and_mode() {
+    use sys::*;
+    fn every_mode<C: Expect + std::fmt::Debug>(
+        cell: &'static DisplayCell<Lenient<C>>,
+        format: lv_color_format_t,
+    ) {
+        for rotation in TURNS {
+            for mode in MODES {
+                check_scene_rotated(cell, format, mode, (0, 0), rotation);
+            }
+        }
+    }
+    every_mode(&RGB565_CELL, lv_color_format_t_LV_COLOR_FORMAT_RGB565);
+    every_mode(
+        &RGB565_CELL,
+        lv_color_format_t_LV_COLOR_FORMAT_RGB565_SWAPPED,
+    );
+    every_mode(&RGB888_CELL, lv_color_format_t_LV_COLOR_FORMAT_RGB888);
+    every_mode(&RGB888_CELL, lv_color_format_t_LV_COLOR_FORMAT_XRGB8888);
+    every_mode(&RGB666_CELL, lv_color_format_t_LV_COLOR_FORMAT_RGB888);
+    every_mode(&GRAY8_CELL, lv_color_format_t_LV_COLOR_FORMAT_L8);
+    every_mode(&BINARY_CELL, lv_color_format_t_LV_COLOR_FORMAT_I1);
+}
+
+#[test]
+fn the_top_left_block_of_the_scene_lands_where_lvgl_turns_it() {
+    // The block covers columns 2-15 and rows 3-8 of the rotated screen.
+    // `lv_display_rotate_area` (`lv_display.c:1366-1399`) gives, for the
+    // display of 64 × 40 pixels: at 90 degrees `(x, y) = (row, 39 - column)`,
+    // at 180 `(63 - column, 39 - row)` and at 270 `(63 - row, column)`. The
+    // expected places are computed by hand from those lines, not by LVGL's
+    // functions: (left, top, right, bottom) of the block on the panel.
+    let places = [
+        (Rotation::Degrees90, (3, 24, 8, 37)),
+        (Rotation::Degrees180, (48, 31, 61, 36)),
+        (Rotation::Degrees270, (55, 2, 60, 15)),
+    ];
+    let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+    for mode in MODES {
+        for (rotation, (left, top, right, bottom)) in places {
+            let mut guard = guard();
+            let mut lv = session(&mut guard);
+            let display = lenient(&mut lv, &RGB565_CELL, Frame::new(), format, mode);
+            display.set_rotation(&mut lv, rotation).unwrap();
+            build(&display, rotated_scene);
+            refresh(&display);
+            let frame = target(&RGB565_CELL, &mut lv).target();
+            let (r, g, b) = ORANGE;
+            let orange = Some(Rgb565::expected(r, g, b));
+            for y in 0..HEIGHT {
+                for x in 0..WIDTH {
+                    let inside = (left..=right).contains(&x) && (top..=bottom).contains(&y);
+                    // The white block covers the rest of the scene: only the
+                    // orange one is looked at.
+                    let color = frame.at(x, y);
+                    assert_eq!(
+                        color == orange,
+                        inside,
+                        "({x}, {y}), {rotation:?}, {mode:?}"
+                    );
+                }
+            }
+            delete(display, &mut lv);
+        }
+    }
+}
+
+#[test]
+fn a_rotation_with_a_display_offset_gives_an_unsupported_error_and_draws_nothing() {
     let mut guard = guard();
     let mut lv = session(&mut guard);
     let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
-    for rotation in [
-        Rotation::Degrees90,
-        Rotation::Degrees180,
-        Rotation::Degrees270,
-    ] {
-        let display = lenient(
-            &mut lv,
-            &RGB565_CELL,
-            Frame::new(),
-            format,
-            RenderMode::Partial,
-        );
-        display.set_rotation(&mut lv, rotation).unwrap();
-        build(&display);
-        refresh(&display);
-        let adapter = target(&RGB565_CELL, &mut lv);
-        assert_eq!(adapter.target().drawn(), 0, "{rotation:?}");
-        assert!(adapter.target().rectangles.is_empty());
-        assert!(adapter.failed_flushes() >= 1);
-        assert_eq!(adapter.take_error(), Some(TargetError::Unsupported));
-        delete(display, &mut lv);
+    for rotation in TURNS {
+        for mode in MODES {
+            let display = lenient(&mut lv, &RGB565_CELL, Frame::new(), format, mode);
+            display.set_rotation(&mut lv, rotation).unwrap();
+            // SAFETY: a live display, under the token.
+            unsafe { sys::lv_display_set_offset(display.as_ptr(), 6, 3) };
+            build(&display, rotated_scene);
+            refresh(&display);
+            let adapter = target(&RGB565_CELL, &mut lv);
+            assert_eq!(adapter.target().drawn(), 0, "{rotation:?}, {mode:?}");
+            assert!(adapter.target().rectangles.is_empty());
+            assert!(adapter.failed_flushes() >= 1);
+            assert_eq!(adapter.take_error(), Some(TargetError::Unsupported));
+            delete(display, &mut lv);
+        }
     }
+}
+
+#[test]
+fn a_display_turned_back_to_no_rotation_draws_again() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+    let display = lenient(
+        &mut lv,
+        &RGB565_CELL,
+        Frame::new(),
+        format,
+        RenderMode::Full,
+    );
+    // SAFETY: a live display, under the token.
+    unsafe { sys::lv_display_set_offset(display.as_ptr(), 6, 3) };
+    display.set_rotation(&mut lv, Rotation::Degrees90).unwrap();
+    build(&display, scene);
+    refresh(&display);
+    let adapter = target(&RGB565_CELL, &mut lv);
+    assert_eq!(adapter.target().drawn(), 0);
+    assert_eq!(adapter.take_error(), Some(TargetError::Unsupported));
+    // The refusal depends on the state of the display at each flush.
+    display.set_rotation(&mut lv, Rotation::Degrees0).unwrap();
+    refresh(&display);
+    let adapter = target(&RGB565_CELL, &mut lv);
+    assert!(adapter.target().drawn() >= (WIDTH * HEIGHT) as usize);
+    assert_eq!(adapter.take_error(), None);
+    delete(display, &mut lv);
 }
