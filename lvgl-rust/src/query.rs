@@ -7,7 +7,7 @@
 //! your area (`REFR_EXT_DRAW_SIZE`), and it reports the layers and draw
 //! tasks it renders (`DRAW_*`). The frames sending these codes keep
 //! pointers that ordinary shared calls could free or invalidate (a queued
-//! label draw task keeps `label->text`, `lv_label.c:945`; the refresh keeps
+//! label draw task keeps `label->text`, `lv_label.c:936`; the refresh keeps
 //! its layers, `lv_refr.c`), so shared handlers never run for them
 //! ([`handler_allowed`](crate::handler_allowed)).
 //!
@@ -164,7 +164,7 @@ impl QueryEvent<'_> {
     /// other code).
     pub fn ext_draw_size(&self) -> Option<ExtDrawSize<'_>> {
         // Sent with an `int32_t` on the sender's stack
-        // (`lv_obj_draw.c:434-435`); never sendable by safe code.
+        // (`lv_obj_draw.c:431-432`); never sendable by safe code.
         self.param(&[EventCode::REFR_EXT_DRAW_SIZE])
             .map(|size| ExtDrawSize {
                 size,
@@ -207,12 +207,16 @@ impl QueryEvent<'_> {
     }
 
     /// The draw task of a `DRAW_TASK_ADDED` event (`None` for any other
-    /// code, or when it was sent without one, as `lv_bar.c:549` does).
+    /// code, or when it was sent without one: LVGL 9.6.1 always sends a
+    /// task, but raw code can send the event with any parameter).
     pub fn draw_task(&self) -> Option<DrawTask<'_>> {
-        // Sent before the task is queued for a draw unit
-        // (`lv_draw.c:150-166`, `lv_draw_mask.c:69-76`): LVGL's renderers do
-        // not read it yet, and descriptor fields written here are what they
-        // will read.
+        // LVGL 9.6.1 sends the event from one place,
+        // `lv_draw_finalize_task_creation` (`lv_draw.c:150-154`), with the
+        // new task, before it evaluates the task for the draw units. LVGL's
+        // renderers do not read it yet, and descriptor fields written here
+        // are what they will read. Earlier versions also sent it without a
+        // task (`lv_bar.c`, `lv_draw_mask.c`): the NULL check stays for raw
+        // senders.
         self.param(&[EventCode::DRAW_TASK_ADDED])
             .map(|task| DrawTask {
                 task,
@@ -403,7 +407,7 @@ impl DrawTask<'_> {
     fn base(&self) -> *const sys::lv_draw_dsc_base_t {
         // SAFETY: a live task. Every draw descriptor starts with
         // `lv_draw_dsc_base_t` (LVGL writes `base->layer` through this cast,
-        // `lv_draw.c:140-141`).
+        // `lv_draw.c:132-133`).
         unsafe { sys::lv_draw_task_get_draw_dsc(self.raw()).cast() }
     }
 
