@@ -314,7 +314,7 @@ why = "an object built right after lv_obj_class_create_obj has that class"
 [event_policy.LV_EVENT_CREATE]
 handler = "none"
 sendable = "no"
-why = "sent by lv_obj_class_init_obj while the object is being built (lv_obj_class.c), before any handler can be registered; a fake CREATE reruns creation logic"
+why = "LVGL 9.6.1 sends CREATE to no object or display. Its only sender is outline_send_event (lv_freetype_outline.c:419), which calls the outline callback of a FreeType context with an lv_freetype_outline_event_param_t that the callback reads and writes. The case LV_EVENT_CREATE labels of lv_draw_sw_letter.c:345, lv_draw_vg_lite_label.c:642, lv_draw_nema_gfx_label.c:203 and lv_svg_render.c:2429 are in callbacks that lv_freetype_outline_add_event registers. A fake CREATE could not reach these callbacks, since an object handler receives no lv_freetype_outline_event_param_t"
 
 [event_policy.LV_EVENT_DELETE]
 sendable = "no"
