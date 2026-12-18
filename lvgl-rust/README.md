@@ -235,6 +235,7 @@ AddressSanitizer.
 - How-to guides: [configure LVGL](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/configure-lvgl.md),
   [share LVGL between threads](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/share-lvgl-between-threads.md),
   [write a display driver](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/write-a-display-driver.md),
+  [draw on an embedded-graphics display](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/draw-on-embedded-graphics-displays.md),
   [write an input driver](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/write-an-input-driver.md),
   [handle events](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/handle-events.md),
   [use the heap](https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/how-to-guides/use-the-heap.md),

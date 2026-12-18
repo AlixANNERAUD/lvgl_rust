@@ -28,6 +28,7 @@ changes are in [`AGENTS.md`](../AGENTS.md).
 | [Configure LVGL](how-to-guides/configure-lvgl.md) | Write the `lv_conf.h` and set the build variables lvgl-rust reads |
 | [Share LVGL between threads](how-to-guides/share-lvgl-between-threads.md) | Implement `LvglAccess` for the guard of your lock: hosted, bare metal or RTOS |
 | [Write a display driver](how-to-guides/write-a-display-driver.md) | Send rendered pixels to a screen with a `Flush` driver and `static` draw buffers |
+| [Draw on an embedded-graphics display](how-to-guides/draw-on-embedded-graphics-displays.md) | Show LVGL on a panel crate such as `mipidsi`, `st7735-lcd` or `ssd1306` with the `DrawTargetFlush` adapter, and look at it in a simulator |
 | [Write an input driver](how-to-guides/write-an-input-driver.md) | Connect a touch panel, mouse, keypad, encoder or buttons with a `Read` driver |
 | [Move input to a modal group](how-to-guides/move-input-to-a-modal-group.md) | Lend keypads and encoders to a dialog's group and give their previous groups back with an `InputScope` |
 | [Handle events](how-to-guides/handle-events.md) | Register Rust handlers and hand exclusive work to the next drain |
