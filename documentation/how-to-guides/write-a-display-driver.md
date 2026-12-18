@@ -52,8 +52,9 @@ impl Flush for Panel {
   let rows = &mut req.pixels()[skip..];
   ```
 
-  In partial mode, the slice ends with the last row of the area. In direct
-  and full modes, row `y` of the screen starts at `palette_len + y * stride`.
+  In partial mode, `rows` ends with the last row of the area. In direct and
+  full modes, row `y` of the screen starts `palette_len + y * stride` bytes
+  into `pixels()`.
 - `pixels()` is `&mut [u8]`. You may convert in place (swap bytes, rotate)
   before you send.
 - The driver must be `Send + 'static`. LVGL calls it from
