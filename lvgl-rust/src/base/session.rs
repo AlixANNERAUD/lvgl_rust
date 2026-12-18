@@ -19,10 +19,11 @@ use core::{marker::PhantomData, ops::Deref, ops::DerefMut, ptr::NonNull};
 /// The tick source ([`Lvgl::set_tick_cb`]) and the function of a
 /// [`ColorFilter`](crate::ColorFilter) must not create, lock or receive a
 /// value. LVGL calls them without a callback level, also from its log, its
-/// profiler, its draw threads and interrupt handlers, so [`Lvgl::enter`]
-/// cannot refuse a session started there. A lock that the caller of LVGL
-/// holds blocks such a call; a recursive lock or a value kept elsewhere does
-/// not.
+/// profiler, its draw threads and interrupt handlers. When raw code holds
+/// LVGL with no session, [`Lvgl::enter`] therefore cannot refuse a session
+/// started there. A lock that the caller of LVGL holds makes such a call wait,
+/// or deadlock on the same thread. A recursive lock does not, so the rule
+/// applies to it too.
 ///
 /// No value may ever be borrowed for `'static` by [`init`] or
 /// [`Lvgl::enter`] (a guard leaked with `Box::leak`, or kept in a `static`):
