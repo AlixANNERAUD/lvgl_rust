@@ -486,8 +486,9 @@ env = { DOCS_RS = "1", DEP_LV_CONFIG_PATH = "", RUSTDOCFLAGS = "-D warnings" }
 run = [
   "cargo doc --no-deps -p lvgl-rust-sys --no-default-features",
   "cargo doc --no-deps -p lvgl-rust",
-  # semver-checks documents every feature at once.
-  "cargo doc --no-deps -p lvgl-rust --features embedded-graphics",
+  # The features of `[package.metadata.docs.rs]`: keep them in step.
+  "cargo doc --no-deps -p lvgl-rust-sys --features shadcn-theme",
+  "cargo doc --no-deps -p lvgl-rust --features async,heap,allocator,fmt,defmt,debug-counters,growable-registry,external-class-policy,free-observer,deferred-delete,embedded-graphics",
 ]
 
 [tasks.check]
