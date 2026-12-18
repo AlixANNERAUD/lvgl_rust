@@ -11,7 +11,7 @@
 //! could then call a shared getter that reads the NULL label.
 //!
 //! The OBJ_ID hook `lv_obj_assign_id` runs at the end of
-//! `lv_obj_constructor` (`lv_obj.c:1510-1512`), the constructor of the
+//! `lv_obj_constructor` (`lv_obj.c:1514-1516`), the constructor of the
 //! root class, which runs first: the start of a construction is visible.
 //! Its end is not: after the last constructor, LVGL calls nothing that the
 //! crate defines. So the log keeps every object whose construction started

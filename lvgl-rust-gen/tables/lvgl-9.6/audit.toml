@@ -109,7 +109,7 @@ lv_obj_class_create_obj = "frees the new object only when allocating the parent'
 # its receiver (`consumes` is computed without these edges).
 [own_deletions.lv_msgbox_create]
 calls = ["lv_obj_delete"]
-why = "lv_obj_delete(obj) runs only when the content could not be allocated (lv_msgbox.c:126-131) and deletes obj, the message box created at :117 as a new child of the parent, never the parent: lv_obj_delete deletes obj and its children (lv_obj_tree.c:54-79, obj_delete_core :664-693), sending DELETE to the box and its content, which have no handler of the application yet, and only CHILD_CHANGED and CHILD_DELETED to the parent (:77-78), whose handlers reach no deleting sink (events.toml: deleting = false for these codes); the function then returns NULL"
+why = "lv_obj_delete(obj) runs only when the content could not be allocated (lv_msgbox.c:126-131) and deletes obj, the message box created at :117 as a new child of the parent, never the parent: lv_obj_delete deletes obj and its children (lv_obj_tree.c:54-79, obj_delete_core :673-702), sending DELETE to the box and its content, which have no handler of the application yet, and only CHILD_CHANGED and CHILD_DELETED to the parent (:77-78), whose handlers reach no deleting sink (events.toml: deleting = false for these codes); the function then returns NULL"
 
 # Globals emitted with a literal struct type (bitfields): their struct.
 [literal_globals]
@@ -457,7 +457,7 @@ regions = [
 holders = ["lv_event_send"]
 via = ["lv_display_add_event_cb", "lv_indev_add_event_cb"]
 check = "LVGL: lv_event_send uses its copy only when the event was marked deleted during the send (lv_event.c:145), which for displays and input devices only lv_display_delete and lv_indev_delete do (both exclusive)"
-why = "adding a handler to a display (lv_label_mark_need_refr_text, lv_label.c:1151) or an input device reallocates its list, but no shared code can delete the display or input device being sent to, so the stale copy is never used"
+why = "adding a handler to a display (lv_label_mark_need_refr_text, lv_label.c:1160) or an input device reallocates its list, but no shared code can delete the display or input device being sent to, so the stale copy is never used"
 
 # ---------------------------------------------------------------------------
 # Object identity: calls that cannot happen for the objects a caller passes.

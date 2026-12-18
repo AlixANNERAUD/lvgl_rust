@@ -5,4 +5,4 @@ why = "widgets/image/lv_image.c:533-534 only writes pivot->x and pivot->y from i
 
 [fn.lv_image_set_src]
 params.src = { kind = "retained", rust = "ImageSrc" }
-why = "lv_image.c:148-260: lv_image_src_get_type reads the first byte (lv_draw_image.c:206-233); an image descriptor is kept (line 208), a path or symbol copied (line 220). ImageSrc checks the first byte and is 'static, which covers both."
+why = "lv_image.c:148-260: lv_image_src_get_type reads the first byte (lv_draw_image.c:218-245); an image descriptor is kept (line 220), a path or symbol copied (line 232). ImageSrc checks the first byte and is 'static, which covers both."

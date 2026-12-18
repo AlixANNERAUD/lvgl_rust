@@ -125,7 +125,7 @@ mod label {
 
     impl Appender {
         /// Empties the label (`lv_label_ins_text` does nothing on static
-        /// text, `lv_label.c:727-728`).
+        /// text, `lv_label.c:736-737`).
         fn start(p: *mut sys::lv_obj_t) -> Result<Self, Error> {
             // SAFETY: shared access, a live label; LVGL copies the string.
             unsafe { sys::lv_label_set_text(p, c"".as_ptr()) };

@@ -77,7 +77,7 @@ impl<'cb> Event<'cb> {
             return None;
         }
         // SAFETY: for these codes LVGL passes the child or NULL
-        // (`lv_obj_class.c:131-132`, `lv_obj_tree.c:77, 112, 179-185`).
+        // (`lv_obj_class.c:131-132`, `lv_obj_tree.c:77, 112, 179-180, 192-194`).
         let child = unsafe { sys::lv_event_get_param(self.raw()) }.cast();
         if code == EventCode::CHILD_CREATED {
             // LVGL sends it after the constructors of the child have
@@ -162,7 +162,7 @@ impl<'cb> Event<'cb> {
 /// and layout codes, `DELETE`), plus codes registered with
 /// `lv_event_register_id` (only applications send them). Refused: query
 /// and draw codes, sent in the middle of layout or rendering (a queued
-/// label draw task keeps `label->text`, `lv_label.c:936`), which go to
+/// label draw task keeps `label->text`, `lv_label.c:945`), which go to
 /// restricted handlers instead ([`query_handler_allowed`](crate::query_handler_allowed));
 /// `CREATE`, sent before the object is complete; the codes that LVGL sends
 /// only to displays.
@@ -565,7 +565,7 @@ where
     // next drain: LVGL may still call this handler after DELETE (a DELETE
     // handler can send to an ancestor that trickles events down to the
     // object, `lv_obj_event.c:381-397`, until `lv_event_remove_all` runs
-    // after the DELETE send, `lv_obj_tree.c:673-688`).
+    // after the DELETE send, `lv_obj_tree.c:682-697`).
     unsafe {
         let block = sys::lv_event_get_user_data(e);
         let header = LvBox::<BoxedHandler, F>::header(block);
