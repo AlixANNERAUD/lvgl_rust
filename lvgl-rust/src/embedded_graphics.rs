@@ -1373,8 +1373,9 @@ mod tests {
     fn the_size_hint_counts_down_to_zero_for_every_rotation_and_shape() {
         let data = [0u8; 64];
         let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
-        // The first area has more columns than rows, the second more rows
-        // than columns (a run is one pixel long), and the third is one pixel.
+        // The first area has more columns than rows. The second has one
+        // column: its runs are one pixel long at 0 and 180 degrees, and it is
+        // one run of five pixels at 90 and 270 degrees. The third is one pixel.
         for (width, height) in [(3usize, 2usize), (1, 5), (1, 1)] {
             for rotation in ROTATIONS {
                 let source = Source {
