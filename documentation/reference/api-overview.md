@@ -472,7 +472,7 @@ Drivers get no token: they cannot touch objects.
 
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |
-| `trait Flush: Send + 'static` | `fn flush(&mut self, req: FlushRequest)`. Returning (or dropping `req`) frees the buffer. | - | - |
+| `trait Flush: Send + 'static` | `fn flush(&mut self, req: FlushRequest)`. Returning (or dropping `req`) frees the buffer. It runs inside a callback level: `Lvgl::enter` fails there with `Error::Reentrant`, also when raw code runs the refresh. | - | - |
 | `FlushRequest` | `area()`, `stride()`, `pixels() -> &mut [u8]`, `defer() -> FlushDone`. | - | - |
 | `FlushDone` | A deferred completion. It is `Send` and interrupt-safe: `ready()` (or drop) is one Release store. `ready()` does not touch LVGL's own flag. Complete it from an interrupt or another thread. Never complete it later on the thread that runs `timer_handler`. | none | - |
 | `DisplayCell<D>` | The driver and the crate's state of its display: an application `static` (`DisplayCell::new()` is `const`), claimed while in use. | - | - |

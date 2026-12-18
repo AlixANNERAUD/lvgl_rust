@@ -330,14 +330,27 @@ trigger more events. The crate bounds and polices this:
   Depth 0 must always mean that no LVGL call runs. Every callback that
   lvgl-rust gives to LVGL, and that can reach code that empties the log,
   enters a callback level first. These callbacks are: event, query and
-  display handlers, the event callbacks of custom classes, timers,
-  animations, subject observers, and the `DELETE` handler that
-  `Keyboard::set_textarea` adds. The other callbacks need no level. Some
-  of them call no such code: the scroll check of the tile view, the
-  `DELETE` handler of images, the `CHILD_CREATED` and `DELETE` handlers of
-  event queues, and the OBJ_ID hooks. The others run application code that
-  gets no `Lvgl` and no view: display and input drivers, wakers, the tick
-  source and the free observer.
+  display handlers, the event, query and draw functions of custom classes,
+  timers, animations, subject observers, the destructor of a custom class
+  state, the flush function of a display driver, and the `DELETE` handler
+  that `Keyboard::set_textarea` adds.
+
+  The destructor of a class state and the flush function run application
+  code that gets no `Lvgl` and no view. They need a level for another
+  reason. Raw code can start the call that runs them with no session, at
+  depth 0: it deletes an object, or it calls `lv_refr_now` or
+  `lv_timer_handler`. Without a level, the application code could call
+  `Lvgl::enter` and start a session while LVGL deletes an object or renders.
+  These two callbacks enter the level at any depth, and never skip it, since
+  LVGL waits for the end of a flush.
+
+  The other callbacks need no level. Some of them call no code that
+  empties the log: the scroll check of the tile view, the `DELETE` handler
+  of images, the `CHILD_CREATED` and `DELETE` handlers of event queues, and
+  the OBJ_ID hooks. The others run application code that gets no `Lvgl`
+  and no view: input drivers, wakers, the tick source and the free
+  observer. They can start a session at depth 0 while raw code holds LVGL.
+  Their levels are not yet in place.
 
   The check covers the constructors only. A create function, or another
   function that creates an object, can continue to set up the object
