@@ -16,8 +16,11 @@
 #![cfg(lvgl_rust_host_hooks)]
 
 use core::ffi::{c_char, c_int, c_void};
-use lvgl_rust::{Lvgl, LvglAccess, Obj, enums::EventCode, sys, widgets::TextArea};
-use std::sync::Mutex;
+use lvgl_rust::{Error, Lvgl, LvglAccess, Obj, enums::EventCode, sys, widgets::TextArea};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicU32, Ordering::Relaxed},
+};
 
 /// A sorted table of `(id, object)` pairs, allocated to its exact size.
 struct Table(Vec<(u32, usize)>);
@@ -70,13 +73,24 @@ fn set_id(object: *mut sys::lv_obj_t, id: u32) {
     }
 }
 
+/// Calls of `lvgl_rust_host_assign_id`, and those where `Lvgl::enter` failed
+/// with `Reentrant`.
+static ASSIGNS: AtomicU32 = AtomicU32::new(0);
+static ASSIGNS_REFUSED: AtomicU32 = AtomicU32::new(0);
+
 /// Called by the crate's `lv_obj_assign_id`. This host gives ids lazily, with
-/// `set_id`: nothing to do at the start of a construction.
+/// `set_id`: nothing to do at the start of a construction. It only tries to
+/// start a session, which the crate must refuse: the call runs inside a
+/// construction, also when raw code makes one with no session.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lvgl_rust_host_assign_id(
     _: *const sys::lv_obj_class_t,
     _: *mut sys::lv_obj_t,
 ) {
+    ASSIGNS.fetch_add(1, Relaxed);
+    if matches!(Lvgl::enter(&mut Guard), Err(Error::Reentrant)) {
+        ASSIGNS_REFUSED.fetch_add(1, Relaxed);
+    }
 }
 
 /// The targets of the `CHILD_CREATED` events the screen saw.
@@ -227,6 +241,19 @@ fn the_free_hook_sees_every_deletion_path() {
         .unwrap();
     TextArea::create(&mut lv.screen_active_mut().unwrap()).unwrap();
     assert_eq!(*TARGETS.lock().unwrap(), [None, Some(screen_address)]);
+
+    // A construction made by raw code with no crate session, at callback
+    // depth 0: the host's function still cannot start a session.
+    let (before, refused) = (ASSIGNS.load(Relaxed), ASSIGNS_REFUSED.load(Relaxed));
+    drop(lv);
+    // SAFETY: LVGL is initialized; the guard holds exclusive access and no
+    // session exists.
+    unsafe { sys::lv_obj_create(sys::lv_screen_active()) };
+    assert_eq!(ASSIGNS.load(Relaxed), before + 1);
+    assert_eq!(ASSIGNS_REFUSED.load(Relaxed), refused + 1);
+    // Every call, those made with a session too, was refused.
+    assert_eq!(ASSIGNS.load(Relaxed), ASSIGNS_REFUSED.load(Relaxed));
+    let lv = Lvgl::enter(&mut guard).expect("the level must end with the hook");
 
     // Objects still tagged when LVGL shuts down are released too.
     tag(at(&lv, a), 50);

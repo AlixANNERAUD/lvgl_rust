@@ -223,6 +223,18 @@ unsafe extern "C" fn push_trampoline<E: Copy + Send + 'static, const N: usize>(
     dispatch(e, &mut |event| unsafe { record(queue.0.get(), event) });
 }
 
+/// Wakes `waker` inside a callback level. A waker is application code (an
+/// executor's), and the deletion that calls it runs inside LVGL: raw code
+/// can delete the object with no session, at depth 0, where the waker could
+/// then start one. The level is never skipped: the waker is consumed here.
+/// (`record` wakes inside `dispatch`, which enters a level.) The caller
+/// runs in a callback of LVGL, so this thread holds access to it.
+fn wake_in_level(waker: Waker) {
+    // SAFETY: as above.
+    let _level = unsafe { crate::base::enter_unskippable() };
+    waker.wake();
+}
+
 unsafe extern "C" fn close_trampoline<E: Copy + Send + 'static, const N: usize>(
     e: *mut sys::lv_event_t,
 ) {
@@ -230,7 +242,7 @@ unsafe extern "C" fn close_trampoline<E: Copy + Send + 'static, const N: usize>(
     // but the waker's, after the borrow.
     let queue = unsafe { &*sys::lv_event_get_user_data(e).cast::<StaticQueue<E, N>>() };
     if let Some(waker) = unsafe { close(queue.0.get()) } {
-        waker.wake();
+        wake_in_level(waker);
     }
 }
 
@@ -468,7 +480,7 @@ unsafe extern "C" fn owned_delete_trampoline<E: Copy + Send + 'static, const N: 
     // (`lv_obj_event.c:431`) and is sent once (`is_deleting`,
     // `lv_obj_tree.c:675-679`).
     if let Some(waker) = unsafe { retire_queue::<E, N>(sys::lv_event_get_user_data(e)) } {
-        waker.wake();
+        wake_in_level(waker);
     }
 }
 

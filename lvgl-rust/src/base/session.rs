@@ -154,6 +154,13 @@ impl Lvgl {
     }
 
     /// Makes `f` LVGL's tick source instead of [`tick_inc`].
+    ///
+    /// LVGL calls `f` from many places: its timers, animations and input
+    /// devices, but also its log and profiler, which can run on another
+    /// thread or in an interrupt handler. The crate enters no callback level
+    /// around it (a level is a write to a counter that only the thread that
+    /// holds access to LVGL may make). `f` must therefore only read a clock:
+    /// it must not call LVGL or this crate, and it must not start a session.
     pub fn set_tick_cb(&mut self, f: extern "C" fn() -> u32) {
         // SAFETY: exclusive access; a safe `extern "C"` function pointer is a
         // valid tick callback.
@@ -241,12 +248,15 @@ pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
 /// application code without access to LVGL: the destructor of a custom class
 /// state (`custom_class.rs`), the flush callback of a display
 /// (`display.rs`), the release of drivers (`Display::try_delete` and
-/// `Indev::delete` drop a display driver or an input reader) and the drop of
-/// a boxed timer closure in the drain (`drop_boxed_timer`). Inside it,
-/// [`Lvgl::enter`] fails. The level is entered at any depth, so that no
-/// drop and no flush is skipped (LVGL waits for the end of a flush). At the
-/// largest depth the counter stays as it is (already non-zero), and `None`
-/// leaves it there.
+/// `Indev::delete` drop a display driver or an input reader), the drop of a
+/// boxed timer closure in the drain (`drop_boxed_timer`), the read function
+/// of an input device, the free observer, `lvgl_rust_host_assign_id`, the
+/// wakers that the `DELETE` handlers of event queues wake, the drop of a
+/// boxed handler closure during a deletion, and `DisplaySub::remove`.
+/// Inside it, [`Lvgl::enter`] fails. The level is entered at any depth, so
+/// that no drop and no flush is skipped (LVGL waits for the end of a flush).
+/// At the largest depth the counter stays as it is (already non-zero), and
+/// `None` leaves it there.
 ///
 /// # Safety
 ///

@@ -588,6 +588,11 @@ where
             (*header).doomed = true;
         }
         if (*header).doomed && (*header).busy == 0 {
+            // The closure is application code, dropped inside the deletion
+            // that raw code can start with no session, at depth 0: inside a
+            // callback level, `Lvgl::enter` fails in its `Drop`. The level
+            // is never skipped, since the closure must be dropped.
+            let _level = crate::base::enter_unskippable();
             core::ptr::drop_in_place(LvBox::<BoxedHandler, F>::value(block));
             crate::base::deferred::defer_free(block);
         }

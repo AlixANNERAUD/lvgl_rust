@@ -34,7 +34,7 @@ Widget-specific items exist only when the widget is enabled in
 | `Lvgl::enter(&mut guard) -> Result<Session, Error>` | Starts a session, then runs the drain (deferred requests, posted functions, deferred frees). It returns `Error::NotInitialized` before `init` or after `deinit`, and `Error::Reentrant` if a session is active or a callback is running. | guard | - |
 | `Lvgl::timer_handler(&mut self) -> u32` | Drain, `lv_timer_handler`, drain again. Returns the milliseconds until the next timer. | exclusive | - |
 | `tick_inc(ms: u32)` | Advances the tick counter of the crate. It uses `fetch_add` where the target has 32-bit atomic read-modify-write. Otherwise it uses a load and a store (`thumbv6m`, `riscv32imc`), and concurrent callers may lose ticks. | none | - |
-| `Lvgl::set_tick_cb(&mut self, f: extern "C" fn() -> u32)` | Replaces the crate's tick source. | exclusive | - |
+| `Lvgl::set_tick_cb(&mut self, f: extern "C" fn() -> u32)` | Replaces the crate's tick source. LVGL also calls `f` from its log and profiler, on any thread: `f` must only read a clock, and must not call LVGL or the crate. The crate enters no callback level around it. | exclusive | - |
 | `Lvgl::deinit(session) -> Result<(), Error>` | Drains, then calls `lv_deinit` (deletes every object). It is terminal: `init` and `enter` fail afterwards. | session | - |
 | `unsafe Lvgl::assume<'a>() -> &'a mut Lvgl` | Exclusive access without a session, for interop with raw code. | caller's guarantee | - |
 | `unsafe Lvgl::enter_callback() -> Option<DepthGuard>` | Enters a callback level for raw C callbacks that call safe code. It returns `None` at `LVGL_RUST_MAX_CALLBACK_DEPTH` (counted as `skipped` with `debug-counters`). | caller's guarantee | - |
@@ -212,7 +212,7 @@ handle.
 
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |
-| `Lvgl::set_free_observer(&mut self, fn(Freed)) -> Result<(), Error>` | The crate calls the observer for every tracked object that LVGL frees, on every deletion path, from the OBJ_ID free hook. There is no event callback for each object. The observer runs inside LVGL's object destructor, without access to LVGL or the crate. `set_free_observer` returns `Error::Busy` if an observer is already installed. | exclusive | 4 B of `.bss` (32-bit) |
+| `Lvgl::set_free_observer(&mut self, fn(Freed)) -> Result<(), Error>` | The crate calls the observer for every tracked object that LVGL frees, on every deletion path, from the OBJ_ID free hook. There is no event callback for each object. The observer runs inside LVGL's object destructor, inside a callback level, without access to LVGL or the crate. `set_free_observer` returns `Error::Busy` if an observer is already installed. | exclusive | 4 B of `.bss` (32-bit) |
 | `Lvgl::take_free_observer(&mut self) -> Option<fn(Freed)>` | Removes the installed observer and returns it. | exclusive | - |
 | `Freed` | `handle(&self) -> Handle<Obj>` (dead once the observer returns), `object(&self) -> *mut lv_obj_t` (a key, never dereferenced). | - | - |
 
@@ -323,7 +323,7 @@ shape when it is made (a compile error in a `static`).
 | `Scale::set_text_src(&self, Option<&'static ScaleLabels>)` | Labels the major ticks (`None`: their values). | - |
 | `GradDsc::new(dir: GradDir, stops: &[lv_grad_stop_t])` | A horizontal or vertical gradient (`GradDir::Horizontal`, `GradDir::Vertical`). | 1 to `LV_GRADIENT_MAX_STOPS` stops |
 | `TransitionDsc::new(props: &'static [StyleProp], path: AnimPath, time_ms, delay_ms)` | A style transition. | `props` ends with `StyleProp::END`, only there |
-| `ColorFilter::new(filter)`, `ColorFilter::shade()` | A color filter. `shade()` is `lv_color_filter_shade` of LVGL. The filter may run on a draw thread. | - |
+| `ColorFilter::new(filter)`, `ColorFilter::shade()` | A color filter. `shade()` is `lv_color_filter_shade` of LVGL. The filter may run on a draw thread: it must not call LVGL or the crate, and the crate enters no level around it. | - |
 
 Grid layouts: only `ObjMut::set_grid_dsc_array` sets the grid layout,
 together with both templates. Every other layout setter refuses
@@ -530,7 +530,7 @@ that adds them to the screens loaded later. See
 
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |
-| `trait Read: Send + 'static` | `fn read(&mut self, data: &mut IndevData)`. | - | - |
+| `trait Read: Send + 'static` | `fn read(&mut self, data: &mut IndevData)`. It runs inside a callback level: `Lvgl::enter` fails there with `Error::Reentrant`, also when raw code runs `lv_timer_handler` with no session. | - | - |
 | `IndevData` | `set_pressed(bool)`, `set_point(x, y)`, `set_key(u32)`, `set_button(id: u32)`, `set_steps(i16)`, `set_continue_reading(bool)`. | - | - |
 | `IndevKind` | `Pointer`, `Keypad`, `Encoder`, `Button`. | - | - |
 | `IndevCell<R>` | The reader in an application `static`, claimed while in use. | - | - |
@@ -640,7 +640,7 @@ Needs `#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM` in `lv_conf.h`
 
 | Item | What it is |
 | --- | --- |
-| `unsafe trait LvglAllocator: Sync` | `alloc(&self, size) -> *mut u8`, `unsafe realloc(&self, ptr, new_size)`, `unsafe free(&self, ptr)`. Blocks aligned to a pointer. |
+| `unsafe trait LvglAllocator: Sync` | `alloc(&self, size) -> *mut u8`, `unsafe realloc(&self, ptr, new_size)`, `unsafe free(&self, ptr)`. Blocks aligned to a pointer. The functions run inside every LVGL call and before the initialisation: they must not call LVGL or the crate. The crate enters no callback level around them. |
 | `SizedHeader<A>(pub A)` | Adapts a `GlobalAlloc`: each block starts with a pointer-sized header holding its size. |
 | `lvgl_allocator!(HEAP)` | Defines the functions LVGL calls with `LV_STDLIB_CUSTOM` (`lv_malloc_core`, `lv_realloc_core`, `lv_free_core`, `lv_mem_init`, `lv_mem_deinit`, `lv_mem_add_pool`, `lv_mem_remove_pool`, `lv_mem_monitor_core`, `lv_mem_test_core`) over a `static` implementing `LvglAllocator`. Use it once, in the binary. |
 

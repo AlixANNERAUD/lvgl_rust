@@ -158,7 +158,7 @@ the caller sees it.
 | Returned by | `Reentrant` | `NotInitialized` |
 | --- | --- | --- |
 | `init` | LVGL is already initialised, or a session or a callback is active. | After `Lvgl::deinit`. |
-| `Lvgl::enter` | A session is active, or a callback is running (a recursive lock). A callback is an event, query or display handler, a timer or animation callback, a subject observer, an event, query or draw function of a custom class, the drop of a class state, the drop of a display driver or of an input reader (in `Display::try_delete` and `Indev::delete`), or `Flush::flush`. | Before `init`, or after `Lvgl::deinit`. |
+| `Lvgl::enter` | A session is active, or a callback is running (a recursive lock). A callback is an event, query or display handler, a timer or animation callback, a subject observer, an event, query or draw function of a custom class, the drop of a class state, the drop of a display driver or of an input reader (in `Display::try_delete` and `Indev::delete`), `Flush::flush`, `Read::read`, the free observer, a waker woken by the deletion of an object with an event queue, the drop of a boxed handler closure (by a deletion or by `DisplaySub::remove`), the drop of a boxed timer closure, or `lvgl_rust_host_assign_id`. The tick source, the allocator and a `ColorFilter` are not callbacks of the crate: they must not start a session. | Before `init`, or after `Lvgl::deinit`. |
 
 `next_event` returns `None` with the guard when `Lvgl::enter` fails.
 

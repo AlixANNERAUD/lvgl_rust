@@ -233,8 +233,12 @@ impl DisplaySub {
                 sys::lv_display_remove_event(d, i);
                 // Nothing runs the handler any more, and no handler runs
                 // now (exclusive access): the closure goes at once.
+                // The drop is application code inside a callback level, so
+                // that `Lvgl::enter` fails there, also when `lv` comes from
+                // `Lvgl::assume`.
                 #[cfg(feature = "heap")]
                 if let Some(retire) = self.retire {
+                    let _level = crate::base::enter_unskippable();
                     retire(block);
                 }
                 return Ok(());
@@ -395,6 +399,8 @@ where
             (*header).doomed = true;
         }
         if (*header).doomed && (*header).busy == 0 {
+            // As in `event.rs`: application code inside a callback level.
+            let _level = crate::base::enter_unskippable();
             ptr::drop_in_place(LvBox::<BoxedHandler, F>::value(block));
             crate::base::deferred::defer_free_display_block(block);
         }

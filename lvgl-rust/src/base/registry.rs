@@ -698,6 +698,13 @@ impl Registry {
         }
         #[cfg(lvgl_rust_free_observer)]
         if let Some(observer) = OBSERVER.0.get() {
+            // The observer is application code and runs inside LVGL's
+            // destructor, which raw code can start with no session, at depth
+            // 0. Inside a level, `Lvgl::enter` fails there. The level is
+            // never skipped: the host must see every freed object. The
+            // free hook runs on the thread that holds access to LVGL.
+            // SAFETY: as above.
+            let _level = unsafe { super::enter_unskippable() };
             observer(super::free_observer::Freed::new(self.raw(index), o));
         }
         if slot.has(OWNED) {

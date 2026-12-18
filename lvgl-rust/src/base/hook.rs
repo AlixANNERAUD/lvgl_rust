@@ -41,8 +41,13 @@ pub(crate) unsafe extern "C" fn lv_obj_assign_id(class: *const lv_obj_class_t, o
     super::construction::started(class, obj);
     #[cfg(lvgl_rust_host_hooks)]
     // SAFETY: the application's function has the contract of
-    // `lv_obj_assign_id`, with the same arguments.
+    // `lv_obj_assign_id`, with the same arguments. It runs inside a
+    // construction that raw code can start with no session, at depth 0, so
+    // it runs inside a callback level: `Lvgl::enter` fails there. The
+    // level is never skipped, since the host gives every object an id. LVGL
+    // runs the hook on the thread that holds access to it.
     unsafe {
+        let _level = super::enter_unskippable();
         lvgl_rust_host_assign_id(class, obj)
     };
 }
