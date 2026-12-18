@@ -476,6 +476,7 @@ Drivers get no token: they cannot touch objects.
 | `FlushRequest` | `area()`, `stride()`, `pixels() -> &mut [u8]`, `defer() -> FlushDone`. | - | - |
 | `FlushDone` | A deferred completion. It is `Send` and interrupt-safe: `ready()` (or drop) is one Release store. `ready()` does not touch LVGL's own flag. Complete it from an interrupt or another thread. Never complete it later on the thread that runs `timer_handler`. | none | - |
 | `DisplayCell<D>` | The driver and the crate's state of its display: an application `static` (`DisplayCell::new()` is `const`), claimed while in use. | - | - |
+| `DisplayCell::driver_mut<'a>(&'a self, &'a mut Lvgl) -> Option<&'a mut D>` | The driver of the display that claimed the cell. It returns `None` while the cell is unclaimed: before `Display::create` and after `Display::try_delete`. A display that claims the cell again gives its own driver. The reference borrows the exclusive access, so no LVGL call (and no flush) runs while the application keeps it. A pending deferred flush does not prevent the call. A boxed display (`create_boxed`) has no cell and no accessor. | exclusive | - |
 | `DrawBuf<const BYTES: usize>` | A draw buffer `static`, aligned to `LV_DRAW_BUF_ALIGN`, claimed by the display using it. | - | `BYTES` and a claim flag |
 | `DrawBuffers` | `single(&'static DrawBuf<N>)`, `double(&'static DrawBuf<N>, &'static DrawBuf<M>)` (LVGL uses the smaller size). | - | - |
 | `RenderMode` | `Partial`, `Direct`, `Full`. | - | - |

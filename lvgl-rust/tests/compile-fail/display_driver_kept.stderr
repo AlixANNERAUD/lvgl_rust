@@ -1,0 +1,9 @@
+error[E0499]: cannot borrow `*lv` as mutable more than once at a time
+  --> tests/compile-fail/display_driver_kept.rs:17:5
+   |
+16 |     let driver = CELL.driver_mut(lv);
+   |                                  -- first mutable borrow occurs here
+17 |     lv.timer_handler();
+   |     ^^ second mutable borrow occurs here
+18 |     let _ = driver;
+   |             ------ first borrow later used here

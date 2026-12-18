@@ -391,6 +391,12 @@ What the suites cover:
   raw `lv_refr_now` and `lv_timer_handler` with no session, and a session
   starts again after the flush. Fails without the level of
   `flush_trampoline`.
+- `lvgl-rust/tests/display_driver_access.rs`: `DisplayCell::driver_mut`:
+  `None` while unclaimed, the driver after `create` (a change through it
+  reaches the next flush, also with a deferred flush pending), `None` after
+  `try_delete` (the driver dropped once), and the new driver in a reused
+  cell. The compile-fail case `display_driver_kept` rejects a reference
+  kept across `Lvgl::timer_handler`.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
@@ -1135,6 +1141,12 @@ review the `access.toml` and `events.toml` diffs.
   code can run a refresh at depth 0 with no session, so without the level
   safe driver code could start a session there. The deferred completion
   (`FlushDone`) touches only the atomic flag and needs no level.
+  `DisplayCell::driver_mut(&self, &mut Lvgl)` rests on that: the driver is
+  touched only by `flush_trampoline` (inside an LVGL call, in a callback
+  level), `create` and `try_delete` (both `&mut Lvgl`), and `release_cell`
+  drops it before it clears `claimed`. Keep every new access to the driver
+  under `&mut Lvgl`, and never give a boxed display an accessor without a
+  stored type identity.
 - **Diagnostic counters.** `counters::count` is the only way to bump
   them, a load and a store like the registry (no read-modify-write), and
   it compiles to nothing without `debug-counters`. Count only what the

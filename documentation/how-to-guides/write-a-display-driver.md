@@ -117,6 +117,25 @@ with `display.try_delete(&mut lv)`. This call deletes the screens of the
 display, drops the driver and releases the cell and the buffers. While a
 flush is pending, it fails with `Error::Busy` and gives the display back.
 
+To read or change the driver after the creation, call
+`PANEL.driver_mut(&mut lv)`. It returns `Some(&mut Panel)` while the cell is
+claimed, and `None` before `Display::create` and after `try_delete`. For
+example, a driver can keep the first error of a transfer, and the
+application can read it in its main loop:
+
+```rust
+if let Some(panel) = PANEL.driver_mut(&mut lv) {
+    // read an error that `flush` stored, reset the panel, ...
+    let _ = panel;
+}
+```
+
+The reference borrows `lv`. You cannot call `lv.timer_handler()` or any other
+method that needs `&mut Lvgl` while you keep it, so no flush can run
+meanwhile. A flush that you deferred does not prevent the call: the
+completion (`FlushDone`) never touches the driver. Displays on LVGL's heap
+(`Display::create_boxed`) have no cell and no accessor.
+
 ### 4. Complete flushes from DMA or an interrupt (optional)
 
 To return from `flush` before the transfer ends, call

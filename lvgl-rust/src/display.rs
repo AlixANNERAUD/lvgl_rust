@@ -395,6 +395,41 @@ impl<D> DisplayCell<D> {
             driver: UnsafeCell::new(MaybeUninit::uninit()),
         }
     }
+
+    /// The driver of the display that claimed this cell, or `None` while the
+    /// cell is unclaimed: before [`Display::create`], and after
+    /// [`Display::try_delete`] (the driver was dropped). A cell that a new
+    /// display claimed gives the new driver.
+    ///
+    /// The reference borrows `lv` exclusively, so no LVGL call, and so no
+    /// flush, runs while it lives. A flush that a [`FlushDone`] still
+    /// holds open does not touch the driver: the driver is reachable then.
+    /// Boxed displays ([`Display::create_boxed`]) have no cell and no such
+    /// accessor.
+    pub fn driver_mut<'a>(&'a self, lv: &'a mut Lvgl) -> Option<&'a mut D> {
+        let _ = lv;
+        if !self.core.claimed.get() {
+            return None;
+        }
+        // SAFETY: `claimed` is set by `install`, after `create` wrote the
+        // driver, and cleared by `release_cell`, after it dropped the
+        // driver, both under `&mut Lvgl`: a claimed cell holds an initialised
+        // driver. Nothing else reaches the driver while the returned
+        // reference lives:
+        // - `flush_trampoline` runs only inside an LVGL call, and no LVGL
+        //   call can run while `lv` is borrowed: safe code needs `&mut Lvgl`
+        //   or a session for each call, event handlers only get `&Lvgl`, and
+        //   no session can start inside a callback (`flush` runs in a
+        //   callback level, so a driver cannot start one either). Raw code
+        //   that calls LVGL while this reference lives breaks the contract
+        //   of `Lvgl::assume` and the `LvglAccess` guard;
+        // - `create` and `try_delete` take `&mut Lvgl`;
+        // - `FlushDone` stores only the atomic `flushing` flag of the core,
+        //   never the driver;
+        // - the claimed flag is read here under the token, so no thread
+        //   changes it meanwhile.
+        Some(unsafe { &mut *self.driver.get().cast::<D>() })
+    }
 }
 
 impl<D> Default for DisplayCell<D> {
