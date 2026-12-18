@@ -83,8 +83,8 @@ The session gives two kinds of access, like `&` and `&mut`.
 A view is a reference to a zero-sized type (`Obj` wraps an empty
 `UnsafeCell`) placed at the address of the object. A view is a plain
 pointer. A call through a view is the FFI call and nothing else. The
-benchmark measures the same time, 1.8 ns, for `obj.set_ext_click_area(v)`
-and for the raw `lv_obj_set_ext_click_area(p, v)` (see
+benchmark measures about the same time for `obj.set_ext_click_area(v)`
+(1.6 ns) and for the raw `lv_obj_set_ext_click_area(p, v)` (1.7 ns; see
 [the measurements](../reference/overhead.md)). The lifetime of a view is
 the borrow of the `Lvgl` that it came from. A view cannot outlive the
 session. It cannot survive any exclusive call either: the borrow checker
