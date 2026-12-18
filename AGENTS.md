@@ -56,7 +56,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust/conf/lv_conf.h` | Second vendored configuration, with the OBJ_ID hooks the crate needs (handles and the construction log). |
 | `lvgl-rust/build.rs` | Checks the `-sys` build (linked, OBJ_ID config) and writes `config.rs` (`LVGL_RUST_HANDLE_SLOTS`, `LVGL_RUST_MAX_CALLBACK_DEPTH`). |
 | `lvgl-rust/size-gate/` | Firmware and script (`gate.sh`) checking lvgl-rust's footprint on thumbv6m and riscv32imc. |
-| `lvgl-rust/examples/` | `first_application.rs` (the program of the tutorial, with assertions on what LVGL drew) and `desktop.rs` (a scripted desktop shell); `mise run example` runs both. |
+| `lvgl-rust/examples/` | `first_application.rs` (the program of the tutorial, with assertions on what LVGL drew), `desktop.rs` (a scripted desktop shell) and `embedded_graphics.rs` (feature `embedded-graphics`: the screen of the tutorial on a `SimulatorDisplay<Rgb565>` through `DrawTargetFlush`, with assertions on the pixels and an optional PNG file); `mise run example` runs all three. |
 | `lvgl-rust/benches/overhead.rs` | Benchmark of lvgl-rust against the raw calls (`harness = false`), with assertions on type sizes; writes Markdown tables with `LVGL_RUST_OVERHEAD_OUTPUT=<dir>`. `overhead_adapter.rs` is the benchmark of the embedded-graphics adapter, and `support/mod.rs` holds what the two share. |
 | `lvgl-rust/benches/overhead-report.sh` | Runs the benchmark and the size gate and writes `documentation/reference/overhead.md` (`mise run overhead`). |
 | `lvgl-rust-gen/src/` | Generator: parses `bindings.rs` (`parse.rs`) and the headers (`headers.rs`), loads the tables (`tables.rs`), classifies every function (`classify.rs`) and emits `gen.rs` (`emit.rs`). |
@@ -472,6 +472,15 @@ What the suites cover:
   tested: the vendored configuration has
   `LV_DRAW_TRANSFORM_USE_MATRIX 0`, so with `LV_USE_CHECK_ARG 1`
   `lv_display_set_matrix_rotation` returns at once (`lv_display.c:1130`).
+- `lvgl-rust/examples/embedded_graphics.rs` (feature `embedded-graphics`,
+  `mise run example`): the program of the tutorial on a
+  `SimulatorDisplay<Rgb565>` through `DrawTargetFlush`. It clicks the button
+  three times and asserts that no flush failed, that the button is drawn and
+  that the label shows pixels. Given a path, it saves the target as a PNG
+  file (`OutputImage::save_png`). The simulator is a dev-dependency with
+  `default-features = false`: no SDL, so CI runs it. The SDL window is in
+  `documentation/how-to-guides/draw-on-embedded-graphics-displays.md` only,
+  as a snippet that no job builds. Keep the example and that guide in step.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
@@ -610,7 +619,9 @@ What the suites cover:
   CI, and the page says so. That page is generated: never edit it by
   hand. Rerun the task, on a clean commit, when a change moves the
   numbers (the core, the trampolines, the registry, a size budget), and
-  update the figures other pages quote from it.
+  update the figures other pages quote from it (the Performance section of
+  `how-to-guides/draw-on-embedded-graphics-displays.md` quotes the adapter
+  rows).
 
 Rules for integration tests:
 
