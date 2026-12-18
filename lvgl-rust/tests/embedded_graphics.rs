@@ -395,8 +395,9 @@ fn pixels_land_in_the_target_in_every_color_format_and_mode() {
 #[test]
 fn a_display_offset_moves_the_areas_in_the_target_and_not_in_the_buffer() {
     // Direct and full modes hold the whole screen: the position of an area in
-    // the buffer is the area minus the offset. LVGL rounds I1 areas to byte boundaries
-    // before the offset (`lv_refr.c:313-318`): it only moves the rectangle in the target.
+    // the buffer is the area minus the offset. LVGL rounds I1 areas to byte
+    // boundaries before the offset (`lv_refr.c:313-318`): it only moves the
+    // rectangle in the target.
     let (rgb565, i1) = (
         sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565,
         sys::lv_color_format_t_LV_COLOR_FORMAT_I1,
@@ -584,13 +585,19 @@ fn the_frame_end_function_runs_once_after_the_last_area() {
     let adapter = target(&RGB565_CELL, &mut lv);
     assert_eq!(adapter.target().ends.len(), 2);
     assert_eq!(adapter.target().ends[1], adapter.target().rectangles.len());
-    // It runs after a failed area too, and its error is kept.
+    // The frame end function runs after a failed last area too. Only the
+    // first error is kept, so the error of the area is returned. The index of
+    // the last area assumes that each refresh draws the same areas: the check
+    // of `ends[2]` below proves it.
+    let per_refresh = adapter.target().ends[1] - adapter.target().ends[0];
     adapter.target_mut().end_fails = true;
-    let last = adapter.target().rectangles.len();
+    let last = adapter.target().rectangles.len() + per_refresh - 1;
     adapter.target_mut().fail = vec![last];
     refresh(&display);
     let adapter = target(&RGB565_CELL, &mut lv);
     assert_eq!(adapter.target().ends.len(), 3);
+    // The failed call was the last area of the refresh.
+    assert_eq!(adapter.target().ends[2], last + 1);
     assert_eq!(adapter.failed_flushes(), 2);
     assert_eq!(adapter.take_error(), Some(TargetError::Target(Fault(last))));
     delete(display, &mut lv);

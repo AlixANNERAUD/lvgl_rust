@@ -249,7 +249,13 @@ pub mod walk {
         /// The bit of the first pixel in the buffer, if every pixel of the
         /// area, and every row of it, lies inside `data` for pixels of
         /// `bits` bits. An area with no pixel (width or height 0) is
-        /// refused: `Pixels` would never end for a width of 0.
+        /// refused: it has no first pixel to check.
+        ///
+        /// The fields come from the state of the display and the draw
+        /// buffer, which raw code can change, so no value is trusted: every
+        /// product and sum is checked, and the last bit is checked against
+        /// the length of `data` before any pixel is read. After this check
+        /// every read of the walk lies inside `data`.
         fn origin(&self, bits: usize) -> Option<usize> {
             if self.width == 0 {
                 return None;
@@ -259,7 +265,10 @@ pub mod walk {
                 .y
                 .checked_mul(row_bits)?
                 .checked_add(self.x.checked_mul(bits)?)?;
+            // The area must not cross the end of a row into the next one.
             let end_of_row = self.x.checked_add(self.width)?.checked_mul(bits)?;
+            // The bit after the last pixel. `checked_sub(1)` refuses a
+            // height of 0.
             let last = self
                 .height
                 .checked_sub(1)?
@@ -276,7 +285,10 @@ pub mod walk {
             let corner = self.origin(bits)?;
             let row_bits = self.stride.checked_mul(8)?;
             // From the first column to the last, and from the first row to
-            // the last.
+            // the last. `corner + across`, `corner + down` and
+            // `corner + across + down` are at most the end of the area that
+            // `origin` checked, so these sums cannot overflow. They are
+            // checked all the same.
             let across = self.width.checked_sub(1)?.checked_mul(bits)?;
             let down = self.height.checked_sub(1)?.checked_mul(row_bits)?;
             let forward = |bits| Step { back: false, bits };
@@ -315,6 +327,13 @@ pub mod walk {
     }
 
     /// The colors of an area, in the order of a `Walk`.
+    ///
+    /// `left` is the number of colors not yet given. It starts at
+    /// `inner_len × outer_len`, falls by one for each color and ends the
+    /// iterator at 0, so the iterator gives exactly that many colors and its
+    /// size hint is exact. `column` is the index of the next color in its
+    /// run, `run_start` the bit where the run began and `bit` the bit of the
+    /// next color.
     struct Pixels<'a, C, D> {
         data: &'a [u8],
         walk: Walk,
@@ -1307,6 +1326,86 @@ mod tests {
             ));
             assert_eq!(target.hint, (2, Some(2)), "{rotation:?}");
             assert_eq!(target.count, 2);
+        }
+    }
+
+    /// A target that reads the colors one by one and notes the size hint
+    /// before each `next` call and after the iterator ended.
+    struct Stepwise {
+        hints: Vec<(usize, Option<usize>)>,
+    }
+
+    impl OriginDimensions for Stepwise {
+        fn size(&self) -> Size {
+            Size::new(1000, 1000)
+        }
+    }
+
+    impl DrawTarget for Stepwise {
+        type Color = Rgb565;
+        type Error = ();
+
+        fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(&mut self, _: I) -> Result<(), ()> {
+            panic!("the adapter calls fill_contiguous");
+        }
+
+        fn fill_contiguous<I: IntoIterator<Item = Rgb565>>(
+            &mut self,
+            _: &Rectangle,
+            colors: I,
+        ) -> Result<(), ()> {
+            let mut colors = colors.into_iter();
+            loop {
+                self.hints.push(colors.size_hint());
+                if colors.next().is_none() {
+                    break;
+                }
+            }
+            // After the end, the iterator stays at its end.
+            for _ in 0..2 {
+                assert!(colors.next().is_none());
+                self.hints.push(colors.size_hint());
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn the_size_hint_counts_down_to_zero_for_every_rotation_and_shape() {
+        let data = [0u8; 64];
+        let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+        // The first area has more columns than rows. The second has one
+        // column: its runs are one pixel long at 0 and 180 degrees, and it is
+        // one run of five pixels at 90 and 270 degrees. The third is one pixel.
+        for (width, height) in [(3usize, 2usize), (1, 5), (1, 1)] {
+            for rotation in ROTATIONS {
+                let source = Source {
+                    data: &data,
+                    stride: 8,
+                    x: 0,
+                    y: 0,
+                    width,
+                    height,
+                    rotation,
+                };
+                let (panel_width, panel_height) = rotated_size(rotation, width, height);
+                let rectangle =
+                    Rectangle::new(Point::new(0, 0), Size::new(panel_width, panel_height));
+                let mut target = Stepwise { hints: Vec::new() };
+                assert!(matches!(
+                    Rgb565::fill(&mut target, format, &rectangle, &source),
+                    Ok(Ok(()))
+                ));
+                let count = width * height;
+                // One hint before each color, one before the `next` call
+                // that ends the iterator, and two after the end.
+                let expected: Vec<(usize, Option<usize>)> = (0..=count)
+                    .rev()
+                    .map(|left| (left, Some(left)))
+                    .chain([(0, Some(0)); 2])
+                    .collect();
+                assert_eq!(target.hints, expected, "{rotation:?} {width}x{height}");
+            }
         }
     }
 
