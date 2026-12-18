@@ -207,12 +207,16 @@ impl QueryEvent<'_> {
     }
 
     /// The draw task of a `DRAW_TASK_ADDED` event (`None` for any other
-    /// code, or when it was sent without one, as `lv_bar.c:549` does).
+    /// code, or when it was sent without one: LVGL 9.6.1 always sends a
+    /// task, but raw code can send the event with any parameter).
     pub fn draw_task(&self) -> Option<DrawTask<'_>> {
-        // Sent before the task is queued for a draw unit
-        // (`lv_draw.c:146-162`, `lv_draw_mask.c:69-76`): LVGL's renderers do
-        // not read it yet, and descriptor fields written here are what they
-        // will read.
+        // LVGL 9.6.1 sends the event from one place,
+        // `lv_draw_finalize_task_creation` (`lv_draw.c:150-154`), with the
+        // new task, before it evaluates the task for the draw units. LVGL's
+        // renderers do not read it yet, and descriptor fields written here
+        // are what they will read. Earlier versions also sent it without a
+        // task (`lv_bar.c`, `lv_draw_mask.c`): the NULL check stays for raw
+        // senders.
         self.param(&[EventCode::DRAW_TASK_ADDED])
             .map(|task| DrawTask {
                 task,
