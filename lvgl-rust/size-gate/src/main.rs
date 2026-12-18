@@ -245,5 +245,12 @@ mod firmware {
     }
 }
 
+// Host builds (`mise run clippy-safe`) compile an empty program. The
+// dependency stays in the manifest, since the build script needs the metadata
+// of `lvgl-rust` and the firmware uses the crate. This line marks it as used
+// so that Cargo's `unused_dependencies` lint does not warn on the host.
+#[cfg(not(target_os = "none"))]
+use lvgl_rust as _;
+
 #[cfg(not(target_os = "none"))]
 fn main() {}
