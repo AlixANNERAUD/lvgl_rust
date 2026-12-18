@@ -43,13 +43,44 @@ impl Flush for Panel {
   palette for an indexed format (see below). In direct and full modes it is
   the whole buffer, rows of the screen.
 - For an indexed color format (I1, I2, I4 and I8), `pixels()` starts with
-  the palette that LVGL reserves: 8, 16, 64 or 1024 bytes. The rows start
-  after it. Skip it with `&mut req.pixels()[palette..]`. In partial mode the
-  slice then ends with the last row of the area.
+  the palette that LVGL reserves. `req.palette_len()` gives its size: 8, 16,
+  64 or 1024 bytes. For the other formats it is 0. The rows start after the
+  palette. Read the length first, then skip the palette:
+
+  ```rust
+  let skip = req.palette_len();
+  let rows = &mut req.pixels()[skip..];
+  ```
+
+  In partial mode the slice then ends with the last row of the area. In
+  direct and full modes, row `y` of the screen starts at
+  `palette_len + y * stride`.
 - `pixels()` is `&mut [u8]`. You may convert in place (swap bytes, rotate)
   before you send.
 - The driver must be `Send + 'static`. LVGL calls it from
   `Lvgl::timer_handler`, with the lock held.
+
+A `FlushRequest` also describes the pixels, so that a driver does not read
+this from the display with raw calls:
+
+| Method | Value |
+| --- | --- |
+| `color_format()` | The color format of the pixels (`lv_color_format_t`). Compare it with the `sys::lv_color_format_t_LV_COLOR_FORMAT_*` constants. |
+| `palette_len()` | The palette bytes at the start of `pixels()`: 8, 16, 64 or 1024 for I1, I2, I4 and I8, otherwise 0. |
+| `is_last()` | `true` for the last area of the refresh. Send a frame end command to the panel, or swap a frame buffer, after that flush. |
+| `rotation()` | The `Rotation` of the display (`Degrees0`, `Degrees90`, `Degrees180` or `Degrees270`). |
+| `rotated_area()` | `area()` on the panel, after `lv_display_rotate_area`. The same as `area()` without rotation. |
+
+LVGL renders in the coordinates of the rotated screen and does not rotate
+the pixels, with one exception: when `LV_DRAW_TRANSFORM_USE_MATRIX` is 1 and
+the application calls `lv_display_set_matrix_rotation`, LVGL rotates the
+pixels with the matrix of the layer (`lv_refr.c:1002-1058`). In direct and
+full modes the buffer then has the original resolution (`lv_refr.c:916-919`).
+Without matrix rotation, and with `Display::set_rotation`, the driver sends
+the pixels to `rotated_area()` in the order that the rotation needs. Setting the
+orientation in the panel is simpler when the panel supports it: create the
+display with the rotated resolution and keep `Rotation::Degrees0`.
+`rotated_area()` rotates `area()` as it is, offset included.
 
 To refuse the color formats that the driver cannot send, implement
 `Flush::accepts_format`. It has no `self`. It returns `true` for every
@@ -75,8 +106,9 @@ step 5 call it. See the errors in steps 3 and 5.
 `lv_display_create` sets the color format of a new display to
 `LV_COLOR_FORMAT_DEFAULT` (`lvgl-rust-sys/lvgl/src/display/lv_display.c:93`).
 A driver that refuses this format (for example one that accepts only
-`LV_COLOR_FORMAT_RGB565_SWAPPED`) can never create a display, unless `lv_conf.h` or a
-`color_depth_*` feature sets a default format that the driver accepts.
+`LV_COLOR_FORMAT_RGB565_SWAPPED`) can never create a display, unless
+`lv_conf.h` or a `color_depth_*` feature sets a default format that the
+driver accepts.
 
 ### 2. Declare the cell and the draw buffers as statics
 

@@ -372,7 +372,7 @@ unsafe fn restore(lv: &mut Lvgl, index: usize) {
             continue;
         };
         // Other kinds keep their group field: `lv_indev_set_group` ignores
-        // them (`lv_indev.c:473-479`).
+        // them (`lv_indev.c:477-483`).
         if !matches!(view.kind(), Some(IndevKind::Keypad | IndevKind::Encoder)) {
             continue;
         }

@@ -165,7 +165,7 @@ fn fill<C: CustomClass>(e: &DrawEvent<'_, C>, color: sys::lv_color_t, area: sys:
     let mut descriptor = MaybeUninit::<sys::lv_draw_fill_dsc_t>::uninit();
     // SAFETY: `lv_draw_fill_dsc_init` writes every field. The layer is live
     // during the event; the descriptor holds no pointer, and LVGL copies it
-    // into the task (`lv_draw_rect.c:94-96`).
+    // into the task (`lv_draw_rect.c:94-101`).
     unsafe {
         sys::lv_draw_fill_dsc_init(descriptor.as_mut_ptr());
         let mut descriptor = descriptor.assume_init();
@@ -481,7 +481,7 @@ mod drawing {
     /// A swatch in a parent. A raw handler redraws the screen while LVGL
     /// sends `DELETE` to the parent or to the swatch. `lv_obj_delete`
     /// invalidates the object, and `obj_delete_core` marks it before it
-    /// sends `DELETE` (`lv_obj_tree.c:60, 670-673`): the swatch is redrawn
+    /// sends `DELETE` (`lv_obj_tree.c:60, 679-682`): the swatch is redrawn
     /// while it, or its ancestor, is being deleted.
     fn redraw_during_deletion(delete_parent: bool) {
         let mut guard = guard();

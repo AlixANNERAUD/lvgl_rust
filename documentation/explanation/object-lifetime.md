@@ -154,7 +154,7 @@ LVGL tell it. With `LV_USE_OBJ_ID 1` and `LV_USE_OBJ_ID_BUILTIN 0` in
   the object has no slot. The crate assigns ids when safe code first
   takes a handle. `lv_obj_assign_id` runs at the end of the root
   constructor, before the constructors of the subclasses
-  (`lv_obj.c:1515`). It logs the object, so that handlers get no view of it
+  (`lv_obj.c:1519`). It logs the object, so that handlers get no view of it
   while its constructors may run (see
   [Event handlers](event-handlers.md#re-entrancy)).
 - `lv_obj_free_id` runs at the end of the destructor of every object, on
@@ -288,7 +288,7 @@ operations that leave it with pointers to freed memory:
 - a display keeps pointers to its three layers and deletes them again in
   `lv_display_delete`;
 - LVGL keeps pointers to children of the system layer: the cursor of a
-  pointer device (`lv_indev.c:465`, read at `785-787`) and the labels of
+  pointer device (`lv_indev.c:469`, read at `789-791`) and the labels of
   the performance and memory monitors (`lv_sysmon.c:107`);
 - widgets keep pointers to some of their children (the label of a text
   area; the header, title, footer and content of a message box);
@@ -343,7 +343,7 @@ raw code points to, so the rule covers all of them:
   object into it. Such a child could never be deleted again, because it
   looks like the others. LVGL makes one exception: a dropdown on an
   overlay inside the layer makes LVGL create its list as a direct child
-  of the layer (`lv_dropdown.c:602`, `775`). The list is a direct child
+  of the layer (`lv_dropdown.c:610`, `783`). The list is a direct child
   like the others, so safe code cannot delete it, and LVGL deletes it with
   the dropdown;
 - objects deeper in the tree belong to the application, because LVGL
