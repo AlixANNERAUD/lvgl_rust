@@ -118,7 +118,7 @@ run = [
   "cargo llvm-cov clean --workspace",
   "cargo llvm-cov --no-report -p lvgl-rust-sys --lib --test build_config",
   "cargo llvm-cov --no-report -p lvgl-rust-gen",
-  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf cargo llvm-cov --no-report -p lvgl-rust --features async,heap,fmt",
+  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf cargo llvm-cov --no-report -p lvgl-rust --features async,heap,fmt,embedded-graphics",
   "cargo llvm-cov report --lcov --output-path coverage.lcov",
 ]
 
@@ -216,8 +216,8 @@ run = [
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 4480 deferred-delete",
   # The firmware builds without `async` and `heap`: check they compile for
   # both targets too, with `growable-registry`.
-  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/size-gate/features cargo check -q -p lvgl-rust --features async,heap,growable-registry --target thumbv6m-none-eabi",
-  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/size-gate/features cargo check -q -p lvgl-rust --features async,heap,growable-registry --target riscv32imc-unknown-none-elf",
+  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/size-gate/features cargo check -q -p lvgl-rust --features async,heap,growable-registry,embedded-graphics --target thumbv6m-none-eabi",
+  "DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust/conf CARGO_TARGET_DIR=target/size-gate/features cargo check -q -p lvgl-rust --features async,heap,growable-registry,embedded-graphics --target riscv32imc-unknown-none-elf",
 ]
 
 [tasks.overhead]
@@ -253,12 +253,12 @@ cargo update
 cargo check -p lvgl-rust-sys -p lvgl-rust -p lvgl-rust-gen
 cargo check -p lvgl-rust-gen --features cli
 DEP_LV_CONFIG_PATH={{config_root}}/lvgl-rust-sys/conf cargo check -p lvgl-rust-sys --all-features
-cargo check -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,free-observer,growable-registry,deferred-delete,external-class-policy,shadcn-theme
+cargo check -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,free-observer,growable-registry,deferred-delete,external-class-policy,shadcn-theme,embedded-graphics
 cargo check -p lvgl-rust --features async,heap,deferred-delete,views-only,host-object-ids
 sed 's/^#define LV_USE_STDLIB_MALLOC .*/#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM/' lvgl-rust/conf/lv_conf.h > target/msrv/allocator-conf/lv_conf.h
 DEP_LV_CONFIG_PATH={{config_root}}/target/msrv/allocator-conf cargo check -p lvgl-rust --features allocator,heap
 cargo check -p lvgl-rust-sys -p lvgl-rust --target wasm32-unknown-unknown
-cargo check -p lvgl-rust-sys -p lvgl-rust --target riscv32imc-unknown-none-elf --features lvgl-rust/growable-registry
+cargo check -p lvgl-rust-sys -p lvgl-rust --target riscv32imc-unknown-none-elf --features lvgl-rust/growable-registry,lvgl-rust/embedded-graphics
 """
 
 # lvgl-rust builds lvgl-rust-sys with its own configuration (OBJ_ID hooks
@@ -270,8 +270,8 @@ env.RUSTFLAGS = "-D warnings"
 env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 env.CARGO_TARGET_DIR = "target/safe"
 run = [
-  "cargo clippy -p lvgl-rust -p lvgl-rust-size-gate --all-targets --features lvgl-rust/async,lvgl-rust/heap,lvgl-rust/fmt,lvgl-rust/defmt,lvgl-rust/debug-counters,lvgl-rust/free-observer",
-  "cargo clippy -p lvgl-rust --all-targets --features async,heap,fmt,growable-registry",
+  "cargo clippy -p lvgl-rust -p lvgl-rust-size-gate --all-targets --features lvgl-rust/async,lvgl-rust/heap,lvgl-rust/fmt,lvgl-rust/defmt,lvgl-rust/debug-counters,lvgl-rust/free-observer,lvgl-rust/embedded-graphics",
+  "cargo clippy -p lvgl-rust --all-targets --features async,heap,fmt,growable-registry,embedded-graphics",
 ]
 
 [tasks.test-safe]
@@ -282,8 +282,8 @@ env.CARGO_TARGET_DIR = "target/safe"
 # Both registries, each with the diagnostic features; the free observer with
 # the fixed one.
 run = [
-  "cargo test -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,free-observer",
-  "cargo test -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,growable-registry",
+  "cargo test -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,free-observer,embedded-graphics",
+  "cargo test -p lvgl-rust --features async,heap,fmt,defmt,debug-counters,growable-registry,embedded-graphics",
 ]
 
 [tasks.test-external-classes]
@@ -337,8 +337,8 @@ run = [
   "cargo clippy -p lvgl-rust --all-targets --features defmt,debug-counters",
   "cargo test -p lvgl-rust",
   # `growable-registry` has no effect without a registry.
-  "cargo clippy -p lvgl-rust --all-targets --features async,heap,growable-registry",
-  "cargo test -p lvgl-rust --features async,heap,growable-registry",
+  "cargo clippy -p lvgl-rust --all-targets --features async,heap,growable-registry,embedded-graphics",
+  "cargo test -p lvgl-rust --features async,heap,growable-registry,embedded-graphics",
   "cargo test -p lvgl-rust --features defmt,debug-counters --test counters",
   # `lvgl-rust-sys/conf` has no OBJ_ID hooks: the build must fail and say
   # what to add.
@@ -360,7 +360,7 @@ env.ASAN_OPTIONS = "detect_leaks=0"
 run = [
   "mkdir -p target/asan-conf",
   "sed 's/^#define LV_USE_STDLIB_MALLOC .*/#define LV_USE_STDLIB_MALLOC LV_STDLIB_CLIB/' lvgl-rust/conf/lv_conf.h > target/asan-conf/lv_conf.h",
-  "cargo test -p lvgl-rust --features async,heap,fmt --target \"$(rustc -vV | sed -n 's/^host: //p')\"",
+  "cargo test -p lvgl-rust --features async,heap,fmt,embedded-graphics --target \"$(rustc -vV | sed -n 's/^host: //p')\"",
   "cargo run -q -p lvgl-rust --example desktop --target \"$(rustc -vV | sed -n 's/^host: //p')\"",
 ]
 
@@ -379,8 +379,8 @@ description = "Test lvgl-rust with 16-bit color, and with 32-bit color and the s
 env.RUSTFLAGS = "-D warnings"
 env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 run = [
-  "CARGO_TARGET_DIR=target/matrix-16 cargo test -q -p lvgl-rust --features color_depth_16,async,heap,fmt",
-  "CARGO_TARGET_DIR=target/matrix-32 cargo test -q -p lvgl-rust --features color_depth_32,shadcn-theme,async,heap,fmt",
+  "CARGO_TARGET_DIR=target/matrix-16 cargo test -q -p lvgl-rust --features color_depth_16,async,heap,fmt,embedded-graphics",
+  "CARGO_TARGET_DIR=target/matrix-32 cargo test -q -p lvgl-rust --features color_depth_32,shadcn-theme,async,heap,fmt,embedded-graphics",
 ]
 
 [tasks.test-compile-fail]
@@ -423,6 +423,8 @@ run = [
   "cargo miri test -p lvgl-rust --lib --no-default-features --features heap",
   "cargo miri test -p lvgl-rust --lib --no-default-features --features growable-registry,free-observer",
   "cargo miri test -p lvgl-rust --lib --no-default-features --features deferred-delete deferred_delete",
+  # The adapter has no `unsafe` code: its tests run here at almost no cost.
+  "cargo miri test -p lvgl-rust --lib --no-default-features --features embedded-graphics embedded_graphics",
 ]
 
 [tasks.loom]
@@ -468,6 +470,8 @@ env = { DOCS_RS = "1", DEP_LV_CONFIG_PATH = "", RUSTDOCFLAGS = "-D warnings" }
 run = [
   "cargo doc --no-deps -p lvgl-rust-sys --no-default-features",
   "cargo doc --no-deps -p lvgl-rust",
+  # semver-checks documents every feature at once.
+  "cargo doc --no-deps -p lvgl-rust --features embedded-graphics",
 ]
 
 [tasks.check]
