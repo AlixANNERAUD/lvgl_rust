@@ -400,8 +400,10 @@ What the suites cover:
   boxed, `cfg_attr(panic = "abort", ignore)`): `catch_unwind` around
   `try_delete` and `Indev::delete` catches the panic, `driver_mut` gives
   `None`, a new `create` claims the cell, and the level ends. The cell
-  tests fail without the guard of `release_cell`; the boxed test needs
-  `mise run test-asan` or `miri` to see a leaked block.
+  tests fail without the guard of `release_cell`. The boxed test checks
+  only the panic and the drop count: no suite sees a leaked block there
+  (`test-asan` sets `detect_leaks=0`, and Miri runs only the library
+  tests).
 - `lvgl-rust/tests/display_driver_access.rs`: `DisplayCell::driver_mut`:
   `None` while unclaimed, the driver after `create` (a change through it
   reaches the next flush, also with a deferred flush pending), `None` after

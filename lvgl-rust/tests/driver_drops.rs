@@ -364,8 +364,9 @@ fn a_boxed_driver_whose_drop_panics_is_freed() {
     let mut lv = start(&mut guard);
     PANIC_DROPS.store(0, Relaxed);
 
-    // The block is freed by the unwind: `mise run test-asan` and Miri see a
-    // leak or a use of a freed block.
+    // `LvBox::free` frees the block during the unwind. This test checks
+    // only the panic and the drop count: `mise run test-asan` does not
+    // report leaks (`detect_leaks=0`), and Miri does not run this file.
     let display = Display::create_boxed(
         &mut lv,
         PanickingPanel::new(),
