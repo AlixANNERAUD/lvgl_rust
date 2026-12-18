@@ -21,6 +21,12 @@ free-observer = ["lvgl-rust/free-observer"]
 # section (single-threaded, no interrupts: nothing to mask).
 deferred-delete = ["lvgl-rust/deferred-delete", "dep:critical-section"]
 
+# A display with a driver that sends nothing: the baseline for
+# `embedded-graphics`, which creates the same display with the adapter
+# (`DrawTargetFlush`) over a target that discards its pixels.
+display = []
+embedded-graphics = ["lvgl-rust/embedded-graphics"]
+
 [dependencies]
 lvgl-rust = { path = ".." }
 critical-section = { version = "1.2.0", optional = true }

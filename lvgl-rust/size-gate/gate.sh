@@ -2,7 +2,7 @@
 # Size gate for lvgl-rust: builds the firmware in this directory for an
 # embedded target and checks the crate's footprint in the linked image.
 #
-#   gate.sh <target> <slots> <text budget in bytes> [firmware features: defmt, debug-counters, growable-registry, deferred-delete]
+#   gate.sh <target> <slots> <text budget in bytes> [firmware features: defmt, debug-counters, growable-registry, deferred-delete, display, embedded-graphics]
 #
 # Checks: the registry static is 8·N + 24 bytes in .bss (8 bytes with N = 0;
 # 4·(16 − log2 N) + 8 more with growable-registry, whose firmware brings a
@@ -56,7 +56,37 @@ fail() {
 hooks='lv_obj_assign_id|lv_obj_free_id|lv_obj_set_id|lv_obj_id_compare|lv_obj_stringify_id'
 # "address size type name", sized symbols only, one line per address.
 symbols=$("$nm" -S -C "$elf" | awk 'NF >= 4' | sort -u -k1,1)
-crate=$(grep -E "^\S+ \S+ \S (<)?lvgl_rust::|^\S+ \S+ \S ($hooks)$" <<<"$symbols" || true)
+# Which symbols are the crate's code. Crate code is:
+#   - a symbol whose name starts with `lvgl_rust::` or `<lvgl_rust::`;
+#   - the OBJ_ID hooks (C functions);
+#   - `<X as lvgl_rust::Trait>::method` where `X` is not a type of the
+#     firmware (`lvgl_rust_size_gate::`). This is the crate's impl of its own
+#     trait for a foreign type, for example `fill` of `TargetColor` for
+#     `Rgb565`, instantiated for the firmware's target;
+#   - `<lvgl_rust_size_gate::X as lvgl_rust::Trait>::method` where the
+#     firmware does not write `method` itself. This is a default method of a
+#     crate trait, instantiated for a firmware type (`accepts_format` of
+#     `Flush`): the instantiation is the crate's cost.
+# The methods that the firmware writes for the crate's traits are firmware
+# code and stay out: list them in `firmware_methods` (space separated), or the
+# gate counts them as crate code and fails on its budget.
+# The firmware's impls of foreign traits (`<Null as DrawTarget>::...`) and its
+# own functions are never counted, whatever they instantiate.
+firmware_methods='flush'
+crate=$(awk -v hooks="^($hooks)$" -v methods=" $firmware_methods " '
+    {
+        name = $0
+        sub(/^[^ ]+ [^ ]+ [^ ]+ /, "", name)
+        if (name ~ /^<?lvgl_rust::/ || name ~ hooks) { print; next }
+        if (name !~ /^<.* as lvgl_rust::/) next
+        owner = substr(name, 2)
+        sub(/ as lvgl_rust::.*/, "", owner)
+        if (owner !~ /^lvgl_rust_size_gate::/) { print; next }
+        method = name
+        sub(/^<[^>]* as lvgl_rust::[^>]*>::/, "", method)
+        sub(/[:<(].*/, "", method)
+        if (index(methods, " " method " ") == 0) print
+    }' <<<"$symbols")
 
 if [ "$slots" = 0 ]; then expected_reg=8; else expected_reg=$((8 * slots + 24)); fi
 # growable-registry: a 4-byte pointer per possible chunk (16 - log2 N) and

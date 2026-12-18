@@ -273,7 +273,7 @@ The drain does its work in this order:
 
 When nothing is pending, the drain is one
 load of `any_req` and a few cheap checks. The benchmark measures a whole
-session at 6.7 ns ([measurements](../reference/overhead.md)).
+session at 5.7 ns ([measurements](../reference/overhead.md)).
 
 `Obj::delete_later` and `clean_later` are how shared code, event
 handlers in particular, delete objects. They run the structural checks

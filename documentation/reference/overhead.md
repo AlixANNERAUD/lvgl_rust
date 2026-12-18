@@ -13,9 +13,9 @@ explains where the costs come from.
 | Machine | Apple CPU (model not reported), 8 cores, aarch64, virtualised (qemu) |
 | System | Debian GNU/Linux 13 (trixie), Linux 6.12.118+deb13-arm64 |
 | Compiler | rustc 1.100.0 (0ef1bc386 2026-11-09) |
-| LVGL | 9.6.0 |
-| Commit | `lvgl-rust-v0.3.2+lvgl.9.6.0-19-g342d055` |
-| Date | 2026-12-03 |
+| LVGL | 9.6.1 |
+| Commit | `lvgl-rust-gen-v0.3.2-34-g9f64176` |
+| Date | 2026-12-18 |
 
 ## Time per operation
 
@@ -30,25 +30,61 @@ that step.
 
 | Operation | lvgl-rust | Raw `lvgl_rust::sys` | lvgl-rust, ns | Raw, ns | Difference, ns |
 | --- | --- | --- | ---: | ---: | ---: |
-| Start and end a session (nothing pending) | `Lvgl::enter` + drop | nothing | 6.7 (min 6.2) | 0 | +6.7 |
-| Shared setter through a view | `obj.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 2.0 (min 1.8) | 2.0 (min 1.8) | +0.1 |
-| Resolve a handle, then a shared setter | `handle.get(&lv)?.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 4.2 (min 3.9) | 2.0 (min 1.8) | +2.2 |
+| Start and end a session (nothing pending) | `Lvgl::enter` + drop | nothing | 5.7 (min 5.7) | 0 | +5.7 |
+| Shared setter through a view | `obj.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 1.8 (min 1.8) | 1.8 (min 1.8) | -0.0 |
+| Resolve a handle, then a shared setter | `handle.get(&lv)?.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 3.7 (min 3.7) | 1.9 (min 1.8) | +1.9 |
 | Resolve a `Handle<Obj>` (no class check) | `Handle<Obj>::get` | nothing (keep the pointer) | 2.6 (min 2.5) | 0 | +2.6 |
-| Resolve a `Handle<Label>` (class check) | `Handle<Label>::get` | nothing (keep the pointer) | 3.1 (min 3.0) | 0 | +3.1 |
-| Exclusive access through a handle | `Handle<Obj>::get_mut` | nothing (keep the pointer) | 2.5 (min 2.4) | 0 | +2.5 |
-| Create and delete an object | `Obj::create(&mut parent)`, then `lv.edit(..)` + `ObjMut::delete` | `lv_obj_create` + `lv_obj_delete` | 1522.6 (min 1414.4) | 1363.6 (min 1258.5) | +159.0 |
-| Create an object, take a handle, delete it | `Obj::create(..)?.handle()`, then `get_mut` + `delete` | `lv_obj_create` + `lv_obj_delete` | 1440.6 (min 1359.5) | 1310.7 (min 1248.2) | +129.9 |
-| Owned object dropped, deleted by the drain | `Obj::create_owned` + drop, drained by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 2118.0 (min 1584.8) | 1615.6 (min 1248.5) | +502.4 |
-| Deferred deletion | `lv_obj_create`, `delete_later` + drain by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1593.1 (min 1465.3) | 1291.3 (min 1206.9) | +301.8 |
-| Event to a handler without captures | `obj.on(code, \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback from `lv_obj_add_event_cb` | 19.2 (min 18.5) | 17.0 (min 16.4) | +2.2 |
-| Event to a handler with 4 bytes of data | `obj.on_with(code, data, \|e, data\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 21.2 (min 20.2) | 19.2 (min 18.2) | +2.0 |
-| Event to a boxed closure (feature `heap`) | `obj.on_boxed(code, move \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 22.3 (min 21.1) | 19.0 (min 18.4) | +3.3 |
-| Safe send to a handler without captures | `obj.send_event(SafeEventCode::READY)` to an `on` handler | `lv_obj_send_event` to an `extern "C"` callback | 20.5 (min 18.9) | 17.5 (min 16.4) | +3.0 |
-| Posted function | `lv.post(f, data)` + drain by the next `Lvgl::enter` | calling `f` directly | 8.3 (min 8.1) | 2.0 (min 2.0) | +6.3 |
-| Timer handler, nothing pending | `lv.timer_handler()` | `lv_timer_handler()` | 26.4 (min 24.6) | 20.9 (min 18.6) | +5.5 |
+| Resolve a `Handle<Label>` (class check) | `Handle<Label>::get` | nothing (keep the pointer) | 3.1 (min 3.1) | 0 | +3.1 |
+| Exclusive access through a handle | `Handle<Obj>::get_mut` | nothing (keep the pointer) | 2.5 (min 2.5) | 0 | +2.5 |
+| Create and delete an object | `Obj::create(&mut parent)`, then `lv.edit(..)` + `ObjMut::delete` | `lv_obj_create` + `lv_obj_delete` | 1385.5 (min 1351.5) | 1221.0 (min 1191.4) | +164.5 |
+| Create an object, take a handle, delete it | `Obj::create(..)?.handle()`, then `get_mut` + `delete` | `lv_obj_create` + `lv_obj_delete` | 1347.7 (min 1275.3) | 1184.3 (min 1129.6) | +163.4 |
+| Owned object dropped, deleted by the drain | `Obj::create_owned` + drop, drained by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1633.4 (min 1450.0) | 1272.4 (min 1127.2) | +361.0 |
+| Deferred deletion | `lv_obj_create`, `delete_later` + drain by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1413.1 (min 1402.3) | 1132.2 (min 1126.6) | +280.9 |
+| Event to a handler without captures | `obj.on(code, \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback from `lv_obj_add_event_cb` | 18.1 (min 18.0) | 16.1 (min 16.0) | +2.0 |
+| Event to a handler with 4 bytes of data | `obj.on_with(code, data, \|e, data\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 19.4 (min 19.3) | 17.5 (min 17.3) | +2.0 |
+| Event to a boxed closure (feature `heap`) | `obj.on_boxed(code, move \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 20.2 (min 19.9) | 17.5 (min 17.3) | +2.7 |
+| Safe send to a handler without captures | `obj.send_event(SafeEventCode::READY)` to an `on` handler | `lv_obj_send_event` to an `extern "C"` callback | 18.7 (min 18.6) | 16.1 (min 16.0) | +2.6 |
+| Posted function | `lv.post(f, data)` + drain by the next `Lvgl::enter` | calling `f` directly | 6.9 (min 6.9) | 1.9 (min 1.9) | +5.0 |
+| Timer handler, nothing pending | `lv.timer_handler()` | `lv_timer_handler()` | 22.9 (min 22.6) | 18.7 (min 18.6) | +4.2 |
 
 The rows that drain (`Owned` dropped, `delete_later`, `post`) start and end
 one session per operation, so they include the first row's cost.
+
+### Display refresh through the embedded-graphics adapter
+
+The benchmark `overhead_adapter` (release profile, feature
+`embedded-graphics`, same configuration and method, with batches of 3 000
+or 30 000 refreshes) uses two displays of 128 × 64 pixels (RGB565, partial
+render mode, one draw buffer that holds the whole screen). They show the
+same scene: a background and two blocks. Each row invalidates an area and
+calls `lv_refr_now`, so each time includes the rendering of LVGL and the
+flush. Both drivers receive the same area:
+
+- `DrawTargetFlush` draws it on an in-memory `DrawTarget` of `Rgb565`
+  colors with one `fill_contiguous` call. The target writes each color
+  into a frame of bytes.
+- The hand-written `Flush` copies the bytes of the draw buffer into the
+  same frame, row by row. For the display turned by 90 degrees it copies
+  one pixel at a time, so the row of the turned display compares the
+  adapter with a slow baseline.
+
+The benchmark checks that both drivers receive the same number of pixels
+and write the same frame. The difference column is what the adapter adds
+to the work of the hand-written driver: it reads each pixel, decodes it to
+a color and passes it through an iterator to the target. A panel driver
+converts each color again and sends the bytes over a bus, which comes on
+top. The adapter does not overlap rendering and transfer, as
+[`FlushRequest::defer`](../how-to-guides/write-a-display-driver.md) does.
+
+| Refresh | Pixels | `DrawTargetFlush`, ns | Hand-written `Flush`, ns | Difference, ns | Difference per pixel, ns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Whole screen, no rotation | 8192 | 9729.5 (min 9527.9) | 2671.0 (min 2626.4) | +7059 | +0.86 |
+| One block of 24 × 12 pixels, no rotation | 288 | 1761.6 (min 1748.2) | 1411.6 (min 1396.5) | +350 | +1.22 |
+| Whole screen, turned by 90 degrees | 8192 | 9597.9 (min 9524.2) | 7609.9 (min 7540.8) | +1988 | +0.24 |
+
+| Type | Bytes on this host (64-bit) | Bytes on 32-bit targets | Holds |
+| --- | ---: | ---: | --- |
+| `DrawTargetFlush<T>`, `T` with no data | 24 | 16 | a frame end function, the first error and a failure count; plus the size of `T` |
 
 ## Memory
 
@@ -65,19 +101,23 @@ the budget.
 
 | Target | Configuration | Crate .bss, B | Crate .data, B | Crate code, B | Code budget, B | Firmware text, B | Firmware data, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 228 | 0 | 5182 | 5184 | 242736 | 80 | 66304 | 2.1 % |
-| `thumbv6m-none-eabi` | views only | 84 | 0 | 3070 | 3072 | 240080 | 80 | 66160 | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 228 | 0 | 6478 | 6496 | 267292 | 80 | 66304 | 2.4 % |
-| `riscv32imc-unknown-none-elf` | views only | 84 | 0 | 3756 | 3776 | 264088 | 80 | 66160 | 1.4 % |
-| `thumbv6m-none-eabi` | 16 handle slots, `defmt`, `debug-counters` | 236 | 0 | 5250 | 5264 | 242830 | 80 | 66312 | 2.2 % |
-| `thumbv6m-none-eabi` | views only, `debug-counters` | 92 | 0 | 3098 | 3120 | 240128 | 80 | 66168 | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots, `debug-counters` | 236 | 0 | 6608 | 6624 | 267456 | 80 | 66312 | 2.5 % |
-| `thumbv6m-none-eabi` | 16 handle slots, `growable-registry` | 284 | 0 | 5802 | 5824 | 247928 | 80 | 70460 | 2.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots, `growable-registry` | 284 | 0 | 7708 | 7728 | 268616 | 80 | 70460 | 2.9 % |
-| `thumbv6m-none-eabi` | 16 handle slots, `deferred-delete` | 233 | 0 | 5624 | 5632 | 243244 | 96 | 66312 | 2.3 % |
-| `thumbv6m-none-eabi` | views only, `deferred-delete` | 89 | 0 | 3574 | 3584 | 240656 | 96 | 66168 | 1.5 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots, `deferred-delete` | 233 | 0 | 7104 | 7104 | 268020 | 96 | 66312 | 2.7 % |
-| `riscv32imc-unknown-none-elf` | views only, `deferred-delete` | 89 | 0 | 4460 | 4480 | 264900 | 96 | 66168 | 1.7 % |
+| `thumbv6m-none-eabi` | 16 handle slots | 228 | 0 | 5182 | 5184 | 245408 | 80 | 66304 | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 84 | 0 | 3070 | 3072 | 242744 | 80 | 66160 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 228 | 0 | 6478 | 6496 | 269972 | 80 | 66304 | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 84 | 0 | 3756 | 3776 | 266768 | 80 | 66160 | 1.4 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `defmt`, `debug-counters` | 236 | 0 | 5250 | 5264 | 245498 | 80 | 66312 | 2.1 % |
+| `thumbv6m-none-eabi` | views only, `debug-counters` | 92 | 0 | 3098 | 3120 | 242796 | 80 | 66168 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `debug-counters` | 236 | 0 | 6608 | 6624 | 270136 | 80 | 66312 | 2.4 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `growable-registry` | 284 | 0 | 5802 | 5824 | 250596 | 80 | 70460 | 2.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `growable-registry` | 284 | 0 | 7708 | 7728 | 271296 | 80 | 70460 | 2.8 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `display` | 228 | 0 | 7224 | 7232 | 266916 | 80 | 67372 | 2.7 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `embedded-graphics` | 228 | 0 | 8918 | 8928 | 268756 | 80 | 67388 | 3.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `display` | 228 | 0 | 8808 | 8816 | 293060 | 80 | 67372 | 3.0 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `embedded-graphics` | 228 | 0 | 10520 | 10528 | 294960 | 80 | 67388 | 3.6 % |
+| `thumbv6m-none-eabi` | 16 handle slots, `deferred-delete` | 233 | 0 | 5624 | 5632 | 245920 | 96 | 66312 | 2.3 % |
+| `thumbv6m-none-eabi` | views only, `deferred-delete` | 89 | 0 | 3574 | 3584 | 243324 | 96 | 66168 | 1.5 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `deferred-delete` | 233 | 0 | 7104 | 7104 | 270704 | 96 | 66312 | 2.6 % |
+| `riscv32imc-unknown-none-elf` | views only, `deferred-delete` | 89 | 0 | 4460 | 4480 | 267580 | 96 | 66168 | 1.7 % |
 
 Crate `.bss` by item, as the size gate checks it:
 
@@ -92,10 +132,34 @@ Crate `.bss` by item, as the size gate checks it:
 | `riscv32imc-unknown-none-elf` | 16 handle slots, `debug-counters` | 152 | 36 | 8 |
 | `thumbv6m-none-eabi` | 16 handle slots, `growable-registry` | 208 | 36 | 0 |
 | `riscv32imc-unknown-none-elf` | 16 handle slots, `growable-registry` | 208 | 36 | 0 |
+| `thumbv6m-none-eabi` | 16 handle slots, `display` | 152 | 36 | 0 |
+| `thumbv6m-none-eabi` | 16 handle slots, `embedded-graphics` | 152 | 36 | 0 |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `display` | 152 | 36 | 0 |
+| `riscv32imc-unknown-none-elf` | 16 handle slots, `embedded-graphics` | 152 | 36 | 0 |
 | `thumbv6m-none-eabi` | 16 handle slots, `deferred-delete` | 152 | 36 | 0 |
 | `thumbv6m-none-eabi` | views only, `deferred-delete` | 8 | 36 | 0 |
 | `riscv32imc-unknown-none-elf` | 16 handle slots, `deferred-delete` | 152 | 36 | 0 |
 | `riscv32imc-unknown-none-elf` | views only, `deferred-delete` | 8 | 36 | 0 |
+
+### Cost of the embedded-graphics adapter
+
+In the runs `display` and `embedded-graphics`, the firmware of the size gate
+creates a display of 64 × 32 pixels (RGB565, partial render mode). In the
+`display` run the driver sends nothing. In the `embedded-graphics` run the
+driver is `DrawTargetFlush` over a target that discards its pixels. The
+table gives the second run minus the first. The cell that holds the driver
+is a static of the firmware, so its growth is in the firmware `.bss`
+column and not in the crate `.bss` column. The feature also adds a small
+fixed work to each flush of every display, whatever its driver: the flush
+trampoline reads the raw offset of the display and computes the position of
+the area in the buffer, and `FlushRequest` holds two more fields. The
+`display` run is built without the feature, so the table includes this
+work. The target of an application (a panel driver) comes on top.
+
+| Target | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B |
+| --- | ---: | ---: | ---: | ---: |
+| `riscv32imc-unknown-none-elf` | 1712 | 0 | 1900 | 16 |
+| `thumbv6m-none-eabi` | 1694 | 0 | 1840 | 16 |
 
 ### Fixed and per-item costs
 

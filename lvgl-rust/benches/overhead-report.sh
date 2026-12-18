@@ -2,8 +2,9 @@
 # Writes documentation/reference/overhead.md: run by `mise run overhead`,
 # which sets the safe crate's configuration and target directory.
 #
-# 1. The host benchmark (benches/overhead.rs, release profile) times safe
-#    calls against the raw calls doing the same LVGL work.
+# 1. The host benchmarks (release profile) time safe calls against the raw
+#    calls doing the same LVGL work: benches/overhead.rs for the core, and
+#    benches/overhead_adapter.rs for the embedded-graphics adapter.
 # 2. The size gate (size-gate/gate.sh, through `mise run size-gate`)
 #    links firmware for thumbv6m and riscv32imc and reports the crate's
 #    .bss, .data and code next to the whole firmware. It needs the C
@@ -24,6 +25,10 @@ mkdir -p "$work" "$(dirname "$out")"
 # --- Measurements ------------------------------------------------------------
 
 LVGL_RUST_OVERHEAD_OUTPUT=$work cargo bench -q -p lvgl-rust --bench overhead --features heap
+# The adapter has its own benchmark: a build of `overhead` with the feature
+# moved the event rows by 1 to 2 ns, with the same instructions at other
+# addresses (code placement).
+LVGL_RUST_OVERHEAD_OUTPUT=$work cargo bench -q -p lvgl-rust --bench overhead_adapter --features embedded-graphics
 
 sizes=$work/sizes.tsv
 size_source=
@@ -129,6 +134,42 @@ EOF
 
 The rows that drain (`Owned` dropped, `delete_later`, `post`) start and end
 one session per operation, so they include the first row's cost.
+EOF
+    if [ -s "$work/adapter.md" ]; then
+        cat <<'EOF'
+
+### Display refresh through the embedded-graphics adapter
+
+The benchmark `overhead_adapter` (release profile, feature
+`embedded-graphics`, same configuration and method, with batches of 3 000
+or 30 000 refreshes) uses two displays of 128 × 64 pixels (RGB565, partial
+render mode, one draw buffer that holds the whole screen). They show the
+same scene: a background and two blocks. Each row invalidates an area and
+calls `lv_refr_now`, so each time includes the rendering of LVGL and the
+flush. Both drivers receive the same area:
+
+- `DrawTargetFlush` draws it on an in-memory `DrawTarget` of `Rgb565`
+  colors with one `fill_contiguous` call. The target writes each color
+  into a frame of bytes.
+- The hand-written `Flush` copies the bytes of the draw buffer into the
+  same frame, row by row. For the display turned by 90 degrees it copies
+  one pixel at a time, so the row of the turned display compares the
+  adapter with a slow baseline.
+
+The benchmark checks that both drivers receive the same number of pixels
+and write the same frame. The difference column is what the adapter adds
+to the work of the hand-written driver: it reads each pixel, decodes it to
+a color and passes it through an iterator to the target. A panel driver
+converts each color again and sends the bytes over a bus, which comes on
+top. The adapter does not overlap rendering and transfer, as
+[`FlushRequest::defer`](../how-to-guides/write-a-display-driver.md) does.
+
+EOF
+        cat "$work/adapter.md"
+        echo
+        cat "$work/adapter-types.md"
+    fi
+    cat <<'EOF'
 
 ## Memory
 
@@ -163,6 +204,37 @@ EOF
         while IFS=$'\t' read -r target slots features _ _ _ _ _ _ _ reg post counters; do
             echo "| \`$target\` | $(configuration "$slots" "$features") | $reg | $post | $counters |"
         done <"$sizes"
+        # What the adapter adds to a display with a driver that sends nothing.
+        adapter=$(awk -F'\t' '
+            $3 == "display" { code[$1] = $6; text[$1] = $8; bss[$1] = $10; crate_bss[$1] = $4 }
+            $3 == "embedded-graphics" && ($1 in code) {
+                if ($8 == "-" || text[$1] == "-") { text_cost = "-"; bss_cost = "-" }
+                else { text_cost = $8 - text[$1]; bss_cost = $10 - bss[$1] }
+                printf "| `%s` | %d | %d | %s | %s |\n", $1, $6 - code[$1], $4 - crate_bss[$1], text_cost, bss_cost
+            }' "$sizes" | sort)
+        if [ -n "$adapter" ]; then
+            cat <<'EOF'
+
+### Cost of the embedded-graphics adapter
+
+In the runs `display` and `embedded-graphics`, the firmware of the size gate
+creates a display of 64 × 32 pixels (RGB565, partial render mode). In the
+`display` run the driver sends nothing. In the `embedded-graphics` run the
+driver is `DrawTargetFlush` over a target that discards its pixels. The
+table gives the second run minus the first. The cell that holds the driver
+is a static of the firmware, so its growth is in the firmware `.bss`
+column and not in the crate `.bss` column. The feature also adds a small
+fixed work to each flush of every display, whatever its driver: the flush
+trampoline reads the raw offset of the display and computes the position of
+the area in the buffer, and `FlushRequest` holds two more fields. The
+`display` run is built without the feature, so the table includes this
+work. The target of an application (a panel driver) comes on top.
+
+| Target | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B |
+| --- | ---: | ---: | ---: | ---: |
+EOF
+            echo "$adapter"
+        fi
     else
         cat <<'EOF'
 Not measured in this run: this machine has no thumbv6m or riscv32imc C

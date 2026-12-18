@@ -35,20 +35,20 @@ the OBJ_ID hooks, which LVGL runs for every object either way.
 
 | Operation | lvgl-rust | Raw | Where the difference goes |
 | --- | ---: | ---: | --- |
-| Shared setter through a view | 2.0 ns | 2.0 ns | nowhere: the same call |
-| Start and end a session | 6.7 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
+| Shared setter through a view | 1.8 ns | 1.8 ns | nowhere: the same call |
+| Start and end a session | 5.7 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
 | Resolve a `Handle<Obj>` | 2.6 ns | none | generation, state and pending-request checks in the registry |
 | Resolve a `Handle<Label>` | 3.1 ns | none | the same, plus a class check |
-| Event to an `on` handler | 19.2 ns | 17.0 ns | the trampoline: tier bitmask test, callback depth level |
-| Event to an `on_boxed` closure | 22.3 ns | 19.0 ns | the same, plus the box's header bookkeeping |
-| Create and delete an object | 1522.6 ns | 1363.6 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
-| `Owned` dropped, deleted by the drain | 2118.0 ns | 1615.6 ns | the registry slot, the request, a session to drain it, the checks |
-| `lv.post(f, data)` run by the drain | 8.3 ns | 2.0 ns | queueing, and a session to drain it |
-| `timer_handler` with nothing pending | 26.4 ns | 20.9 ns | a drain before and after `lv_timer_handler` |
+| Event to an `on` handler | 18.1 ns | 16.1 ns | the trampoline: tier bitmask test, callback depth level |
+| Event to an `on_boxed` closure | 20.2 ns | 17.5 ns | the same, plus the box's header bookkeeping |
+| Create and delete an object | 1385.5 ns | 1221.0 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
+| `Owned` dropped, deleted by the drain | 1633.4 ns | 1272.4 ns | the registry slot, the request, a session to drain it, the checks |
+| `lv.post(f, data)` run by the drain | 6.9 ns | 1.9 ns | queueing, and a session to drain it |
+| `timer_handler` with nothing pending | 22.9 ns | 18.7 ns | a drain before and after `lv_timer_handler` |
 
 The pattern is this: the safe layer adds a few nanoseconds to operations
-that are themselves cheap. It adds between about 10 % (129.9 ns over
-1310.7 ns) and 31 % (502.4 ns over 1615.6 ns) to creating and deleting
+that are themselves cheap. It adds between about 13 % (164.5 ns over
+1221.0 ns) and 28 % (361.0 ns over 1272.4 ns) to creating and deleting
 objects, depending on the path. LVGL itself makes these operations
 expensive (more than a microsecond here). Rows that drain include the
 cost of a whole session for each operation. A real program drains once
@@ -130,10 +130,10 @@ whole image including LVGL.
 
 | Target | Configuration | Crate code | Firmware text | Crate share |
 | --- | --- | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 5182 B | 242736 B | 2.1 % |
-| `thumbv6m-none-eabi` | views only | 3070 B | 240080 B | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 B | 267292 B | 2.4 % |
-| `riscv32imc-unknown-none-elf` | views only | 3756 B | 264088 B | 1.4 % |
+| `thumbv6m-none-eabi` | 16 handle slots | 5182 B | 245408 B | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 3070 B | 242744 B | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 B | 269972 B | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 3756 B | 266768 B | 1.4 % |
 
 A budget limits the crate code on each target (5184 B and 3072 B on
 thumbv6m, 6496 B and 3776 B on riscv32imc, with and without handles).
@@ -143,12 +143,40 @@ are `#[inline]`. A wrapper that you call compiles to the FFI call that it
 wraps, plus any argument conversion. A wrapper that you do not call costs
 nothing.
 
+### The embedded-graphics adapter
+
+`DrawTargetFlush` (feature `embedded-graphics`) is a generic type, so its
+code exists only for the colors and targets that the application uses. The
+feature also adds a small fixed work to each flush of every display,
+whatever its driver: the flush trampoline reads the raw offset of the
+display and computes the position of the area in the buffer, and
+`FlushRequest` holds two more fields. The size gate includes this work,
+because its `display` baseline is built without the feature. In the
+firmware of the size gate, with a display and an `Rgb565` target that
+discards its pixels, the feature adds 1694 B of crate code on
+`thumbv6m-none-eabi` and 1712 B on `riscv32imc-unknown-none-elf`, and no
+crate `.bss`. The
+adapter itself takes 16 B on 32-bit targets, plus the target, in the cell
+of the display. On the host, a refresh of a whole screen of 8192 pixels
+takes 0.86 ns more for each pixel than a hand-written driver that copies
+the bytes, because the adapter decodes each pixel and passes it to the
+target through an iterator. The row for the display turned by 90 degrees
+compares the adapter with a slow baseline: the hand-written driver copies
+one pixel at a time. See the measurements of
+[the size](../reference/overhead.md#cost-of-the-embedded-graphics-adapter)
+and of
+[the time](../reference/overhead.md#display-refresh-through-the-embedded-graphics-adapter).
+
 ## What is not counted, and caveats
 
 - Host timings depend on the machine. The reference page was measured in
   a virtual machine, where results move by tens of nanoseconds between
   runs for the operations that create objects. Compare the two columns of
   one run. Do not compare runs on different machines.
+- The event rows depend on where the linker places the
+  code. A build of the benchmark with feature `embedded-graphics` moved
+  them by 1 to 2 ns, with the same instructions at other addresses. A
+  difference of about 2 ns in these rows is within this effect.
 - Embedded sizes are without LTO, so that the symbols of the crate stay
   separate and countable. With LTO, the linker removes code that a
   program does not call.
@@ -159,8 +187,10 @@ nothing.
 ## Regenerating the numbers
 
 `mise run overhead` runs the benchmark (`lvgl-rust/benches/overhead.rs`,
-release profile, feature `heap`, the vendored `lvgl-rust/conf/lv_conf.h`)
-and then the size gate. It rewrites
+release profile, feature `heap`, the vendored `lvgl-rust/conf/lv_conf.h`),
+the benchmark of the embedded-graphics adapter
+(`lvgl-rust/benches/overhead_adapter.rs`, feature `embedded-graphics`) and
+then the size gate. It rewrites
 [`documentation/reference/overhead.md`](../reference/overhead.md). It is
 not part of CI, because host timings vary between machines. The size gate
 is part of CI, so CI checks the memory numbers on every change. Without

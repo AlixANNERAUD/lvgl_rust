@@ -163,8 +163,8 @@ checks:
 | --- | --- |
 | `wasm32-wasip1` | Builds both crates with wasi-sdk and runs the `lvgl-rust-sys` library tests, the `lvgl-rust` tests and the desktop example under wasmtime (`mise run cross-wasip1`). |
 | `wasm32-unknown-unknown` | Builds `lvgl-rust-sys` and `lvgl-rust`, then the bindings with a second copy of clang's headers on the path (`mise run cross-wasm32`). |
-| `riscv32imc-unknown-none-elf` | Builds `lvgl-rust-sys` (`cross-riscv32`); links the size-gate firmware with 16 handle slots and in views-only mode and checks its sizes (`size-gate`); checks `lvgl-rust` with `async`, `heap`, `growable-registry` and `embedded-graphics`. |
-| `thumbv6m-none-eabi` | Links the size-gate firmware with 16 slots and views only and checks its sizes; checks `lvgl-rust` with `async`, `heap`, `growable-registry` and `embedded-graphics` (`size-gate`). |
+| `riscv32imc-unknown-none-elf` | Builds `lvgl-rust-sys` (`cross-riscv32`); links the size-gate firmware with 16 handle slots and in views-only mode, and with a display without and with the embedded-graphics adapter, and checks its sizes (`size-gate`); checks `lvgl-rust` with `async`, `heap`, `growable-registry` and `embedded-graphics`. |
+| `thumbv6m-none-eabi` | Links the size-gate firmware with 16 slots and views only, and with a display without and with the embedded-graphics adapter, and checks its sizes; checks `lvgl-rust` with `async`, `heap`, `growable-registry` and `embedded-graphics` (`size-gate`). |
 | `thumbv7em-none-eabihf` | Builds the size-gate firmware with handles and in views-only mode (`cross-arm`). |
 | `thumbv8m.main-none-eabihf` | Builds the size-gate firmware with handles (`cross-arm`). |
 

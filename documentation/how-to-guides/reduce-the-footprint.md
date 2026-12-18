@@ -21,10 +21,10 @@ objects, and runs the timer handler. Its sizes are:
 
 | Target | Configuration | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B | Crate share of text |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `thumbv6m-none-eabi` | 16 handle slots | 5182 | 228 | 242736 | 66304 | 2.1 % |
-| `thumbv6m-none-eabi` | views only | 3070 | 84 | 240080 | 66160 | 1.3 % |
-| `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 | 228 | 267292 | 66304 | 2.4 % |
-| `riscv32imc-unknown-none-elf` | views only | 3756 | 84 | 264088 | 66160 | 1.4 % |
+| `thumbv6m-none-eabi` | 16 handle slots | 5182 | 228 | 245408 | 66304 | 2.1 % |
+| `thumbv6m-none-eabi` | views only | 3070 | 84 | 242744 | 66160 | 1.3 % |
+| `riscv32imc-unknown-none-elf` | 16 handle slots | 6478 | 228 | 269972 | 66304 | 2.4 % |
+| `riscv32imc-unknown-none-elf` | views only | 3756 | 84 | 266768 | 66160 | 1.4 % |
 
 The crate has no `.data`. Almost all of the `.bss` of the firmware is the
 builtin heap of LVGL (`LV_MEM_SIZE`, 65536 bytes in that configuration).
