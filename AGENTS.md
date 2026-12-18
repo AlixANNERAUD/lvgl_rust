@@ -475,8 +475,9 @@ What the suites cover:
 - `lvgl-rust/examples/embedded_graphics.rs` (feature `embedded-graphics`,
   `mise run example`): the program of the tutorial on a
   `SimulatorDisplay<Rgb565>` through `DrawTargetFlush`. It clicks the button
-  three times and asserts that no flush failed, that the button is drawn and
-  that the label shows pixels. Given a path, it saves the target as a PNG
+  three times and asserts that no flush failed, that the button has the main
+  color of the blue palette (the theme color) and that the label box is not
+  blank and differs from its state before the clicks. Given a path, it saves the target as a PNG
   file (`OutputImage::save_png`). The simulator is a dev-dependency with
   `default-features = false`: no SDL, so CI runs it. The SDL window is in
   `documentation/how-to-guides/draw-on-embedded-graphics-displays.md` only,
