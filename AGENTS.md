@@ -50,6 +50,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust/src/custom_class.rs` | Custom classes: `custom_class!`, `ClassOptions`, `CustomClass` (typed `create`), `CustomBase`, the `ClassDescriptor` statics and the list of written descriptors that the structural checks read, and the class event callback (`class_event`, `ClassEvent`). |
 | `lvgl-rust/src/draw.rs` | The draw function of custom classes: `DrawEvent` (code, layer, area of the object, state) and `run`, which `class_event` calls for the draw codes. |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
+| `lvgl-rust/src/embedded_graphics.rs` | Feature `embedded-graphics`: the sealed `TargetColor` and the `walk` module that reads the draw buffer (one decoder for each LVGL format). |
 | `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
 | `lvgl-rust/conf/lv_conf.h` | Second vendored configuration, with the OBJ_ID hooks the crate needs (handles and the construction log). |
@@ -425,6 +426,11 @@ What the suites cover:
   field: a `static` `DisplayCell` must
   stay in `.bss`, so a field that holds a function pointer starts as
   `None`.
+- `lvgl-rust/src/embedded_graphics.rs` unit tests (feature
+  `embedded-graphics`): the decoders on synthetic bytes, the walk (stride,
+  origin inside a byte, overflow of every product), the refusal of another
+  format family and the formats that each color accepts. They run under
+  Miri (`mise run miri`).
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
@@ -1186,6 +1192,18 @@ review the `access.toml` and `events.toml` diffs.
   drops the header and frees the block in a guard), so the block does not
   leak. Keep every new access to the driver under `&mut Lvgl`, and never
   give a boxed display an accessor without a stored type identity.
+- **Embedded-graphics colors.** `embedded_graphics.rs` (feature
+  `embedded-graphics`) has no `unsafe` code. `TargetColor::fill` matches the
+  format once and calls `walk::draw` with one decoder type for each format,
+  so there is no test of the format for each pixel. `Source::origin` checks
+  every product and that the last bit lies in the slice before any read; the
+  decoders read with `get` and a fallback, so the walk has no panic path.
+  The palette of I1 is skipped, not read: the display path of LVGL never
+  fills it (`lv_draw_buf_set_palette` has callers only in the canvas and the
+  barcode and QR code widgets), and a set bit is a light pixel
+  (`LV_DRAW_SW_I1_LUM_THRESHOLD`). Keep `TargetColor` sealed: the formats
+  that a color accepts and the decoders must stay in step. No format with
+  alpha is accepted.
 - **Diagnostic counters.** `counters::count` is the only way to bump
   them, a load and a store like the registry (no read-modify-write), and
   it compiles to nothing without `debug-counters`. Count only what the
