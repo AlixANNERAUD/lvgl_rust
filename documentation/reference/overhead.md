@@ -14,7 +14,7 @@ explains where the costs come from.
 | System | Debian GNU/Linux 13 (trixie), Linux 6.12.118+deb13-arm64 |
 | Compiler | rustc 1.100.0 (0ef1bc386 2026-11-09) |
 | LVGL | 9.6.1 |
-| Commit | `lvgl-rust-gen-v0.3.2-34-g9f64176` |
+| Commit | `lvgl-rust-gen-v0.3.2-33-g4212557` |
 | Date | 2026-12-18 |
 
 ## Time per operation
@@ -30,22 +30,22 @@ that step.
 
 | Operation | lvgl-rust | Raw `lvgl_rust::sys` | lvgl-rust, ns | Raw, ns | Difference, ns |
 | --- | --- | --- | ---: | ---: | ---: |
-| Start and end a session (nothing pending) | `Lvgl::enter` + drop | nothing | 5.7 (min 5.7) | 0 | +5.7 |
-| Shared setter through a view | `obj.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 1.8 (min 1.8) | 1.8 (min 1.8) | -0.0 |
-| Resolve a handle, then a shared setter | `handle.get(&lv)?.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 3.7 (min 3.7) | 1.9 (min 1.8) | +1.9 |
-| Resolve a `Handle<Obj>` (no class check) | `Handle<Obj>::get` | nothing (keep the pointer) | 2.6 (min 2.5) | 0 | +2.6 |
-| Resolve a `Handle<Label>` (class check) | `Handle<Label>::get` | nothing (keep the pointer) | 3.1 (min 3.1) | 0 | +3.1 |
-| Exclusive access through a handle | `Handle<Obj>::get_mut` | nothing (keep the pointer) | 2.5 (min 2.5) | 0 | +2.5 |
-| Create and delete an object | `Obj::create(&mut parent)`, then `lv.edit(..)` + `ObjMut::delete` | `lv_obj_create` + `lv_obj_delete` | 1385.5 (min 1351.5) | 1221.0 (min 1191.4) | +164.5 |
-| Create an object, take a handle, delete it | `Obj::create(..)?.handle()`, then `get_mut` + `delete` | `lv_obj_create` + `lv_obj_delete` | 1347.7 (min 1275.3) | 1184.3 (min 1129.6) | +163.4 |
-| Owned object dropped, deleted by the drain | `Obj::create_owned` + drop, drained by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1633.4 (min 1450.0) | 1272.4 (min 1127.2) | +361.0 |
-| Deferred deletion | `lv_obj_create`, `delete_later` + drain by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1413.1 (min 1402.3) | 1132.2 (min 1126.6) | +280.9 |
-| Event to a handler without captures | `obj.on(code, \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback from `lv_obj_add_event_cb` | 18.1 (min 18.0) | 16.1 (min 16.0) | +2.0 |
-| Event to a handler with 4 bytes of data | `obj.on_with(code, data, \|e, data\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 19.4 (min 19.3) | 17.5 (min 17.3) | +2.0 |
-| Event to a boxed closure (feature `heap`) | `obj.on_boxed(code, move \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 20.2 (min 19.9) | 17.5 (min 17.3) | +2.7 |
+| Start and end a session (nothing pending) | `Lvgl::enter` + drop | nothing | 5.3 (min 5.3) | 0 | +5.3 |
+| Shared setter through a view | `obj.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 1.6 (min 1.6) | 1.7 (min 1.6) | -0.0 |
+| Resolve a handle, then a shared setter | `handle.get(&lv)?.set_ext_click_area(v)` | `lv_obj_set_ext_click_area(p, v)` | 3.6 (min 3.4) | 1.7 (min 1.6) | +1.9 |
+| Resolve a `Handle<Obj>` (no class check) | `Handle<Obj>::get` | nothing (keep the pointer) | 2.3 (min 2.3) | 0 | +2.3 |
+| Resolve a `Handle<Label>` (class check) | `Handle<Label>::get` | nothing (keep the pointer) | 3.0 (min 2.9) | 0 | +3.0 |
+| Exclusive access through a handle | `Handle<Obj>::get_mut` | nothing (keep the pointer) | 2.4 (min 2.3) | 0 | +2.4 |
+| Create and delete an object | `Obj::create(&mut parent)`, then `lv.edit(..)` + `ObjMut::delete` | `lv_obj_create` + `lv_obj_delete` | 1295.5 (min 1278.6) | 1131.6 (min 1120.1) | +163.9 |
+| Create an object, take a handle, delete it | `Obj::create(..)?.handle()`, then `get_mut` + `delete` | `lv_obj_create` + `lv_obj_delete` | 1285.3 (min 1273.2) | 1136.3 (min 1123.1) | +149.0 |
+| Owned object dropped, deleted by the drain | `Obj::create_owned` + drop, drained by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1482.5 (min 1443.5) | 1147.1 (min 1119.7) | +335.5 |
+| Deferred deletion | `lv_obj_create`, `delete_later` + drain by the next `Lvgl::enter` | `lv_obj_create` + `lv_obj_delete` | 1414.4 (min 1396.3) | 1131.4 (min 1120.7) | +283.1 |
+| Event to a handler without captures | `obj.on(code, \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback from `lv_obj_add_event_cb` | 18.6 (min 18.0) | 16.3 (min 16.0) | +2.3 |
+| Event to a handler with 4 bytes of data | `obj.on_with(code, data, \|e, data\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 19.4 (min 19.3) | 17.4 (min 17.3) | +2.0 |
+| Event to a boxed closure (feature `heap`) | `obj.on_boxed(code, move \|e\| ..)`, sent with `lv_obj_send_event` | `extern "C"` callback reading its user data | 20.2 (min 19.9) | 17.6 (min 17.3) | +2.6 |
 | Safe send to a handler without captures | `obj.send_event(SafeEventCode::READY)` to an `on` handler | `lv_obj_send_event` to an `extern "C"` callback | 18.7 (min 18.6) | 16.1 (min 16.0) | +2.6 |
 | Posted function | `lv.post(f, data)` + drain by the next `Lvgl::enter` | calling `f` directly | 6.9 (min 6.9) | 1.9 (min 1.9) | +5.0 |
-| Timer handler, nothing pending | `lv.timer_handler()` | `lv_timer_handler()` | 22.9 (min 22.6) | 18.7 (min 18.6) | +4.2 |
+| Timer handler, nothing pending | `lv.timer_handler()` | `lv_timer_handler()` | 23.6 (min 22.6) | 19.2 (min 18.6) | +4.4 |
 
 The rows that drain (`Owned` dropped, `delete_later`, `post`) start and end
 one session per operation, so they include the first row's cost.
@@ -78,9 +78,9 @@ top. The adapter does not overlap rendering and transfer, as
 
 | Refresh | Pixels | `DrawTargetFlush`, ns | Hand-written `Flush`, ns | Difference, ns | Difference per pixel, ns |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Whole screen, no rotation | 8192 | 9729.5 (min 9527.9) | 2671.0 (min 2626.4) | +7059 | +0.86 |
-| One block of 24 × 12 pixels, no rotation | 288 | 1761.6 (min 1748.2) | 1411.6 (min 1396.5) | +350 | +1.22 |
-| Whole screen, turned by 90 degrees | 8192 | 9597.9 (min 9524.2) | 7609.9 (min 7540.8) | +1988 | +0.24 |
+| Whole screen, no rotation | 8192 | 9716.5 (min 9547.7) | 2688.1 (min 2628.5) | +7028 | +0.86 |
+| One block of 24 × 12 pixels, no rotation | 288 | 1782.7 (min 1748.7) | 1416.1 (min 1394.9) | +367 | +1.27 |
+| Whole screen, turned by 90 degrees | 8192 | 9683.5 (min 9519.7) | 7550.7 (min 7509.6) | +2133 | +0.26 |
 
 | Type | Bytes on this host (64-bit) | Bytes on 32-bit targets | Holds |
 | --- | ---: | ---: | --- |
