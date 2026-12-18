@@ -248,12 +248,15 @@ pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
 /// application code without access to LVGL: the destructor of a custom class
 /// state (`custom_class.rs`), the flush callback of a display
 /// (`display.rs`), the release of drivers (`Display::try_delete` and
-/// `Indev::delete` drop a display driver or an input reader) and the drop of
-/// a boxed timer closure in the drain (`drop_boxed_timer`). Inside it,
-/// [`Lvgl::enter`] fails. The level is entered at any depth, so that no
-/// drop and no flush is skipped (LVGL waits for the end of a flush). At the
-/// largest depth the counter stays as it is (already non-zero), and `None`
-/// leaves it there.
+/// `Indev::delete` drop a display driver or an input reader), the drop of a
+/// boxed timer closure in the drain (`drop_boxed_timer`), the read function
+/// of an input device, the free observer, `lvgl_rust_host_assign_id`, the
+/// wakers that the `DELETE` handlers of event queues wake, the drop of a
+/// boxed handler closure during a deletion, and `DisplaySub::remove`.
+/// Inside it, [`Lvgl::enter`] fails. The level is entered at any depth, so
+/// that no drop and no flush is skipped (LVGL waits for the end of a flush).
+/// At the largest depth the counter stays as it is (already non-zero), and
+/// `None` leaves it there.
 ///
 /// # Safety
 ///

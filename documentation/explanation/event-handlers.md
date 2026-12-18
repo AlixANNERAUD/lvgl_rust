@@ -369,9 +369,10 @@ trigger more events. The crate bounds and polices this:
   check it.
 
   The other callbacks need no level. They call no code that empties the
-  log and no application code: the scroll check of the tile view, the
-  `DELETE` handler of images, the `CHILD_CREATED` handler and the push
-  handlers of event queues (a waker woken there is inside `dispatch`, which
+  log, and they run application code only inside a function that enters a
+  level: the scroll check of the tile view, the `DELETE` handler of images,
+  the `CHILD_CREATED` handler, the push handlers of event queues (they call
+  the capture function and wake a waker only inside `dispatch`, which
   enters a level), and the OBJ_ID hooks of the crate.
 
   The check covers the constructors only. A create function, or another
