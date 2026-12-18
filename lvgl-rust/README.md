@@ -22,7 +22,7 @@ simulators. You can reach the raw C API in `lvgl_rust::sys`.
 | Safety | Views borrow the session, deletion needs exclusive access, handles report deleted objects (`Error::Dead`) |
 | Heap | None required. With feature `heap`, closures and owned images go on LVGL's heap. With `growable-registry`, the registry grows from the global allocator |
 | Locking | None: implement `LvglAccess` on the guard of your own lock |
-| Speed | Setter through a view: **1.6 ns**, as the raw call (1.7 ns). Event to a closure: **+2.0 to +2.6 ns** over a raw callback |
+| Speed | Setter through a view: **1.6 ns**, about the same as the raw call (1.7 ns). Event to a closure: **+2.0 to +2.6 ns** over a raw callback |
 | Size | **5182 B** of code, **228 B** of `.bss` on `thumbv6m-none-eabi` with 16 handle slots; **3070 B** and **84 B** with views only |
 | Handles | `Handle<W>` and `Owned<W>` are **4 bytes**, `Option` of either too |
 

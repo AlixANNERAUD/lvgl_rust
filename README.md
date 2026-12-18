@@ -34,7 +34,7 @@ This animation is real LVGL output, rendered by lvgl-rust on the host: see [its 
 | Safety | No dangling objects: views borrow the session, deletion needs exclusive access, handles report deleted objects. CI checks this with a compile-fail suite, Miri, loom and AddressSanitizer |
 | Heap | **None required.** Without feature `heap`, lvgl-rust allocates nothing: drivers, styles and handlers live in `static`s. With it, closures and owned images go on LVGL's own heap |
 | Locking | **None.** You supply the lock. The crate takes a proof that you hold it |
-| Speed | A setter through a view costs the same as the raw C call (**1.6 ns** against **1.7 ns**). An event reaches a Rust closure **2.0 to 2.6 ns** later than a raw C callback ([measured](documentation/reference/overhead.md) on the host) |
+| Speed | A setter through a view costs about the same as the raw C call (**1.6 ns** against **1.7 ns**). An event reaches a Rust closure **2.0 to 2.6 ns** later than a raw C callback ([measured](documentation/reference/overhead.md) on the host) |
 | Size | **5182 B** of code and **228 B** of `.bss` on a Cortex-M0 (`thumbv6m-none-eabi`) with 16 handle slots, 2.1 % of the test firmware's text ([measured](documentation/reference/overhead.md)) |
 | LVGL | 9.6.1, compiled from source by Cargo for your configuration |
 | Targets | Cortex-M0 to M33, RISC-V, WebAssembly and Linux, each built in CI (see [Supported platforms](#supported-platforms)) |
