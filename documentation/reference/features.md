@@ -35,7 +35,8 @@ The old option `LV_COLOR_16_SWAP 1` of `lv_conf.h` conflicts with
 `embedded-graphics`. Before the flush, `lv_refr.c` swaps the bytes of every
 RGB565 pixel in place (`call_flush_cb`, LVGL 9.6.1), so the `RGB565` decoder
 reads swapped colors. Leave the option at 0 and create the display with the
-format `RGB565_SWAPPED` (`DisplayFormat::Rgb565Swapped`) to get swapped bytes.
+format `RGB565_SWAPPED` (`DisplayFormat::Rgb565Swapped`) to get the bytes
+that `LV_COLOR_16_SWAP 1` produced.
 
 `mise run size-gate` checks that `async`, `heap`, `growable-registry` and
 `embedded-graphics` compile together for `thumbv6m-none-eabi` and `riscv32imc-unknown-none-elf`.

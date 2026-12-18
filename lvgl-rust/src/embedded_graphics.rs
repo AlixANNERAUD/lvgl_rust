@@ -584,9 +584,10 @@ where
         self.error.take()
     }
 
-    /// The failures since the last [`take_error`](DrawTargetFlush::take_error):
-    /// a failed last area and a failed frame end function count 2 for one
-    /// flush. Saturates at `u16::MAX`.
+    /// The failures since the last [`take_error`](DrawTargetFlush::take_error).
+    /// Each failed area counts 1, and each failed frame end function counts 1.
+    /// So one flush can count 2: a failed last area and a failed frame end
+    /// function. Saturates at `u16::MAX`.
     pub fn failed_flushes(&self) -> u16 {
         self.failed
     }

@@ -558,7 +558,9 @@ impl<'a> FlushRequest<'a> {
     /// set to 1 and `lv_display_set_matrix_rotation`, LVGL rotates the pixels
     /// with the matrix of the layer (`lv_refr.c:1002-1058`), and in direct and
     /// full modes the buffer then has the original resolution
-    /// (`lv_refr.c:916-919`).
+    /// (`lv_refr.c:916-919`). With matrix rotation the driver must not rotate
+    /// the pixels again, although [`rotation`](FlushRequest::rotation) still
+    /// reports the turn.
     pub fn rotated_area(&self) -> sys::lv_area_t {
         self.rotated_area
     }

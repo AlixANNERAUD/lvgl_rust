@@ -255,8 +255,9 @@ if failed {
   rotation together with a display offset (step 8). Nothing is drawn for the
   last three.
 - `failed_flushes()` counts the failures since the last `take_error`, and
-  saturates at `u16::MAX`. A failed last area and a failed frame end function
-  count 2 for one flush. The feature `debug-counters` does not count them.
+  saturates at `u16::MAX`. Each failed area counts 1, and each failed frame
+  end function counts 1. So one flush can count 2: a failed last area and a
+  failed frame end function. The feature `debug-counters` does not count them.
 - `driver_mut` borrows `lv`. While you keep the reference, no LVGL call can
   run. Drop it before `lv.timer_handler()` or any view call.
 
