@@ -437,10 +437,15 @@ What the suites cover:
   `None`.
 - `lvgl-rust/src/embedded_graphics.rs` unit tests (feature
   `embedded-graphics`): the decoders on synthetic bytes, the walk (stride,
-  origin inside a byte, overflow of every product), the refusal of another
-  format family, the formats that each color accepts and the error policy of
-  the adapter (first error kept, count saturates). They run under Miri
-  (`mise run miri`).
+  origin inside a byte, overflow of every product), the walk of every
+  rotation (known values, an expected order written from the inverse of
+  `lv_display_rotate_area`, I1 across a byte boundary, the refusals of the
+  plain walk, a rectangle of the wrong size, a huge stride), the refusal of
+  another format family, the formats that each color accepts and the error
+  policy of the adapter (first error kept, count saturates). They run under
+  Miri (`mise run miri`). One test compares the walk with the result of
+  `lv_draw_rotate` (L8, RGB565, RGB888, XRGB8888; not under Miri, which has
+  no C code).
 - `lvgl-rust/tests/embedded_graphics.rs` (feature `embedded-graphics`):
   `DrawTargetFlush` against LVGL with a host `DrawTarget` that keeps a frame
   (80 × 48, for a display of 64 × 40) and every rectangle it was given.
@@ -456,8 +461,15 @@ What the suites cover:
   family, a raw format change gives `TargetError::Format` and draws nothing,
   a failing target is kept until `take_error` and counted while the refresh
   goes on, the frame end function runs once after the last area (also after a
-  failed one), and rotations 90, 180 and 270 give `Unsupported`. Matrix
-  rotation is not tested: the vendored configuration has
+  failed one). At rotations 90, 180 and 270, a second scene (inside the
+  40 × 40 pixels that exist at every rotation) is drawn in every mode, color
+  and format, and each pixel of the frame is compared with the scene at the
+  point that `lv_display_rotate_point` gives for it. A test checks, with
+  places computed by hand from `lv_display_rotate_area`, where the block in the
+  top left corner of the scene lands (this fails when 90 and 270 degrees are
+  swapped). A rotation with a display offset gives `Unsupported` and draws
+  nothing, and the display draws again at rotation 0. Matrix rotation is not
+  tested: the vendored configuration has
   `LV_DRAW_TRANSFORM_USE_MATRIX 0`, so with `LV_USE_CHECK_ARG 1`
   `lv_display_set_matrix_rotation` returns at once (`lv_display.c:1130`).
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
@@ -1268,8 +1280,22 @@ review the `access.toml` and `events.toml` diffs.
   which reads `disp->offset_x` and `_y`). `lv_display_get_offset_x` and `_y`
   change with the rotation (`lv_display.c:436-474`), but `call_flush_cb` adds
   the raw fields (`lv_refr.c:1453-1456`): never use the getters here. The
-  adapter refuses a rotation other than `Degrees0` and matrix rotation
-  (`Unsupported`): software rotation is a later change. It never calls
+  adapter refuses matrix rotation and software rotation together with a
+  display offset (`FlushRequest::has_offset`, private) with `Unsupported`:
+  `call_flush_cb` adds the raw offset to the area before the flush, and
+  `lv_display_rotate_area` rotates that area as it is, so the result means
+  nothing on the panel and LVGL defines no other rule. Software rotation
+  (`Source::rotation`) changes only the order of the walk, never the buffer:
+  `Source::walk` gives the first pixel and two steps (`Step`, a direction and
+  a number of bits, since a stride that fits in `usize` may not fit in
+  `isize`), with the table of `lv_display_rotate_area`; every sum is checked,
+  every step lands inside the area, and the wrapping operations only guard
+  against a panic. The
+  rectangle sent to the target is `rotated_area()`, and `walk::draw` refuses
+  a rectangle whose size is not the one of the walk. The buffer holds the
+  rotated screen in direct and full modes
+  (`lv_refr.c:912-923`, without matrix rotation), so the origin of the area
+  in the buffer is the one of an unrotated display. It never calls
   `fill_solid`.
 - **Diagnostic counters.** `counters::count` is the only way to bump
   them, a load and a store like the registry (no read-modify-write), and

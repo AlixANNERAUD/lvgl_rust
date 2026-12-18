@@ -317,12 +317,32 @@ What the adapter does not do:
   only when the target has finished: no DMA, no overlap of rendering and
   transfer, so one draw buffer is enough. Write a `Flush` driver as in step 4
   when the panel needs that.
-- It does not rotate the pixels. A display with a rotation other than
-  `Rotation::Degrees0` (or with matrix rotation) draws nothing and gives
-  `TargetError::Unsupported`. Set the orientation in the panel driver and
-  give LVGL the rotated resolution.
+- It makes no second buffer for a rotation. See the next section.
 - It stops no refresh on an error. It keeps the first `TargetError` and
   counts the failures (`failed_flushes`) until `take_error`.
+
+#### Rotation with an embedded-graphics target
+
+The best way to rotate is the panel. Set the orientation in the panel driver
+(`mipidsi::options::Orientation`), create the LVGL display with the rotated
+resolution and keep `Rotation::Degrees0`. This costs nothing for each pixel.
+
+`Display::set_rotation` also works, as software rotation. LVGL renders in the
+coordinates of the rotated screen. For each area, the adapter sends the pixels
+to `FlushRequest::rotated_area()` (the panel in its own orientation) with one
+`fill_contiguous` call, and reads the draw buffer in the order of the rows of
+the panel. It needs no second buffer. Partial, direct and full modes all work,
+for every color that the adapter accepts.
+
+- Software rotation reads the buffer with one stride between two pixels for
+  90 and 270 degrees. This is slow on a processor with a data cache. Use it
+  when the panel cannot rotate.
+- The adapter refuses matrix rotation (`lv_display_set_matrix_rotation`) and
+  a rotation together with a display offset (`lv_display_set_offset`). It
+  draws nothing and records `TargetError::Unsupported`. The reason for the
+  offset: LVGL adds the offset to the area before the flush, and it does not
+  say where the rotated area lies on the panel. Without rotation the offset
+  works.
 
 ## Pitfalls
 

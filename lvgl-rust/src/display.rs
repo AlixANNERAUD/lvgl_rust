@@ -510,6 +510,9 @@ pub struct FlushRequest<'a> {
     /// The position of the area in the draw buffer: [`buffer_origin`].
     #[cfg(feature = "embedded-graphics")]
     origin: (i32, i32),
+    /// Whether the stored display offset is not `(0, 0)`.
+    #[cfg(feature = "embedded-graphics")]
+    offset_set: bool,
     /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
     #[cfg_attr(not(feature = "embedded-graphics"), allow(dead_code))]
     matrix_rotation: bool,
@@ -583,6 +586,14 @@ impl<'a> FlushRequest<'a> {
     #[cfg(feature = "embedded-graphics")]
     pub(crate) fn origin(&self) -> (i32, i32) {
         self.origin
+    }
+
+    /// Whether the stored display offset is not `(0, 0)`: LVGL added it to
+    /// [`area`](FlushRequest::area), and defines no position on the panel
+    /// for a rotated area then.
+    #[cfg(feature = "embedded-graphics")]
+    pub(crate) fn has_offset(&self) -> bool {
+        self.offset_set
     }
 
     /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
@@ -714,10 +725,10 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             core::slice::from_raw_parts_mut(px_map, len)
         };
         #[cfg(feature = "embedded-graphics")]
-        let origin = {
+        let (origin, offset_set) = {
             let mut offset = (0, 0);
             sys::lvgl_sys_display_raw_offset(disp, &mut offset.0, &mut offset.1);
-            buffer_origin(partial, &area, offset)
+            (buffer_origin(partial, &area, offset), offset != (0, 0))
         };
         let driver = &mut *trailing::<DisplayCore, D>(base);
         // LVGL renders while it calls this function and keeps layers and
@@ -738,6 +749,8 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             last: sys::lv_display_flush_is_last(disp),
             #[cfg(feature = "embedded-graphics")]
             origin,
+            #[cfg(feature = "embedded-graphics")]
+            offset_set,
             matrix_rotation: sys::lv_display_get_matrix_rotation(disp),
             flushing: &core.flushing,
             deferred: false,

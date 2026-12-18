@@ -2,7 +2,9 @@
 //! embedded-graphics [`DrawTarget`] (feature `embedded-graphics`).
 //!
 //! The adapter has no buffer and no `unsafe` code: it reads the pixels of the
-//! draw buffer and gives them to the target as colors, one at a time.
+//! draw buffer and gives them to the target as colors, one at a time. For a
+//! display with software rotation it reads the buffer in the order of the
+//! panel (see [`DrawTargetFlush`]).
 
 use crate::{Flush, FlushRequest, Rotation, sys};
 use core::marker::PhantomData;
@@ -29,8 +31,10 @@ pub enum TargetError<E> {
     /// The area does not fit in the pixel slice. LVGL does not produce
     /// this case: the check runs before any pixel is read.
     Geometry,
-    /// The display is rotated (software rotation is not supported yet), or
-    /// it uses matrix rotation.
+    /// The display uses matrix rotation (LVGL rotates the pixels itself),
+    /// or it has software rotation and a display offset
+    /// (`lv_display_set_offset`): LVGL does not say where the rotated area
+    /// lies on the panel then. Nothing is drawn.
     Unsupported,
 }
 
@@ -82,6 +86,12 @@ pub mod walk {
     /// The pixels of an area: `width` × `height` pixels whose first pixel
     /// is at column `x` of row `y` of `data`, with `stride` bytes between
     /// two rows. `data` starts at the first row (the palette is skipped).
+    ///
+    /// The area is in the coordinates that LVGL rendered in (the rotated
+    /// screen). `rotation` is the rotation of the display: the colors come
+    /// in the order of the panel, so the rectangle that receives them has
+    /// `width` × `height` pixels for 0 and 180 degrees and `height` ×
+    /// `width` pixels for 90 and 270 degrees.
     pub struct Source<'a> {
         pub data: &'a [u8],
         pub stride: usize,
@@ -89,6 +99,7 @@ pub mod walk {
         pub y: usize,
         pub width: usize,
         pub height: usize,
+        pub rotation: Rotation,
     }
 
     /// How to read one pixel from the bits of a row.
@@ -189,11 +200,56 @@ pub mod walk {
         }
     }
 
+    /// A move from one pixel to the next, in bits. The direction is a flag
+    /// and not a sign: a stride that fits in `usize` may not fit in `isize`.
+    #[derive(Clone, Copy)]
+    struct Step {
+        back: bool,
+        bits: usize,
+    }
+
+    impl Step {
+        /// The position after the step. `Pixels::next` applies a step only
+        /// when another pixel follows, so every position lies inside the
+        /// area, which `Source::walk` checked. The wrapping operations only
+        /// guard against a panic.
+        fn apply(self, bit: usize) -> usize {
+            if self.back {
+                bit.wrapping_sub(self.bits)
+            } else {
+                bit.wrapping_add(self.bits)
+            }
+        }
+    }
+
+    /// The order in which the colors of an area come: `outer_len` runs of
+    /// `inner_len` pixels. A run starts `outer` after the start of the
+    /// previous one, and each pixel of a run is `inner` after the previous
+    /// one. The order is the one of the rows of the panel.
+    ///
+    /// The first pixel and the steps for a rotation (`(column, row)` in the
+    /// area, `w` and `h` its width and height), from `lv_display_rotate_area`
+    /// (`lv_display.c:1366-1399`):
+    ///
+    /// | Rotation | First pixel | `inner` | `outer` | `inner_len` × `outer_len` |
+    /// | --- | --- | --- | --- | --- |
+    /// | 0 | `(0, 0)` | `(+1, 0)` | `(0, +1)` | `w` × `h` |
+    /// | 90 | `(w - 1, 0)` | `(0, +1)` | `(-1, 0)` | `h` × `w` |
+    /// | 180 | `(w - 1, h - 1)` | `(-1, 0)` | `(0, -1)` | `w` × `h` |
+    /// | 270 | `(0, h - 1)` | `(0, -1)` | `(+1, 0)` | `h` × `w` |
+    struct Walk {
+        first: usize,
+        inner: Step,
+        outer: Step,
+        inner_len: usize,
+        outer_len: usize,
+    }
+
     impl Source<'_> {
-        /// The bit of the first pixel, if every pixel of the area, and
-        /// every row of it, lies inside `data` for pixels of `bits` bits.
-        /// An area with no pixel (width or height 0) is refused: `Pixels`
-        /// would never end for a width of 0.
+        /// The bit of the first pixel in the buffer, if every pixel of the
+        /// area, and every row of it, lies inside `data` for pixels of
+        /// `bits` bits. An area with no pixel (width or height 0) is
+        /// refused: `Pixels` would never end for a width of 0.
         fn origin(&self, bits: usize) -> Option<usize> {
             if self.width == 0 {
                 return None;
@@ -212,16 +268,59 @@ pub mod walk {
                 .checked_add(self.width.checked_mul(bits)?)?;
             (end_of_row <= row_bits && last.div_ceil(8) <= self.data.len()).then_some(first)
         }
+
+        /// The order of the colors for the rotation, if the area lies inside
+        /// `data` (`origin`). Every sum is checked: the walk reads nothing
+        /// outside the area.
+        fn walk(&self, bits: usize) -> Option<Walk> {
+            let corner = self.origin(bits)?;
+            let row_bits = self.stride.checked_mul(8)?;
+            // From the first column to the last, and from the first row to
+            // the last.
+            let across = self.width.checked_sub(1)?.checked_mul(bits)?;
+            let down = self.height.checked_sub(1)?.checked_mul(row_bits)?;
+            let forward = |bits| Step { back: false, bits };
+            let backward = |bits| Step { back: true, bits };
+            Some(match self.rotation {
+                Rotation::Degrees0 => Walk {
+                    first: corner,
+                    inner: forward(bits),
+                    outer: forward(row_bits),
+                    inner_len: self.width,
+                    outer_len: self.height,
+                },
+                Rotation::Degrees90 => Walk {
+                    first: corner.checked_add(across)?,
+                    inner: forward(row_bits),
+                    outer: backward(bits),
+                    inner_len: self.height,
+                    outer_len: self.width,
+                },
+                Rotation::Degrees180 => Walk {
+                    first: corner.checked_add(across)?.checked_add(down)?,
+                    inner: backward(bits),
+                    outer: backward(row_bits),
+                    inner_len: self.width,
+                    outer_len: self.height,
+                },
+                Rotation::Degrees270 => Walk {
+                    first: corner.checked_add(down)?,
+                    inner: backward(row_bits),
+                    outer: forward(bits),
+                    inner_len: self.height,
+                    outer_len: self.width,
+                },
+            })
+        }
     }
 
-    /// The colors of an area, row by row.
+    /// The colors of an area, in the order of a `Walk`.
     struct Pixels<'a, C, D> {
         data: &'a [u8],
-        stride_bits: usize,
-        row_bit: usize,
+        walk: Walk,
+        run_start: usize,
         bit: usize,
         column: usize,
-        width: usize,
         left: usize,
         marker: PhantomData<(C, D)>,
     }
@@ -235,14 +334,15 @@ pub mod walk {
             }
             let color = D::decode(self.data, self.bit);
             self.left -= 1;
-            self.bit += D::BITS;
             self.column += 1;
-            // After the last row the next row does not exist: its start
-            // could overflow, so the walk stops here.
-            if self.column == self.width && self.left != 0 {
+            if self.column != self.walk.inner_len {
+                self.bit = self.walk.inner.apply(self.bit);
+            } else if self.left != 0 {
+                // After the last run the next one does not exist: its
+                // start could wrap, so the walk stops here.
                 self.column = 0;
-                self.row_bit += self.stride_bits;
-                self.bit = self.row_bit;
+                self.run_start = self.walk.outer.apply(self.run_start);
+                self.bit = self.run_start;
             }
             Some(color)
         }
@@ -255,8 +355,9 @@ pub mod walk {
     impl<C, D: Decode<C>> ExactSizeIterator for Pixels<'_, C, D> {}
 
     /// One `fill_contiguous` call with the pixels of `source`, decoded by
-    /// `D`. One instantiation for each decoder: no test of the format for
-    /// each pixel.
+    /// `D`. One instantiation for each decoder: no test of the format and
+    /// no test of the rotation for each pixel. `rectangle` is the area on
+    /// the panel: its size must be the one of the rotated area.
     pub fn draw<T, D>(
         target: &mut T,
         rectangle: &Rectangle,
@@ -266,19 +367,23 @@ pub mod walk {
         T: DrawTarget,
         D: Decode<T::Color>,
     {
-        let first = source.origin(D::BITS).ok_or(Refusal::Geometry)?;
+        let walk = source.walk(D::BITS).ok_or(Refusal::Geometry)?;
+        let fits = u32::try_from(walk.inner_len).ok() == Some(rectangle.size.width)
+            && u32::try_from(walk.outer_len).ok() == Some(rectangle.size.height);
+        if !fits {
+            return Err(Refusal::Geometry);
+        }
         // The area lies inside `data`, so its pixel count fits in `usize`.
-        let left = source
-            .width
-            .checked_mul(source.height)
+        let left = walk
+            .inner_len
+            .checked_mul(walk.outer_len)
             .ok_or(Refusal::Geometry)?;
         let pixels = Pixels::<T::Color, D> {
             data: source.data,
-            stride_bits: source.stride * 8,
-            row_bit: first,
-            bit: first,
+            run_start: walk.first,
+            bit: walk.first,
+            walk,
             column: 0,
-            width: source.width,
             left,
             marker: PhantomData,
         };
@@ -403,6 +508,28 @@ type FrameEnd<T> = fn(&mut T) -> Result<(), <T as DrawTarget>::Error>;
 /// geometry setters refuse another format. Render in `RGB565` for a panel
 /// driver that takes [`Rgb565`]: such drivers swap the bytes themselves.
 ///
+/// # Rotation
+///
+/// With [`Display::set_rotation`](crate::Display::set_rotation), LVGL
+/// renders in the coordinates of the rotated screen and does not rotate the
+/// pixels. The adapter sends each area to
+/// [`FlushRequest::rotated_area`] (the panel, in its own orientation) and
+/// reads the draw buffer in the order of the rows of the panel. It makes no
+/// second buffer and still makes one `fill_contiguous` call for each area.
+/// Two cases give [`TargetError::Unsupported`] and draw nothing: matrix
+/// rotation, and a rotation together with a display offset
+/// (`lv_display_set_offset`), since LVGL does not define where the rotated
+/// area lies on the panel then.
+///
+/// Software rotation costs more than none. For 90 and 270 degrees the walk
+/// goes down a column of the buffer: each pixel is one stride after the
+/// previous one, which is slow on a processor with a data cache. Rotation
+/// by the panel (`mipidsi::options::Orientation`, with a display created at
+/// the rotated resolution and `Rotation::Degrees0`) costs nothing for each
+/// pixel and stays the recommended way.
+///
+/// # Errors
+///
 /// A target error does not stop the refresh: the adapter keeps the first
 /// error, counts the failures and completes each flush. The
 /// application reads them with [`take_error`](DrawTargetFlush::take_error),
@@ -477,15 +604,25 @@ where
         if !T::Color::accepts(format) {
             return Err(TargetError::Format(format));
         }
-        if req.rotation() != Rotation::Degrees0 || req.matrix_rotation() {
+        let rotation = req.rotation();
+        if req.matrix_rotation() || (rotation != Rotation::Degrees0 && req.has_offset()) {
             return Err(TargetError::Unsupported);
         }
         let area = req.area();
+        // The area of the panel: `area` without rotation. Its size is the
+        // one of `area` for 0 and 180 degrees and the swapped one for 90
+        // and 270 degrees: `walk::draw` checks it.
+        let panel = req.rotated_area();
         let (origin_x, origin_y) = req.origin();
         let palette = req.palette_len();
         let stride = req.stride();
         let size = |low: i32, high: i32| u32::try_from(i64::from(high) - i64::from(low) + 1).ok();
         let (Some(width), Some(height)) = (size(area.x1, area.x2), size(area.y1, area.y2)) else {
+            return Err(TargetError::Geometry);
+        };
+        let (Some(panel_width), Some(panel_height)) =
+            (size(panel.x1, panel.x2), size(panel.y1, panel.y2))
+        else {
             return Err(TargetError::Geometry);
         };
         let (Ok(x), Ok(y)) = (usize::try_from(origin_x), usize::try_from(origin_y)) else {
@@ -501,8 +638,12 @@ where
             y,
             width: width as usize,
             height: height as usize,
+            rotation,
         };
-        let rectangle = Rectangle::new(Point::new(area.x1, area.y1), Size::new(width, height));
+        let rectangle = Rectangle::new(
+            Point::new(panel.x1, panel.y1),
+            Size::new(panel_width, panel_height),
+        );
         match T::Color::fill(&mut self.target, format, &rectangle, &source) {
             Ok(Ok(())) => Ok(()),
             Ok(Err(error)) => Err(TargetError::Target(error)),
@@ -540,6 +681,7 @@ mod tests {
     extern crate std;
 
     use super::*;
+    use embedded_graphics_core::pixelcolor::GrayColor;
     use embedded_graphics_core::{
         Pixel,
         geometry::{OriginDimensions, Point, Size},
@@ -643,6 +785,7 @@ mod tests {
             y: 1,
             width: 1,
             height: 2,
+            rotation: Rotation::Degrees0,
         };
         let mut target = Collect::new();
         let rectangle = Rectangle::new(Point::new(5, 6), Size::new(1, 2));
@@ -680,6 +823,7 @@ mod tests {
             y: 0,
             width: 4,
             height: 2,
+            rotation: Rotation::Degrees0,
         };
         let mut target = Collect::new();
         let rectangle = Rectangle::new(Point::new(0, 0), Size::new(4, 2));
@@ -705,6 +849,7 @@ mod tests {
             y,
             width,
             height,
+            rotation: Rotation::Degrees0,
         };
         let mut target = Collect::<Rgb565>::new();
         // 4 × 2 pixels of 2 bytes in rows of 8 bytes fit exactly.
@@ -782,6 +927,7 @@ mod tests {
             y: 0,
             width: 3,
             height: 2,
+            rotation: Rotation::Degrees0,
         };
         let rectangle = Rectangle::new(Point::new(0, 0), Size::new(3, 2));
         let mut target = ReadAll {
@@ -810,6 +956,7 @@ mod tests {
             y: 0,
             width: 1,
             height: 1,
+            rotation: Rotation::Degrees0,
         };
         let rectangle = Rectangle::new(Point::new(0, 0), Size::new(1, 1));
         let mut target = ReadAll {
@@ -834,6 +981,7 @@ mod tests {
             y: 0,
             width: 1,
             height: 1,
+            rotation: Rotation::Degrees0,
         };
         let rectangle = Rectangle::new(Point::new(0, 0), Size::new(1, 1));
         let mut target = Collect::<Rgb565>::new();
@@ -891,5 +1039,352 @@ mod tests {
         adapter.fail(TargetError::Unsupported);
         assert_eq!(adapter.failed_flushes(), u16::MAX);
         assert_eq!(adapter.take_error(), Some(TargetError::Unsupported));
+    }
+
+    const L8_FORMAT: sys::lv_color_format_t = sys::lv_color_format_t_LV_COLOR_FORMAT_L8;
+    const ROTATIONS: [Rotation; 4] = [
+        Rotation::Degrees0,
+        Rotation::Degrees90,
+        Rotation::Degrees180,
+        Rotation::Degrees270,
+    ];
+
+    /// The column and row of the area, as `(width, height)` pixels, that
+    /// the pixel `(tx, ty)` of the rotated area shows. Written from the
+    /// inverse of `lv_display_rotate_area`, not from the walk.
+    fn shown(
+        rotation: Rotation,
+        (w, h): (usize, usize),
+        (tx, ty): (usize, usize),
+    ) -> (usize, usize) {
+        match rotation {
+            Rotation::Degrees0 => (tx, ty),
+            Rotation::Degrees90 => (w - 1 - ty, tx),
+            Rotation::Degrees180 => (w - 1 - tx, h - 1 - ty),
+            Rotation::Degrees270 => (ty, h - 1 - tx),
+        }
+    }
+
+    /// The size of the rotated area.
+    fn rotated_size(rotation: Rotation, w: usize, h: usize) -> (u32, u32) {
+        match rotation {
+            Rotation::Degrees90 | Rotation::Degrees270 => (h as u32, w as u32),
+            _ => (w as u32, h as u32),
+        }
+    }
+
+    fn luminances(rotation: Rotation, source: &Source<'_>) -> Vec<u8> {
+        let (width, height) = rotated_size(rotation, source.width, source.height);
+        let rectangle = Rectangle::new(Point::new(0, 0), Size::new(width, height));
+        let mut target = Collect::<Gray8>::new();
+        assert!(matches!(
+            Gray8::fill(&mut target, L8_FORMAT, &rectangle, source),
+            Ok(Ok(()))
+        ));
+        assert_eq!(target.seen.len(), (width * height) as usize);
+        target.seen.iter().map(|&(_, color)| color.luma()).collect()
+    }
+
+    #[test]
+    fn each_rotation_reads_the_area_in_the_order_of_the_panel() {
+        // Two rows of three pixels. The pixel at column c of row r is
+        // 10 r + c, and the fourth byte of a row is padding.
+        let data = [0, 1, 2, 99, 10, 11, 12, 99];
+        let source = |rotation| Source {
+            data: &data,
+            stride: 4,
+            x: 0,
+            y: 0,
+            width: 3,
+            height: 2,
+            rotation,
+        };
+        // A quarter turn (90): the right column of the area is the top row
+        // of the panel. The second one (270): the left column is the top
+        // row, from the bottom to the top.
+        assert_eq!(
+            luminances(Rotation::Degrees0, &source(Rotation::Degrees0)),
+            [0, 1, 2, 10, 11, 12]
+        );
+        assert_eq!(
+            luminances(Rotation::Degrees90, &source(Rotation::Degrees90)),
+            [2, 12, 1, 11, 0, 10]
+        );
+        assert_eq!(
+            luminances(Rotation::Degrees180, &source(Rotation::Degrees180)),
+            [12, 11, 10, 2, 1, 0]
+        );
+        assert_eq!(
+            luminances(Rotation::Degrees270, &source(Rotation::Degrees270)),
+            [10, 0, 11, 1, 12, 2]
+        );
+    }
+
+    #[test]
+    fn a_rotated_area_follows_the_stride_and_the_origin_of_the_buffer() {
+        // Five rows of 8 bytes; the area is 3 × 2 pixels from column 2 of
+        // row 1. The value of a byte is its index.
+        let data: Vec<u8> = (0..40).collect();
+        for rotation in ROTATIONS {
+            let source = Source {
+                data: &data,
+                stride: 8,
+                x: 2,
+                y: 1,
+                width: 3,
+                height: 2,
+                rotation,
+            };
+            let (width, _) = rotated_size(rotation, 3, 2);
+            let colors = luminances(rotation, &source);
+            for (index, &luma) in colors.iter().enumerate() {
+                let t = (index % width as usize, index / width as usize);
+                let (column, row) = shown(rotation, (3, 2), t);
+                assert_eq!(
+                    usize::from(luma),
+                    (1 + row) * 8 + 2 + column,
+                    "{rotation:?} {t:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_indexed_area_is_rotated_bit_by_bit() {
+        // Seven pixels from column 3 of a row of 2 bytes: the area crosses
+        // a byte boundary. Three rows.
+        let data = [
+            0b1011_0010,
+            0b0110_1001,
+            0b0001_1110,
+            0b1100_0111,
+            0b1010_1010,
+            0b0101_0101,
+        ];
+        let bit = |column: usize, row: usize| {
+            let position = 3 + column;
+            (data[row * 2 + position / 8] >> (7 - position % 8)) & 1 == 1
+        };
+        for rotation in ROTATIONS {
+            let source = Source {
+                data: &data,
+                stride: 2,
+                x: 3,
+                y: 0,
+                width: 7,
+                height: 3,
+                rotation,
+            };
+            let (width, height) = rotated_size(rotation, 7, 3);
+            let rectangle = Rectangle::new(Point::new(0, 0), Size::new(width, height));
+            let mut target = Collect::<BinaryColor>::new();
+            let format = sys::lv_color_format_t_LV_COLOR_FORMAT_I1;
+            assert!(matches!(
+                BinaryColor::fill(&mut target, format, &rectangle, &source),
+                Ok(Ok(()))
+            ));
+            assert_eq!(target.seen.len(), 21);
+            for (index, &(_, color)) in target.seen.iter().enumerate() {
+                let t = (index % width as usize, index / width as usize);
+                let (column, row) = shown(rotation, (7, 3), t);
+                assert_eq!(
+                    color == BinaryColor::On,
+                    bit(column, row),
+                    "{rotation:?} {t:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_rotated_walk_refuses_what_a_plain_one_refuses() {
+        let data = [0u8; 16];
+        let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+        for rotation in ROTATIONS {
+            let area = |width, height, x, y, stride| Source {
+                data: &data,
+                stride,
+                x,
+                y,
+                width,
+                height,
+                rotation,
+            };
+            let (width, height) = rotated_size(rotation, 4, 2);
+            let rectangle = Rectangle::new(Point::new(0, 0), Size::new(width, height));
+            let mut target = Collect::<Rgb565>::new();
+            assert!(matches!(
+                Rgb565::fill(&mut target, format, &rectangle, &area(4, 2, 0, 0, 8)),
+                Ok(Ok(()))
+            ));
+            let refused = [
+                area(4, 3, 0, 0, 8),
+                area(4, 2, 1, 0, 8),
+                area(4, 2, 0, 2, 8),
+                area(4, 0, 0, 0, 8),
+                area(0, 2, 0, 0, 8),
+                area(4, 2, usize::MAX, 0, 8),
+                area(4, usize::MAX, 0, 0, 8),
+                area(usize::MAX, 2, 0, 0, 8),
+                area(4, 2, 0, usize::MAX, 8),
+                area(4, 2, 0, 0, usize::MAX),
+            ];
+            let before = target.calls;
+            for source in &refused {
+                assert!(
+                    matches!(
+                        Rgb565::fill(&mut target, format, &rectangle, source),
+                        Err(Refusal::Geometry)
+                    ),
+                    "{rotation:?}"
+                );
+            }
+            assert_eq!(target.calls, before);
+        }
+    }
+
+    #[test]
+    fn a_rectangle_of_the_wrong_size_draws_nothing() {
+        let data = [0u8; 16];
+        let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+        for rotation in ROTATIONS {
+            let source = Source {
+                data: &data,
+                stride: 8,
+                x: 0,
+                y: 0,
+                width: 4,
+                height: 2,
+                rotation,
+            };
+            let (width, height) = rotated_size(rotation, 4, 2);
+            let mut target = Collect::<Rgb565>::new();
+            // The size of the area on the panel for the other quarter turn
+            // of the same family, and the size of the unrotated area for a
+            // quarter turn.
+            for size in [
+                Size::new(height, width),
+                Size::new(width + 1, height),
+                Size::new(width, height + 1),
+            ] {
+                let rectangle = Rectangle::new(Point::new(0, 0), size);
+                assert!(matches!(
+                    Rgb565::fill(&mut target, format, &rectangle, &source),
+                    Err(Refusal::Geometry)
+                ));
+            }
+            assert_eq!(target.calls, 0);
+        }
+    }
+
+    #[test]
+    fn a_rotated_walk_ends_after_the_last_pixel_with_an_exact_size_hint() {
+        let data = [0u8; 4];
+        let format = sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565;
+        for rotation in ROTATIONS {
+            // The stride is the largest one whose bit count fits in `usize`:
+            // the start of a row before the first or after the last one
+            // would wrap. The area is two pixels of one row.
+            let source = Source {
+                data: &data,
+                stride: usize::MAX / 8,
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 1,
+                rotation,
+            };
+            let (width, height) = rotated_size(rotation, 2, 1);
+            let rectangle = Rectangle::new(Point::new(0, 0), Size::new(width, height));
+            let mut target = ReadAll {
+                count: 0,
+                hint: (0, None),
+            };
+            assert!(matches!(
+                Rgb565::fill(&mut target, format, &rectangle, &source),
+                Ok(Ok(()))
+            ));
+            assert_eq!(target.hint, (2, Some(2)), "{rotation:?}");
+            assert_eq!(target.count, 2);
+        }
+    }
+
+    /// `lv_draw_rotate` is the helper that LVGL offers to drivers
+    /// (`lv_draw_sw_rotate` is its old name); LVGL does not call it during a
+    /// refresh. The walk must give the pixels of its result, row by row.
+    #[test]
+    #[cfg(not(miri))]
+    fn the_walk_gives_the_pixels_that_lvgl_rotates() {
+        fn check<C, D>(format: sys::lv_color_format_t)
+        where
+            C: TargetColor + core::fmt::Debug,
+            D: Decode<C>,
+        {
+            let bytes = D::BITS / 8;
+            let (width, height) = (5usize, 3usize);
+            // LVGL divides the strides by the size of a pixel: 4 bytes cover
+            // every format, and there is padding in each row.
+            let stride = (width * bytes).next_multiple_of(4) + 4;
+            // Distinct bytes, so that a pixel that moved is seen.
+            let data: Vec<u8> = (0..stride * height).map(|i| (i * 7 + 3) as u8).collect();
+            for rotation in &ROTATIONS[1..] {
+                let rotation = *rotation;
+                let (rotated_width, rotated_height) = rotated_size(rotation, width, height);
+                let (rotated_width, rotated_height) =
+                    (rotated_width as usize, rotated_height as usize);
+                let rotated_stride = (rotated_width * bytes).next_multiple_of(4) + 4;
+                let mut rotated = std::vec![0u8; rotated_stride * rotated_height];
+                // SAFETY: both buffers hold the rows that LVGL reads and
+                // writes for these sizes and strides.
+                unsafe {
+                    sys::lv_draw_rotate(
+                        data.as_ptr().cast(),
+                        rotated.as_mut_ptr().cast(),
+                        width as i32,
+                        height as i32,
+                        stride as i32,
+                        rotated_stride as i32,
+                        match rotation {
+                            Rotation::Degrees90 => {
+                                sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_90
+                            }
+                            Rotation::Degrees180 => {
+                                sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_180
+                            }
+                            _ => sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_270,
+                        },
+                        format,
+                    );
+                }
+                let source = Source {
+                    data: &data,
+                    stride,
+                    x: 0,
+                    y: 0,
+                    width,
+                    height,
+                    rotation,
+                };
+                let rectangle = Rectangle::new(
+                    Point::new(0, 0),
+                    Size::new(rotated_width as u32, rotated_height as u32),
+                );
+                let mut target = Collect::<C>::new();
+                assert!(matches!(
+                    C::fill(&mut target, format, &rectangle, &source),
+                    Ok(Ok(()))
+                ));
+                for (index, (_, color)) in target.seen.into_iter().enumerate() {
+                    let (x, y) = (index % rotated_width, index / rotated_width);
+                    let bit = (y * rotated_stride + x * bytes) * 8;
+                    assert_eq!(color, D::decode(&rotated, bit), "{rotation:?} ({x}, {y})");
+                }
+            }
+        }
+        use sys::*;
+        check::<Rgb565, Rgb565Little>(lv_color_format_t_LV_COLOR_FORMAT_RGB565);
+        check::<Rgb888, Bgr24>(lv_color_format_t_LV_COLOR_FORMAT_RGB888);
+        check::<Rgb888, Bgr32>(lv_color_format_t_LV_COLOR_FORMAT_XRGB8888);
+        check::<Gray8, Luminance>(lv_color_format_t_LV_COLOR_FORMAT_L8);
     }
 }
