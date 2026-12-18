@@ -585,13 +585,18 @@ fn the_frame_end_function_runs_once_after_the_last_area() {
     let adapter = target(&RGB565_CELL, &mut lv);
     assert_eq!(adapter.target().ends.len(), 2);
     assert_eq!(adapter.target().ends[1], adapter.target().rectangles.len());
-    // It runs after a failed area too, and its error is kept.
+    // It runs after a failed last area too, and its error is kept. Each
+    // refresh draws the same areas, so the last area of the next refresh is
+    // known.
+    let per_refresh = adapter.target().ends[1] - adapter.target().ends[0];
     adapter.target_mut().end_fails = true;
-    let last = adapter.target().rectangles.len();
+    let last = adapter.target().rectangles.len() + per_refresh - 1;
     adapter.target_mut().fail = vec![last];
     refresh(&display);
     let adapter = target(&RGB565_CELL, &mut lv);
     assert_eq!(adapter.target().ends.len(), 3);
+    // The failed call was the last area of the refresh.
+    assert_eq!(adapter.target().ends[2], last + 1);
     assert_eq!(adapter.failed_flushes(), 2);
     assert_eq!(adapter.take_error(), Some(TargetError::Target(Fault(last))));
     delete(display, &mut lv);
