@@ -8,7 +8,7 @@ why = "Not retained: lv_label.c:435-436 only reads pos_in->x and pos_in->y into 
 
 [fn.lv_label_ins_text]
 params.txt = { kind = "copied_str" }
-why = "Not retained: lv_label.c:743-746 copies txt into label->text, reallocated at line 740, through lv_text_ins (lv_text.c:545 lv_memcpy). The pointer is never stored, and lv_label_set_text(obj, NULL) at line 752 just refreshes the existing text. NULL is rejected by LV_CHECK_ARG at line 732 (enabled in the vendored config), but the API is non-null. Caveat: if txt aliases label->text, the realloc at line 740 invalidates it."
+why = "Not retained: lv_label.c:751 copies txt into label->text, reallocated at line 743, through lv_text_ins (lv_text.c:545 lv_memcpy). The pointer is never stored, and lv_label_set_text(obj, NULL) at line 752 just refreshes the existing text. NULL is rejected by LV_CHECK_ARG at line 732 (enabled in the vendored config), but the API is non-null. Caveat: if txt aliases label->text, the realloc at line 743 invalidates it."
 
 [fn.lv_label_is_char_under_pos]
 params.pos = { kind = "copied" }

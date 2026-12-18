@@ -1,11 +1,11 @@
 # Parameter kinds, each checked against the LVGL sources (file:line in `why`).
 [fn.lv_roller_set_options]
 params.options = { kind = "copied_str" }
-why = "widgets/roller/lv_roller.c:1012 (normal mode) copies through lv_label_set_text. Infinite mode lv_strcpys into opt_extra (:1038-1039), copies that with lv_label_set_text, then frees it (:1043-1044). The pointer is never stored. NULL is rejected by LV_CHECK_ARG at :130 and LV_ASSERT at :995, and it is dereferenced at :1005."
+why = "widgets/roller/lv_roller.c:1013 (normal mode) copies through lv_label_set_text. Infinite mode lv_strcpys into opt_extra (:1044), copies that with lv_label_set_text, then frees it (:1048-1049). The pointer is never stored. NULL is rejected by LV_CHECK_ARG at :130 and LV_ASSERT at :995, and it is dereferenced at :1006."
 
 [fn.lv_roller_set_selected]
 params.sel_opt = { kind = "checked" }
-why = "widgets/roller/lv_roller.c:198 clamps with a plain ternary against option_cnt, which is always >=1 after options are set (:1004-1008). The infinite-mode remap at :180-194 is arithmetic only. sel_opt_id is then used as a coordinate (:782-783) or in a scan bounded by txt_len with an `if(line != option)` guard (:327-333)."
+why = "widgets/roller/lv_roller.c:198 clamps with a plain ternary against option_cnt, which is always >=1 after options are set (:1004-1009). The infinite-mode remap at :180-194 is arithmetic only. sel_opt_id is then used as a coordinate (:782-783) or in a scan bounded by txt_len with an `if(line != option)` guard (:327-333)."
 
 [fn.lv_roller_set_selected_str]
 params.sel_opt = { kind = "copied_str" }

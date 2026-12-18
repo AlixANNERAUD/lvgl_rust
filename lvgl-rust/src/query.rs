@@ -403,7 +403,7 @@ impl DrawTask<'_> {
     fn base(&self) -> *const sys::lv_draw_dsc_base_t {
         // SAFETY: a live task. Every draw descriptor starts with
         // `lv_draw_dsc_base_t` (LVGL writes `base->layer` through this cast,
-        // `lv_draw.c:136-137`).
+        // `lv_draw.c:140-141`).
         unsafe { sys::lv_draw_task_get_draw_dsc(self.raw()).cast() }
     }
 
