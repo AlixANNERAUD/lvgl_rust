@@ -392,8 +392,14 @@ What the suites cover:
   `create_boxed` fail with `InvalidArg`, deletes the display and drops the
   driver once, and leaves the cell and the buffer free. A change to a
   refused format fails and keeps the old one. A display whose format raw
-  code set to a refused one refuses every geometry change until an
-  accepted format is set. Runs views-only too.
+  code set to a refused one refuses every geometry change. The way out is
+  a raw `lv_display_set_color_format` to an accepted format
+  (`set_color_format` works only for a format that `DisplayFormat` names,
+  with buffers that fit). Runs views-only too.
+  The unit test `a_new_core_is_all_zero` (`src/display.rs`) checks that
+  `DisplayCore::new()` has no non-zero field: a `static` `DisplayCell` must
+  stay in `.bss`, so a field that holds a function pointer starts as
+  `None`.
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored

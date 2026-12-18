@@ -56,7 +56,7 @@ To refuse the color formats that the driver cannot send, implement
 format by default:
 
 ```rust
-use lvgl_rust::{Flush, sys};
+use lvgl_rust::{Flush, FlushRequest, sys};
 
 impl Flush for Panel {
     fn flush(&mut self, req: FlushRequest<'_>) {
@@ -71,6 +71,12 @@ impl Flush for Panel {
 
 `Display::create`, `Display::create_boxed` and the geometry setters of
 step 5 call it. See the errors in steps 3 and 5.
+
+`lv_display_create` sets the color format of a new display to
+`LV_COLOR_FORMAT_DEFAULT` (`lvgl-rust-sys/lvgl/src/display/lv_display.c:93`).
+A driver that refuses this format (for example one that accepts only
+`RGB565_SWAPPED`) can never create a display, unless `lv_conf.h` or a
+`color_depth_*` feature sets a default format that the driver accepts.
 
 ### 2. Declare the cell and the draw buffers as statics
 
@@ -218,7 +224,11 @@ draw buffers stay `static`s.
   they are set, and only with `LV_USE_CHECK_ARG`. A raw
   `lv_display_set_resolution` can make LVGL render past the buffers. A raw
   `lv_display_set_color_format` bypasses `Flush::accepts_format`: a driver
-  that must not misread pixels checks the format of the data it gets.
+  that must not misread pixels checks the format of the data it gets. After
+  such a call, every setter of step 5 fails while the format is refused. The
+  general way out is a raw `lv_display_set_color_format` to an accepted
+  format. `set_color_format` works only if `DisplayFormat` names that format
+  and the draw buffers fit it.
 - **Ticks and the timer handler still have to run.** LVGL draws nothing
   unless something calls `tick_inc` (or sets a tick callback) and
   `Lvgl::timer_handler` runs regularly.
