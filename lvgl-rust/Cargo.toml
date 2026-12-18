@@ -74,7 +74,8 @@ color_depth_32 = ["lvgl-rust-sys/color_depth_32"]
 # that adds public items or changes what the pages describe is on. Left out:
 # - `views-only` removes handles, `Owned`, groups and components from the API,
 #   and `host-object-ids` only applies with it (not additive);
-# - the `color_depth_*` features exclude each other (the smallest depth wins);
+# - the `color_depth_*` features gate no item of this crate, so the pages keep
+#   the color depth of the vendored configuration;
 # - `shadcn-theme` adds nothing to this crate (its bindings are documented
 #   with `lvgl-rust-sys`).
 [package.metadata.docs.rs]

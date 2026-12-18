@@ -52,7 +52,7 @@ hooks and use their own target directory. Most tasks set
 | `audit` | With clang 22.1.8: `lvgl-rust-gen audit`, rewriting `access.toml` and `events.toml`. | None (`audit-check` checks it) |
 | `bump` | `lvgl-rust-gen bump`: rewrites `universe.txt`, reports hierarchy and stale table entries. | None (`audit-check` checks it) |
 | `audit-check` | Clippy and tests of `lvgl-rust-gen` with `cli`, then `audit --check` and `bump --check`. | `ci.yml` Access audit. |
-| `doc` | `cargo doc` of `lvgl-rust-sys` (no default features, then the `docs.rs` features) and `lvgl-rust` (default features, then the `docs.rs` features) in docs.rs mode (`DOCS_RS=1`, empty `DEP_LV_CONFIG_PATH`, `RUSTDOCFLAGS=-D warnings`). | `ci.yml` Docs (docs.rs mode). |
+| `doc` | `cargo doc` of `lvgl-rust-sys` (no default features, then the default features with `shadcn-theme`, the `docs.rs` features) and `lvgl-rust` (default features, then the `docs.rs` features) in docs.rs mode (`DOCS_RS=1`, empty `DEP_LV_CONFIG_PATH`, `RUSTDOCFLAGS=-D warnings`). | `ci.yml` Docs (docs.rs mode). |
 | `check` | `fmt`, `clippy`, `test-fast`, `clippy-safe`, `test-safe`, one after the other. Run it before you push. | - |
 
 ## Workflows

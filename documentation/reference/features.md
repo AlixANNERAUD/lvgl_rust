@@ -57,12 +57,19 @@ in `Cargo.toml`, in docs.rs mode (`DOCS_RS`, see
 
 The pages do not use `views-only` and `host-object-ids`. `views-only`
 removes handles, `Owned`, groups and components from the API, and
-`host-object-ids` applies only with it. The `color_depth_*` features exclude
-each other, so the pages keep the color depth of the vendored configuration.
+`host-object-ids` applies only with it. The `color_depth_*` features gate no
+item of `lvgl-rust`, so the pages keep the color depth of the vendored
+configuration.
 `shadcn-theme` adds no item to `lvgl-rust`: the bindings of the theme are in
 the pages of `lvgl-rust-sys`. The `software-draw-*` features change only what
 LVGL compiles. `mise run doc` builds the same features, so keep the task and
 the metadata in step.
+
+The pages show items that the vendored configuration cannot run: `allocator`
+needs `LV_STDLIB_CUSTOM` in `lv_conf.h`, and `deferred-delete` needs a
+`critical-section` implementation in the binary. A documentation build
+checks neither: docs.rs mode skips the `LV_STDLIB_CUSTOM` check, and no
+binary is linked. The table above gives the requirements of each feature.
 
 ## lvgl-rust-sys
 
