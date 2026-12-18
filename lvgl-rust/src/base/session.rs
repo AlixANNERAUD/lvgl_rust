@@ -138,7 +138,7 @@ impl Lvgl {
     #[inline]
     pub fn enter<'g, A: LvglAccess>(guard: &'g mut A) -> Result<Session<'g>, Error> {
         let _ = guard;
-        enter_raw().map(|()| Session::new())
+        enter_raw()
     }
 
     /// Carries out the deferred requests, runs LVGL's timers
@@ -240,8 +240,9 @@ pub(crate) unsafe fn enter_crate_callback() -> Option<DepthGuard> {
 /// A callback level that is never skipped, for a crate callback that runs
 /// application code without access to LVGL: the destructor of a custom class
 /// state (`custom_class.rs`), the flush callback of a display
-/// (`display.rs`) and the release of drivers (`Display::try_delete` and
-/// `Indev::delete` drop a display driver or an input reader). Inside it,
+/// (`display.rs`), the release of drivers (`Display::try_delete` and
+/// `Indev::delete` drop a display driver or an input reader) and the drop of
+/// a boxed timer closure in the drain (`drop_boxed_timer`). Inside it,
 /// [`Lvgl::enter`] fails. The level is entered at any depth, so that no
 /// drop and no flush is skipped (LVGL waits for the end of a flush). At the
 /// largest depth the counter stays as it is (already non-zero), and `None`
@@ -265,7 +266,12 @@ pub(crate) unsafe fn enter_unskippable() -> Option<DepthGuard> {
     Some(DepthGuard { _p: PhantomData })
 }
 
-fn enter_raw() -> Result<(), Error> {
+/// Marks LVGL as entered, then carries out the deferred requests. The
+/// session exists before the drain runs: the drain can run application code
+/// that panics (the drop of a boxed timer closure, a posted function), and
+/// the unwinding drops the session, which clears `entered`. Without it,
+/// every later `Lvgl::enter` and `init` would return [`Error::Reentrant`].
+fn enter_raw<'g>() -> Result<Session<'g>, Error> {
     let hdr = &reg().hdr;
     if hdr.init.load(Ordering::SeqCst) != 1 {
         return Err(Error::NotInitialized);
@@ -274,8 +280,9 @@ fn enter_raw() -> Result<(), Error> {
         return Err(Error::Reentrant);
     }
     hdr.entered.store(true, Ordering::SeqCst);
+    let session = Session::new();
     super::drain::drain();
-    Ok(())
+    Ok(session)
 }
 
 /// One callback level (see [`Lvgl::enter_callback`]). Zero-sized, `!Send`;
