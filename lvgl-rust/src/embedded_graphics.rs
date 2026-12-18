@@ -1,9 +1,8 @@
 //! [`DrawTargetFlush`]: a [`Flush`] driver that draws each flushed area on an
 //! embedded-graphics [`DrawTarget`] (feature `embedded-graphics`).
 //!
-//! The adapter makes one `fill_contiguous` call for each flushed area. It
-//! has no buffer and no `unsafe` code: it reads the pixels of the draw
-//! buffer and gives them to the target as colors, one at a time.
+//! The adapter has no buffer and no `unsafe` code: it reads the pixels of the
+//! draw buffer and gives them to the target as colors, one at a time.
 
 use crate::{Flush, FlushRequest, Rotation, sys};
 use core::marker::PhantomData;
@@ -405,13 +404,9 @@ type FrameEnd<T> = fn(&mut T) -> Result<(), <T as DrawTarget>::Error>;
 /// driver that takes [`Rgb565`]: such drivers swap the bytes themselves.
 ///
 /// A target error does not stop the refresh: the adapter keeps the first
-/// error, counts the failed flushes and completes each flush. The
+/// error, counts the failures and completes each flush. The
 /// application reads them with [`take_error`](DrawTargetFlush::take_error),
 /// through [`DisplayCell::driver_mut`](crate::DisplayCell::driver_mut).
-///
-/// Rotation is not supported yet: a rotated display gives
-/// [`TargetError::Unsupported`]. Rotate in the panel driver and give LVGL
-/// the rotated resolution.
 pub struct DrawTargetFlush<T: DrawTarget> {
     target: T,
     frame_end: Option<FrameEnd<T>>,
@@ -462,9 +457,9 @@ where
         self.error.take()
     }
 
-    /// The flushes that drew nothing or failed since the last
-    /// [`take_error`](DrawTargetFlush::take_error). Saturates at
-    /// `u16::MAX`.
+    /// The failures since the last [`take_error`](DrawTargetFlush::take_error):
+    /// a failed last area and a failed frame end function count 2 for one
+    /// flush. Saturates at `u16::MAX`.
     pub fn failed_flushes(&self) -> u16 {
         self.failed
     }

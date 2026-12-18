@@ -322,9 +322,7 @@ What the adapter does not do:
   `TargetError::Unsupported`. Set the orientation in the panel driver and
   give LVGL the rotated resolution.
 - It stops no refresh on an error. It keeps the first `TargetError` and
-  counts the failed flushes (`failed_flushes`) until `take_error`.
-  `TargetError::Format` means that raw code changed the color format after
-  the checks.
+  counts the failures (`failed_flushes`) until `take_error`.
 
 ## Pitfalls
 

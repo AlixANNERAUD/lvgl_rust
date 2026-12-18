@@ -508,7 +508,7 @@ pub struct FlushRequest<'a> {
     rotation: Rotation,
     last: bool,
     /// The position of the area in the draw buffer: [`buffer_origin`].
-    #[cfg_attr(not(feature = "embedded-graphics"), allow(dead_code))]
+    #[cfg(feature = "embedded-graphics")]
     origin: (i32, i32),
     /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
     #[cfg_attr(not(feature = "embedded-graphics"), allow(dead_code))]
@@ -526,6 +526,7 @@ pub struct FlushRequest<'a> {
 /// `lv_display_get_offset_x` and `_y` return with a rotation
 /// (`lv_display.c:436-474`), so `offset` comes from
 /// `lvgl_sys_display_raw_offset`.
+#[cfg_attr(not(feature = "embedded-graphics"), allow(dead_code))]
 fn buffer_origin(partial: bool, area: &sys::lv_area_t, offset: (i32, i32)) -> (i32, i32) {
     if partial {
         (0, 0)
@@ -712,9 +713,12 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         } else {
             core::slice::from_raw_parts_mut(px_map, len)
         };
-        let mut offset = (0, 0);
-        sys::lvgl_sys_display_raw_offset(disp, &mut offset.0, &mut offset.1);
-        let origin = buffer_origin(partial, &area, offset);
+        #[cfg(feature = "embedded-graphics")]
+        let origin = {
+            let mut offset = (0, 0);
+            sys::lvgl_sys_display_raw_offset(disp, &mut offset.0, &mut offset.1);
+            buffer_origin(partial, &area, offset)
+        };
         let driver = &mut *trailing::<DisplayCore, D>(base);
         // LVGL renders while it calls this function and keeps layers and
         // draw tasks across it. The driver is user code: inside a callback
@@ -732,6 +736,7 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             format,
             rotation: Rotation::from_raw(sys::lv_display_get_rotation(disp)),
             last: sys::lv_display_flush_is_last(disp),
+            #[cfg(feature = "embedded-graphics")]
             origin,
             matrix_rotation: sys::lv_display_get_matrix_rotation(disp),
             flushing: &core.flushing,
