@@ -194,7 +194,7 @@ See the [build configuration reference](https://github.com/AlixANNERAUD/lvgl_rus
 | `host-object-ids` | | In views-only mode, the application defines four OBJ_ID hooks and `lvgl_rust_host_assign_id`, and owns the `id` field of each object |
 | `external-class-policy` | | The embedding binary defines `lvgl_rust_external_class_policy`, which returns an `ExternalClassPolicy` and can let safe code edit the children of selected classes defined outside the bindings |
 | `deferred-delete` | | `DeferredClass`: any thread can queue objects of host classes for deletion, without a session. The next drain deletes them, with or without the registry. The cost is one pointer for each object, four for each class, 5 to 8 bytes of `.bss`. The feature needs a `critical-section` implementation |
-| `embedded-graphics` | | `TargetColor`: the colors that an embedded-graphics `DrawTarget` can take from the pixels of LVGL. Adds the `embedded-graphics-core` dependency |
+| `embedded-graphics` | | `DrawTargetFlush`, a `Flush` driver that draws each flushed area on an embedded-graphics `DrawTarget`, and `TargetColor`, the colors that such a target can take from the pixels of LVGL. Adds the `embedded-graphics-core` dependency |
 | `shadcn-theme` | | The shadcn theme of `lvgl-rust-sys` |
 | `color_depth_1` ... `color_depth_32` | | LVGL's color depth (1, 8, 16, 24 or 32 bits), as in `lvgl-rust-sys` |
 

@@ -91,6 +91,12 @@ bool lvgl_sys_display_reshape_buffers(lv_display_t * disp)
     return fits;
 }
 
+void lvgl_sys_display_raw_offset(const lv_display_t * disp, int32_t * x, int32_t * y)
+{
+    *x = disp->offset_x;
+    *y = disp->offset_y;
+}
+
 bool lvgl_sys_display_has_screen(const lv_display_t * disp, const lv_obj_t * obj)
 {
     if(disp == NULL || obj == NULL) return false;

@@ -268,6 +268,62 @@ let display = Display::create_boxed(
 It fails with `Error::OutOfMemory` if the block cannot be allocated. The
 draw buffers stay `static`s.
 
+### 7. Draw on an embedded-graphics target (optional, feature `embedded-graphics`)
+
+Panel crates such as `mipidsi`, `st7735-lcd` and `ssd1306` implement the
+`DrawTarget` trait of `embedded-graphics-core` 0.4. `DrawTargetFlush` is a
+`Flush` driver that sends each flushed area to such a target. You do not
+write `flush`:
+
+```rust
+use lvgl_rust::{Display, DisplayCell, DrawBuf, DrawBuffers, DrawTargetFlush, RenderMode};
+
+static PANEL: DisplayCell<DrawTargetFlush<mipidsi::Display<..>>> = DisplayCell::new();
+static BUF: DrawBuf<{ 240 * 32 * 2 }> = DrawBuf::new();
+
+let display = Display::create(
+    &mut lv,
+    &PANEL,
+    DrawTargetFlush::new(panel),
+    240,
+    320,
+    DrawBuffers::single(&BUF),
+    RenderMode::Partial,
+)?;
+
+// In the main loop, with `&mut Lvgl`:
+if let Some(driver) = PANEL.driver_mut(&mut lv) {
+    if let Some(error) = driver.take_error() {
+        // Reset the panel with `driver.target_mut()`, then invalidate the screen.
+    }
+}
+```
+
+For a target that keeps a frame buffer and sends it on request, give a
+function that runs after the last area of each refresh:
+`DrawTargetFlush::new(oled).with_frame_end(|oled| oled.flush())`.
+
+The color of the target decides the color format of the display
+([`TargetColor`](../reference/api-overview.md) lists the pairs).
+`Display::create` and the geometry setters of step 5 refuse another format
+with `Error::InvalidArg`. The display starts in the format of
+`LV_COLOR_FORMAT_DEFAULT` or of the `color_depth_*` feature: use the feature
+that matches the target. For an `Rgb565` panel, render in `RGB565` and not
+in `RGB565_SWAPPED`: the panel crates swap the bytes themselves.
+
+What the adapter does not do:
+
+- It makes one `fill_contiguous` call for each area, and the call returns
+  only when the target has finished: no DMA, no overlap of rendering and
+  transfer, so one draw buffer is enough. Write a `Flush` driver as in step 4
+  when the panel needs that.
+- It does not rotate the pixels. A display with a rotation other than
+  `Rotation::Degrees0` (or with matrix rotation) draws nothing and gives
+  `TargetError::Unsupported`. Set the orientation in the panel driver and
+  give LVGL the rotated resolution.
+- It stops no refresh on an error. It keeps the first `TargetError` and
+  counts the failures (`failed_flushes`) until `take_error`.
+
 ## Pitfalls
 
 - **Complete deferred flushes elsewhere.** LVGL may need the buffer again
