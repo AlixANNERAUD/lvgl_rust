@@ -8,6 +8,9 @@
 //! set to a directory, the tables are also written there as Markdown
 //! fragments (`performance.md`, `types.md`). Raw calls include the crate's
 //! OBJ_ID hooks: LVGL calls them for every object, safe or not.
+//!
+//! The embedded-graphics adapter has its own benchmark, `overhead_adapter.rs`.
+//! Both use the helpers of `support/mod.rs`.
 
 // The benchmark keeps handles: views-only builds (`LVGL_RUST_HANDLE_SLOTS=0`)
 // have none.
@@ -22,10 +25,14 @@ fn main() {
 }
 
 #[cfg(not(lvgl_rust_views_only))]
+mod support;
+
+#[cfg(not(lvgl_rust_views_only))]
 mod overhead {
+    use crate::support::{Stats, Token, alone, cell, enter, escape, pair};
     use lvgl_rust::{
-        Display, DisplayCell, DrawBuf, DrawBuffers, Flush, FlushRequest, Handle, Lvgl, LvglAccess,
-        Obj, ObjMut, Owned, RenderMode, Session, WidgetExt,
+        Display, DisplayCell, DrawBuf, DrawBuffers, Flush, FlushRequest, Handle, Lvgl, Obj, ObjMut,
+        Owned, RenderMode, Session, WidgetExt,
         enums::{EventCode, SafeEventCode},
         sys,
         widgets::Label,
@@ -37,20 +44,12 @@ mod overhead {
         mem::size_of,
         ptr::{self, NonNull},
         sync::atomic::{AtomicU32, Ordering::Relaxed},
-        time::Instant,
     };
 
-    const SAMPLES: usize = 21;
     /// Iterations per sample: calls that only touch an object, and calls
     /// that create or delete one (or start a session).
     const CHEAP: u32 = 100_000;
     const HEAVY: u32 = 5_000;
-
-    /// The access token. `main` makes the only value, and the benchmark is
-    /// single-threaded.
-    struct Token;
-    // SAFETY: one value, on one thread, borrowed for each session in turn.
-    unsafe impl LvglAccess for Token {}
 
     /// A display that is never flushed: no tick ever makes the refresh
     /// timer due.
@@ -172,58 +171,6 @@ mod overhead {
         }
     }
 
-    #[derive(Clone, Copy)]
-    struct Stats {
-        median: f64,
-        min: f64,
-    }
-
-    /// The mean time per iteration of `batch(token, iterations)`.
-    fn sample(token: &mut Token, iterations: u32, batch: &mut impl FnMut(&mut Token, u32)) -> f64 {
-        let start = Instant::now();
-        batch(token, iterations);
-        start.elapsed().as_nanos() as f64 / f64::from(iterations)
-    }
-
-    fn stats(mut samples: [f64; SAMPLES]) -> Stats {
-        samples.sort_by(f64::total_cmp);
-        Stats {
-            median: samples[SAMPLES / 2],
-            min: samples[0],
-        }
-    }
-
-    /// Times the safe path alone (its raw equivalent does nothing): a
-    /// warm-up batch, then `SAMPLES`.
-    fn alone(
-        token: &mut Token,
-        iterations: u32,
-        mut safe: impl FnMut(&mut Token, u32),
-    ) -> (Stats, Option<Stats>) {
-        safe(token, iterations);
-        let samples = core::array::from_fn(|_| sample(token, iterations, &mut safe));
-        (stats(samples), None)
-    }
-
-    /// Times the safe path and its raw equivalent, alternating samples so
-    /// that both see the same machine load.
-    fn pair(
-        token: &mut Token,
-        iterations: u32,
-        mut safe: impl FnMut(&mut Token, u32),
-        mut raw: impl FnMut(&mut Token, u32),
-    ) -> (Stats, Option<Stats>) {
-        safe(token, iterations);
-        raw(token, iterations);
-        let mut safe_samples = [0f64; SAMPLES];
-        let mut raw_samples = [0f64; SAMPLES];
-        for (s, r) in safe_samples.iter_mut().zip(&mut raw_samples) {
-            *s = sample(token, iterations, &mut safe);
-            *r = sample(token, iterations, &mut raw);
-        }
-        (stats(safe_samples), Some(stats(raw_samples)))
-    }
-
     struct Row {
         operation: &'static str,
         safe: &'static str,
@@ -231,10 +178,6 @@ mod overhead {
         safe_stats: Stats,
         /// `None`: the raw equivalent does nothing.
         raw_stats: Option<Stats>,
-    }
-
-    fn enter(token: &mut Token) -> Session<'_> {
-        Lvgl::enter(token).expect("enter")
     }
 
     fn rows(token: &mut Token, fx: &Fixture) -> Vec<Row> {
@@ -602,18 +545,6 @@ mod overhead {
             ),
         );
         rows
-    }
-
-    fn cell(stats: Option<Stats>) -> String {
-        match stats {
-            Some(s) => format!("{:.1} (min {:.1})", s.median, s.min),
-            None => "0".into(),
-        }
-    }
-
-    /// Table cells: closures' bars would end the cell.
-    fn escape(text: &str) -> String {
-        text.replace('|', "\\|")
     }
 
     fn performance_table(rows: &[Row]) -> String {

@@ -87,6 +87,12 @@ critical-section = { version = "1.2.0", features = ["std"] }
 name = "overhead"
 harness = false
 
+# The cost of `DrawTargetFlush` (`mise run overhead`, after `overhead`).
+[[bench]]
+name = "overhead_adapter"
+harness = false
+required-features = ["embedded-graphics"]
+
 [[test]]
 name = "external_classes"
 required-features = ["external-class-policy"]
