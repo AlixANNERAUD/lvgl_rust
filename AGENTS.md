@@ -580,7 +580,16 @@ What the suites cover:
   `DrawTargetFlush` over a target that discards its pixels (the cell and
   the draw buffer are firmware statics, outside the crate's `.bss`). The
   adapter costs the difference between the two runs; `overhead-report.sh`
-  prints it.
+  prints it. The gate counts as crate code the symbols named
+  `lvgl_rust::...` or `<lvgl_rust::...`, and the trait impls of the crate on
+  foreign types (`<Rgb565 as lvgl_rust::embedded_graphics::TargetColor>::fill`,
+  instantiated for the firmware's target). It counts the default methods of
+  crate traits instantiated for firmware types too
+  (`<Silent as lvgl_rust::display::Flush>::accepts_format`), since the
+  instantiation is the crate's cost. The methods that the firmware writes
+  itself for a crate trait (`flush`) and its impls of foreign traits
+  (`<Null as DrawTarget>::fill_contiguous`) are firmware code: a new method of
+  that kind goes into `firmware_methods` in `gate.sh`.
 - `lvgl-rust/tests/counters.rs`: the `debug-counters` values (drained and
   refused requests, skipped callbacks, leaked drivers) and, with `defmt`,
   which types implement `defmt::Format` (a host has no logger).

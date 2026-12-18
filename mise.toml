@@ -204,7 +204,11 @@ env.RUSTFLAGS = "-D warnings"
 # trampoline: about 2 KB), `embedded-graphics` with `DrawTargetFlush` over a
 # target that discards its pixels. The adapter costs the difference between
 # the two runs (about 1.7 KB of crate code on both targets). Their budgets
-# are the measured sizes, rounded up to 16 B.
+# are the measured sizes, rounded up to 16 B. The gate counts the crate's
+# trait impls for foreign types and its default methods instantiated for
+# firmware types as crate code (see `gate.sh`): that rule raised the
+# `embedded-graphics` budgets by 32 B on both targets, and the other
+# budgets by nothing.
 run = [
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5184",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3072",
@@ -217,9 +221,9 @@ run = [
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7728 growable-registry",
   # A display with no adapter, and with the embedded-graphics adapter.
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 7232 display",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 8896 embedded-graphics",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 8928 embedded-graphics",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 8816 display",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 10496 embedded-graphics",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 10528 embedded-graphics",
   # Host deletion queues: no compare-and-swap on either target.
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5632 deferred-delete",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3584 deferred-delete",
