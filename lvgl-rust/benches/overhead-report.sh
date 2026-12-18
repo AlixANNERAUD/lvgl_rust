@@ -2,8 +2,9 @@
 # Writes documentation/reference/overhead.md: run by `mise run overhead`,
 # which sets the safe crate's configuration and target directory.
 #
-# 1. The host benchmark (benches/overhead.rs, release profile) times safe
-#    calls against the raw calls doing the same LVGL work.
+# 1. The host benchmarks (release profile) time safe calls against the raw
+#    calls doing the same LVGL work: benches/overhead.rs for the core, and
+#    benches/overhead_adapter.rs for the embedded-graphics adapter.
 # 2. The size gate (size-gate/gate.sh, through `mise run size-gate`)
 #    links firmware for thumbv6m and riscv32imc and reports the crate's
 #    .bss, .data and code next to the whole firmware. It needs the C
@@ -24,8 +25,9 @@ mkdir -p "$work" "$(dirname "$out")"
 # --- Measurements ------------------------------------------------------------
 
 LVGL_RUST_OVERHEAD_OUTPUT=$work cargo bench -q -p lvgl-rust --bench overhead --features heap
-# The adapter has its own benchmark: building `overhead` with the feature
-# moved the time of one of its rows by about 10 ns.
+# The adapter has its own benchmark: a build of `overhead` with the feature
+# moved the event rows by 1 to 2 ns, with the same instructions at other
+# addresses (code placement).
 LVGL_RUST_OVERHEAD_OUTPUT=$work cargo bench -q -p lvgl-rust --bench overhead_adapter --features embedded-graphics
 
 sizes=$work/sizes.tsv
@@ -151,7 +153,8 @@ flush. Both drivers receive the same area:
   into a frame of bytes.
 - The hand-written `Flush` copies the bytes of the draw buffer into the
   same frame, row by row. For the display turned by 90 degrees it copies
-  one pixel at a time.
+  one pixel at a time, so the row of the turned display compares the
+  adapter with a slow baseline.
 
 The benchmark checks that both drivers receive the same number of pixels
 and write the same frame. The difference column is what the adapter adds
@@ -214,14 +217,18 @@ EOF
 
 ### Cost of the embedded-graphics adapter
 
-The firmware of the size gate runs `display` and `embedded-graphics`
+In the runs `display` and `embedded-graphics`, the firmware of the size gate
 creates a display of 64 × 32 pixels (RGB565, partial render mode). In the
 `display` run the driver sends nothing. In the `embedded-graphics` run the
 driver is `DrawTargetFlush` over a target that discards its pixels. The
 table gives the second run minus the first. The cell that holds the driver
 is a static of the firmware, so its growth is in the firmware `.bss`
-column and not in the crate `.bss` column. The target of an application
-(a panel driver) comes on top.
+column and not in the crate `.bss` column. The feature also adds a small
+fixed work to each flush of every display, whatever its driver: the flush
+trampoline reads the raw offset of the display and computes the position of
+the area in the buffer, and `FlushRequest` holds two more fields. The
+`display` run is built without the feature, so the table includes this
+work. The target of an application (a panel driver) comes on top.
 
 | Target | Crate code, B | Crate .bss, B | Firmware text, B | Firmware bss, B |
 | --- | ---: | ---: | ---: | ---: |

@@ -600,8 +600,9 @@ What the suites cover:
   times a display refresh through `DrawTargetFlush` against a hand-written
   `Flush` (the same pixels, checked to give the same frame; whole screen,
   a small block and a screen turned by 90 degrees). The adapter has its
-  own benchmark because building `overhead` with the feature moved one of
-  its rows by about 10 ns. Both share `benches/support/mod.rs`. The task
+  own benchmark because a build of `overhead` with the feature moved the
+  event rows by 1 to 2 ns, with the same instructions at other addresses
+  (code placement). Both share `benches/support/mod.rs`. The task
   then runs the size gate and writes `documentation/reference/overhead.md`
   with the machine, compiler, LVGL version and commit. Not in CI: host
   times vary between machines. Without the thumbv6m or riscv32imc C

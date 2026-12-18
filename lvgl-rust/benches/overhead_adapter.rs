@@ -5,9 +5,10 @@
 //! minimum of 21 samples, after a warm-up batch; the two paths' samples
 //! alternate). It also checks the size of `DrawTargetFlush`.
 //!
-//! It is a benchmark of its own, not rows of `overhead.rs`: a build with the
-//! feature changes the layout of the code, and a row of `overhead.rs` moved
-//! by about 10 ns with it.
+//! It is a benchmark of its own, not rows of `overhead.rs`: a build of
+//! `overhead` with the feature moved the event rows by 1 to 2 ns, with the
+//! same instructions at other addresses (code placement). Keeping the
+//! adapter out of `overhead.rs` keeps those rows comparable between builds.
 //!
 //! Run with `mise run overhead`, which runs it after `overhead.rs`. With
 //! `LVGL_RUST_OVERHEAD_OUTPUT` set to a directory, the tables are written
@@ -101,7 +102,9 @@ impl DrawTarget for Memory {
 
 /// A hand-written driver for the same panel: it copies the bytes of
 /// the draw buffer into the frame, row by row, and turns them by
-/// 90 degrees when the display is turned.
+/// 90 degrees when the display is turned. The turned copy moves one pixel
+/// at a time, so the row of the turned display compares the adapter with a
+/// slow baseline.
 struct HandWritten {
     frame: Vec<u8>,
     drawn: usize,
