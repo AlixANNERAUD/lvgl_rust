@@ -45,16 +45,16 @@ impl Flush for Panel {
 - For an indexed color format (I1, I2, I4 and I8), `pixels()` starts with
   the palette that LVGL reserves. `req.palette_len()` gives its size: 8, 16,
   64 or 1024 bytes. For the other formats it is 0. The rows start after the
-  palette. Read the length first, then skip the palette:
+  palette. Read the length first. Then skip the palette:
 
   ```rust
   let skip = req.palette_len();
   let rows = &mut req.pixels()[skip..];
   ```
 
-  In partial mode the slice then ends with the last row of the area. In
-  direct and full modes, row `y` of the screen starts at
-  `palette_len + y * stride`.
+  In partial mode, `rows` ends with the last row of the area. In direct and
+  full modes, row `y` of the screen starts `palette_len + y * stride` bytes
+  into `pixels()`.
 - `pixels()` is `&mut [u8]`. You may convert in place (swap bytes, rotate)
   before you send.
 - The driver must be `Send + 'static`. LVGL calls it from
@@ -80,9 +80,11 @@ LVGL renders in the coordinates of the rotated screen and does not rotate
 the pixels, with one exception: when `LV_DRAW_TRANSFORM_USE_MATRIX` is 1 and
 the application calls `lv_display_set_matrix_rotation`, LVGL rotates the
 pixels with the matrix of the layer (`lv_refr.c:1002-1058`). In direct and
-full modes the buffer then has the original resolution (`lv_refr.c:916-919`).
-Without matrix rotation, and with `Display::set_rotation`, the driver sends
-the pixels to `rotated_area()` in the order that the rotation needs. Setting the
+full modes the buffer has the original resolution in this case
+(`lv_refr.c:916-919`). With matrix rotation, the driver must not rotate the
+pixels again, although `rotation()` still reports the turn. Without matrix
+rotation, and with `Display::set_rotation`, the driver sends the pixels to
+`rotated_area()` in the order that the rotation needs. Setting the
 orientation in the panel is simpler when the panel supports it: create the
 display with the rotated resolution and keep `Rotation::Degrees0`.
 `rotated_area()` rotates `area()` as it is, offset included.
@@ -303,8 +305,8 @@ transfer. Write a `Flush` driver as in step 4 when the panel needs that.
 
 - **Complete deferred flushes elsewhere.** LVGL may need the buffer again
   before `timer_handler` returns (to flush the next area, or to render
-  into it with a single buffer). Then it spins on the thread that runs
-  `timer_handler` until the flush completes. Complete the flush from an
+  into it with a single buffer). In that case, LVGL spins on the thread that
+  runs `timer_handler` until the flush completes. Complete the flush from an
   interrupt or another thread. Never complete it later on that same
   thread, or LVGL waits forever.
 - **Do not start a session in `flush`.** Keep the data that the driver
