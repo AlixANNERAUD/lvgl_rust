@@ -2,7 +2,7 @@
 # Size gate for lvgl-rust: builds the firmware in this directory for an
 # embedded target and checks the crate's footprint in the linked image.
 #
-#   gate.sh <target> <slots> <text budget in bytes> [firmware features: defmt, debug-counters, growable-registry, deferred-delete]
+#   gate.sh <target> <slots> <text budget in bytes> [firmware features: defmt, debug-counters, growable-registry, deferred-delete, display, embedded-graphics]
 #
 # Checks: the registry static is 8·N + 24 bytes in .bss (8 bytes with N = 0;
 # 4·(16 − log2 N) + 8 more with growable-registry, whose firmware brings a

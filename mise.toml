@@ -199,6 +199,12 @@ env.RUSTFLAGS = "-D warnings"
 # Custom classes: the structural checks look up the base class of a custom
 # class in the list of written descriptors (+32 B on thumbv6m, +38 B on
 # riscv32imc, 4 B of .bss). Only the budgets that it overflowed rose.
+# The `display` and `embedded-graphics` runs add a display to the firmware:
+# `display` with a driver that sends nothing (the display code, the flush
+# trampoline: about 2 KB), `embedded-graphics` with `DrawTargetFlush` over a
+# target that discards its pixels. The adapter costs the difference between
+# the two runs (about 1.7 KB of crate code on both targets). Their budgets
+# are the measured sizes, rounded up to 16 B.
 run = [
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5184",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3072",
@@ -209,6 +215,11 @@ run = [
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 6624 debug-counters",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5824 growable-registry",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7728 growable-registry",
+  # A display with no adapter, and with the embedded-graphics adapter.
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 7232 display",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 8896 embedded-graphics",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 8816 display",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 10496 embedded-graphics",
   # Host deletion queues: no compare-and-swap on either target.
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5632 deferred-delete",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3584 deferred-delete",

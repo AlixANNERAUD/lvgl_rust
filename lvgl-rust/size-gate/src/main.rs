@@ -90,6 +90,102 @@ mod firmware {
         }
     }
 
+    /// A display, for the features `display` and `embedded-graphics`: the
+    /// size gate then links the display code and the driver. The cell and
+    /// the draw buffer are the firmware's own statics, outside the crate's
+    /// measured symbols.
+    #[cfg(any(feature = "display", feature = "embedded-graphics"))]
+    mod panel {
+        use lvgl_rust::{Display, DisplayCell, DrawBuf, DrawBuffers, Error, Lvgl, RenderMode};
+
+        /// Eight rows of 64 pixels at 2 bytes a pixel (RGB565).
+        static BUFFER: DrawBuf<{ 64 * 8 * 2 }> = DrawBuf::new();
+
+        /// The driver of the `display` baseline: sends nothing.
+        #[cfg(not(feature = "embedded-graphics"))]
+        pub struct Silent;
+
+        #[cfg(not(feature = "embedded-graphics"))]
+        impl lvgl_rust::Flush for Silent {
+            fn flush(&mut self, _: lvgl_rust::FlushRequest<'_>) {}
+        }
+
+        /// A target that discards its pixels. It reads each color, as a
+        /// panel driver does, so that the walk of the adapter stays linked.
+        #[cfg(feature = "embedded-graphics")]
+        pub struct Null;
+
+        #[cfg(feature = "embedded-graphics")]
+        mod null {
+            use super::Null;
+            use core::{convert::Infallible, hint::black_box};
+            use lvgl_rust::embedded_graphics_core::{
+                Pixel,
+                draw_target::DrawTarget,
+                geometry::{OriginDimensions, Size},
+                pixelcolor::Rgb565,
+                prelude::IntoStorage,
+                primitives::Rectangle,
+            };
+
+            impl OriginDimensions for Null {
+                fn size(&self) -> Size {
+                    Size::new(64, 32)
+                }
+            }
+
+            impl DrawTarget for Null {
+                type Color = Rgb565;
+                type Error = Infallible;
+
+                fn draw_iter<I: IntoIterator<Item = Pixel<Rgb565>>>(
+                    &mut self,
+                    pixels: I,
+                ) -> Result<(), Infallible> {
+                    for Pixel(_, color) in pixels {
+                        black_box(color.into_storage());
+                    }
+                    Ok(())
+                }
+
+                fn fill_contiguous<I: IntoIterator<Item = Rgb565>>(
+                    &mut self,
+                    _: &Rectangle,
+                    colors: I,
+                ) -> Result<(), Infallible> {
+                    for color in colors {
+                        black_box(color.into_storage());
+                    }
+                    Ok(())
+                }
+            }
+        }
+
+        #[cfg(feature = "embedded-graphics")]
+        static CELL: DisplayCell<lvgl_rust::DrawTargetFlush<Null>> = DisplayCell::new();
+        #[cfg(not(feature = "embedded-graphics"))]
+        static CELL: DisplayCell<Silent> = DisplayCell::new();
+
+        /// Creates the display: 64 × 32 pixels, partial rendering. Dropping
+        /// the handle keeps the device.
+        pub(super) fn create(lv: &mut Lvgl) -> Result<(), Error> {
+            #[cfg(feature = "embedded-graphics")]
+            let driver = lvgl_rust::DrawTargetFlush::new(Null);
+            #[cfg(not(feature = "embedded-graphics"))]
+            let driver = Silent;
+            Display::create(
+                lv,
+                &CELL,
+                driver,
+                64,
+                32,
+                DrawBuffers::single(&BUFFER),
+                RenderMode::Partial,
+            )
+            .map(drop)
+        }
+    }
+
     #[panic_handler]
     fn panic(_: &core::panic::PanicInfo) -> ! {
         loop {}
@@ -117,6 +213,8 @@ mod firmware {
     fn run(guard: &mut Guard) -> Result<(), lvgl_rust::Error> {
         use lvgl_rust::WidgetExt;
         let mut lv = init(guard)?;
+        #[cfg(any(feature = "display", feature = "embedded-graphics"))]
+        panel::create(&mut lv)?;
         let screen = lv.create_screen()?;
         let panel = Obj::create(&mut screen.get_mut(&mut lv)?)?.handle()?;
         let child = Obj::create(&mut panel.get_mut(&mut lv)?)?.handle()?;
@@ -133,6 +231,8 @@ mod firmware {
     #[cfg(lvgl_rust_views_only)]
     fn run(guard: &mut Guard) -> Result<(), lvgl_rust::Error> {
         let mut lv = init(guard)?;
+        #[cfg(any(feature = "display", feature = "embedded-graphics"))]
+        panel::create(&mut lv)?;
         // A panel in a new screen and one in the active screen, created
         // through the screen's `ObjMut`, which then cleans and loads it.
         Obj::create(&mut lv.create_screen()?)?;
