@@ -99,6 +99,10 @@ required-features = ["views-only", "host-object-ids"]
 name = "deferred_delete"
 required-features = ["deferred-delete"]
 
+[[test]]
+name = "embedded_graphics"
+required-features = ["embedded-graphics"]
+
 [build-dependencies]
 lvgl-rust-gen = { version = "0.3.2", path = "../lvgl-rust-gen" }
 

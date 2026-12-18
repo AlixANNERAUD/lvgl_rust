@@ -507,13 +507,34 @@ pub struct FlushRequest<'a> {
     format: sys::lv_color_format_t,
     rotation: Rotation,
     last: bool,
-    // The adapter for embedded-graphics targets, which a later change adds,
-    // reads the field below.
+    /// The position of the area in the draw buffer: [`buffer_origin`].
+    #[cfg_attr(not(feature = "embedded-graphics"), allow(dead_code))]
+    origin: (i32, i32),
     /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
-    #[allow(dead_code)]
+    #[cfg_attr(not(feature = "embedded-graphics"), allow(dead_code))]
     matrix_rotation: bool,
     flushing: &'a AtomicBool,
     deferred: bool,
+}
+
+/// The position, in the draw buffer, of the top left pixel of the area that
+/// LVGL passes to the flush callback. In partial mode the buffer holds the
+/// area alone: `(0, 0)`. In direct and full modes it holds the whole
+/// (rotated) screen, and the area is the refreshed area plus the offset of
+/// the display, which `call_flush_cb` adds from the stored fields
+/// (`lv_refr.c:1453-1456`). The stored offset is not what
+/// `lv_display_get_offset_x` and `_y` return with a rotation
+/// (`lv_display.c:436-474`), so `offset` comes from
+/// `lvgl_sys_display_raw_offset`.
+fn buffer_origin(partial: bool, area: &sys::lv_area_t, offset: (i32, i32)) -> (i32, i32) {
+    if partial {
+        (0, 0)
+    } else {
+        (
+            area.x1.wrapping_sub(offset.0),
+            area.y1.wrapping_sub(offset.1),
+        )
+    }
 }
 
 impl<'a> FlushRequest<'a> {
@@ -555,6 +576,18 @@ impl<'a> FlushRequest<'a> {
     /// at the end of a frame sends it after the flush where this is true.
     pub fn is_last(&self) -> bool {
         self.last
+    }
+
+    /// The position of the area in the draw buffer: [`buffer_origin`].
+    #[cfg(feature = "embedded-graphics")]
+    pub(crate) fn origin(&self) -> (i32, i32) {
+        self.origin
+    }
+
+    /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
+    #[cfg(feature = "embedded-graphics")]
+    pub(crate) fn matrix_rotation(&self) -> bool {
+        self.matrix_rotation
     }
 
     /// Bytes between the starts of two rows.
@@ -679,6 +712,9 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         } else {
             core::slice::from_raw_parts_mut(px_map, len)
         };
+        let mut offset = (0, 0);
+        sys::lvgl_sys_display_raw_offset(disp, &mut offset.0, &mut offset.1);
+        let origin = buffer_origin(partial, &area, offset);
         let driver = &mut *trailing::<DisplayCore, D>(base);
         // LVGL renders while it calls this function and keeps layers and
         // draw tasks across it. The driver is user code: inside a callback
@@ -696,6 +732,7 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             format,
             rotation: Rotation::from_raw(sys::lv_display_get_rotation(disp)),
             last: sys::lv_display_flush_is_last(disp),
+            origin,
             matrix_rotation: sys::lv_display_get_matrix_rotation(disp),
             flushing: &core.flushing,
             deferred: false,
@@ -1248,6 +1285,24 @@ mod tests {
         assert_eq!(
             Rotation::from_raw(sys::lv_display_rotation_t::MAX),
             Rotation::Degrees0
+        );
+    }
+
+    fn area(x1: i32, y1: i32, x2: i32, y2: i32) -> sys::lv_area_t {
+        sys::lv_area_t { x1, y1, x2, y2 }
+    }
+
+    #[test]
+    fn the_buffer_origin_is_the_area_minus_the_stored_offset() {
+        let a = area(13, 22, 20, 30);
+        // Partial mode: the buffer holds the area alone.
+        assert_eq!(buffer_origin(true, &a, (10, 20)), (0, 0));
+        // Direct and full modes: the buffer holds the screen.
+        assert_eq!(buffer_origin(false, &a, (0, 0)), (13, 22));
+        assert_eq!(buffer_origin(false, &a, (10, 20)), (3, 2));
+        assert_eq!(
+            buffer_origin(false, &area(10, 20, 11, 21), (10, 20)),
+            (0, 0)
         );
     }
 

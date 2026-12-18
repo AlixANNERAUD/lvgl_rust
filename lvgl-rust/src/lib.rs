@@ -232,7 +232,7 @@ pub use display::{
 pub use display_event::{DisplayEvent, DisplayEventCode, DisplaySub};
 pub use draw::DrawEvent;
 #[cfg(feature = "embedded-graphics")]
-pub use embedded_graphics::TargetColor;
+pub use embedded_graphics::{DrawTargetFlush, TargetColor, TargetError};
 #[cfg(feature = "embedded-graphics")]
 pub use embedded_graphics_core;
 pub use error::Error;

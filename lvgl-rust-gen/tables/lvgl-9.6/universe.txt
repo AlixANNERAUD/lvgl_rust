@@ -1971,6 +1971,7 @@ lv_win_get_content
 lv_win_get_header
 lv_zalloc
 lvgl_sys_display_has_screen
+lvgl_sys_display_raw_offset
 lvgl_sys_display_reshape_buffers
 lvgl_sys_hit_test_point
 lvgl_sys_hit_test_result

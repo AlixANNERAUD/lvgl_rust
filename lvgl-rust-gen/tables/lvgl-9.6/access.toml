@@ -6457,6 +6457,9 @@ access = "shared"
 [fn.lvgl_sys_display_has_screen]
 access = "shared"
 
+[fn.lvgl_sys_display_raw_offset]
+access = "shared"
+
 [fn.lvgl_sys_display_reshape_buffers]
 access = "shared"
 

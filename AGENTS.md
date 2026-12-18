@@ -50,7 +50,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust/src/custom_class.rs` | Custom classes: `custom_class!`, `ClassOptions`, `CustomClass` (typed `create`), `CustomBase`, the `ClassDescriptor` statics and the list of written descriptors that the structural checks read, and the class event callback (`class_event`, `ClassEvent`). |
 | `lvgl-rust/src/draw.rs` | The draw function of custom classes: `DrawEvent` (code, layer, area of the object, state) and `run`, which `class_event` calls for the draw codes. |
 | `lvgl-rust/src/display_event.rs` | Display handlers: `DisplayEventCode`, `DisplayEvent`, `DisplaySub`, `Display::on`, `on_with`, `on_boxed`. |
-| `lvgl-rust/src/embedded_graphics.rs` | Feature `embedded-graphics`: the sealed `TargetColor` and the `walk` module that reads the draw buffer (one decoder for each LVGL format). |
+| `lvgl-rust/src/embedded_graphics.rs` | Feature `embedded-graphics`: `DrawTargetFlush` (a `Flush` driver for embedded-graphics `DrawTarget`s), `TargetError`, the sealed `TargetColor` and the `walk` module that reads the draw buffer (one decoder for each LVGL format). |
 | `lvgl-rust/src/display.rs` | `Display`: creation, geometry, deletion and the views of its active screen and layers (`screen_active`, `layer_top`, `layer_bottom`). |
 | `lvgl-rust/src/base/ffi.rs` | Every LVGL call the core makes; `ffi_stub.rs` is its Rust model for Miri and loom. |
 | `lvgl-rust/conf/lv_conf.h` | Second vendored configuration, with the OBJ_ID hooks the crate needs (handles and the construction log). |
@@ -429,8 +429,28 @@ What the suites cover:
 - `lvgl-rust/src/embedded_graphics.rs` unit tests (feature
   `embedded-graphics`): the decoders on synthetic bytes, the walk (stride,
   origin inside a byte, overflow of every product), the refusal of another
-  format family and the formats that each color accepts. They run under
-  Miri (`mise run miri`).
+  format family, the formats that each color accepts and the error policy of
+  the adapter (first error kept, count saturates). They run under Miri
+  (`mise run miri`).
+- `lvgl-rust/tests/embedded_graphics.rs` (feature `embedded-graphics`):
+  `DrawTargetFlush` against LVGL with a host `DrawTarget` that keeps a frame
+  (80 × 48, for a display of 64 × 40) and every rectangle it was given.
+  `Lenient` wraps the adapter and accepts every format, so one process covers
+  every color at any color depth: a raw `lv_display_set_color_format` sets
+  the format. A scene of two blocks (one not on a byte boundary) is drawn, a
+  block moves, and the whole frame is compared with the scene in partial,
+  direct and full modes for every color and format. A display offset of
+  (6, 3) moves the areas in the target; in direct and full modes the position
+  in the buffer is the area minus the offset, which only
+  `lvgl_sys_display_raw_offset` gives (the test also checks that at 180
+  degrees). `create` and `set_color_format` refuse a format of another
+  family, a raw format change gives `TargetError::Format` and draws nothing,
+  a failing target is kept until `take_error` and counted while the refresh
+  goes on, the frame end function runs once after the last area (also after a
+  failed one), and rotations 90, 180 and 270 give `Unsupported`. Matrix
+  rotation is not tested: the vendored configuration has
+  `LV_DRAW_TRANSFORM_USE_MATRIX 0`, so with `LV_USE_CHECK_ARG 1`
+  `lv_display_set_matrix_rotation` returns at once (`lv_display.c:1130`).
 - `lvgl-rust/tests/system_layer.rs`: the system layer (not views-only).
   The cursor of a raw pointer device (`lv_indev_set_cursor`) and a raw
   label standing for a monitor label (`LV_USE_SYSMON` is 0 in the vendored
@@ -1192,8 +1212,9 @@ review the `access.toml` and `events.toml` diffs.
   drops the header and frees the block in a guard), so the block does not
   leak. Keep every new access to the driver under `&mut Lvgl`, and never
   give a boxed display an accessor without a stored type identity.
-- **Embedded-graphics colors.** `embedded_graphics.rs` (feature
-  `embedded-graphics`) has no `unsafe` code. `TargetColor::fill` matches the
+- **The embedded-graphics adapter.** `DrawTargetFlush` and the colors
+  (`embedded_graphics.rs`, feature `embedded-graphics`) have no `unsafe` code
+  and no buffer: one `fill_contiguous` call for each area. `TargetColor::fill` matches the
   format once and calls `walk::draw` with one decoder type for each format,
   so there is no test of the format for each pixel. `Source::origin` checks
   every product and that the last bit lies in the slice before any read; the
@@ -1203,7 +1224,16 @@ review the `access.toml` and `events.toml` diffs.
   barcode and QR code widgets), and a set bit is a light pixel
   (`LV_DRAW_SW_I1_LUM_THRESHOLD`). Keep `TargetColor` sealed: the formats
   that a color accepts and the decoders must stay in step. No format with
-  alpha is accepted.
+  alpha is accepted. The position of the area in the buffer
+  (`FlushRequest::origin`, private) comes from `buffer_origin`
+  (`display.rs`): `(0, 0)` in partial mode, and in direct and full modes the
+  area minus the raw offset of the display (`lvgl_sys_display_raw_offset`,
+  which reads `disp->offset_x` and `_y`). `lv_display_get_offset_x` and `_y`
+  change with the rotation (`lv_display.c:436-474`), but `call_flush_cb` adds
+  the raw fields (`lv_refr.c:1453-1456`): never use the getters here. The
+  adapter refuses a rotation other than `Degrees0` and matrix rotation
+  (`Unsupported`): software rotation is a later change. It never calls
+  `fill_solid`.
 - **Diagnostic counters.** `counters::count` is the only way to bump
   them, a load and a store like the registry (no read-modify-write), and
   it compiles to nothing without `debug-counters`. Count only what the

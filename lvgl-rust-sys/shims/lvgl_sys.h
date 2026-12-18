@@ -64,6 +64,16 @@ extern "C"
     bool lvgl_sys_display_reshape_buffers(lv_display_t * disp);
 
     /**
+     * The offset of the display as `lv_display_set_offset` stored it
+     * (`disp->offset_x`, `disp->offset_y`). `lv_display_get_offset_x` and
+     * `_y` return other values with a rotation (`lv_display.c:436-474`),
+     * but `call_flush_cb` adds the stored offset to the area it passes to
+     * the flush callback (`lv_refr.c:1453-1456`), so the position of that
+     * area in a direct or full buffer is the area minus the stored offset.
+     */
+    void lvgl_sys_display_raw_offset(const lv_display_t * disp, int32_t * x, int32_t * y);
+
+    /**
      * Whether `obj` is an object without parent that `disp` lists: one of its
      * screens or layers (`disp->screens`, filled by `lv_obj_create(NULL)`).
      * Only compares pointers: `obj` may be dangling or garbage, and either
