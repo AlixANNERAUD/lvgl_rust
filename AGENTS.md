@@ -391,6 +391,25 @@ What the suites cover:
   raw `lv_refr_now` and `lv_timer_handler` with no session, and a session
   starts again after the flush. Fails without the level of
   `flush_trampoline`.
+- `lvgl-rust/tests/driver_drops.rs`: the drop of a display driver and of an
+  input reader (cell and boxed) calls `Lvgl::enter` and `driver_mut`; with
+  the session held and with raw code at depth 0 (`Lvgl::assume` after the
+  session was dropped), `enter` fails with `Error::Reentrant` and
+  `driver_mut` is never reached. Fails without the level in `try_delete`
+  and `Indev::delete`. A driver and a reader whose `Drop` panics (cell and
+  boxed, `cfg_attr(panic = "abort", ignore)`): `catch_unwind` around
+  `try_delete` and `Indev::delete` catches the panic, `driver_mut` gives
+  `None`, a new `create` claims the cell, and the level ends. The cell
+  tests fail without the guard of `release_cell`. The boxed test checks
+  only the panic and the drop count: no suite sees a leaked block there
+  (`test-asan` sets `detect_leaks=0`, and Miri runs only the library
+  tests).
+- `lvgl-rust/tests/display_driver_access.rs`: `DisplayCell::driver_mut`:
+  `None` while unclaimed, the driver after `create` (a change through it
+  reaches the next flush, also with a deferred flush pending), `None` after
+  `try_delete` (the driver dropped once), and the new driver in a reused
+  cell. The compile-fail case `display_driver_kept` rejects a reference
+  kept across `Lvgl::timer_handler`.
 - `lvgl-rust/tests/display_accepted_formats.rs`: `Flush::accepts_format`
   against LVGL. The default accepts every format. A driver that refuses
   the default format of a new display makes `Display::create` and
@@ -1150,6 +1169,23 @@ review the `access.toml` and `events.toml` diffs.
   code can run a refresh at depth 0 with no session, so without the level
   safe driver code could start a session there. The deferred completion
   (`FlushDone`) touches only the atomic flag and needs no level.
+  `DisplayCell::driver_mut(&self, &mut Lvgl)` rests on that: the driver is
+  touched only by `flush_trampoline` (inside an LVGL call, in a callback
+  level), `create` and `try_delete` (both `&mut Lvgl`). `try_delete` drops
+  the driver (`release_cell`) while `claimed` is still set, since `create`
+  could reuse the cell during the drop. The drop therefore runs inside a
+  callback level (`enter_unskippable`): no session and no `&mut Lvgl` can
+  exist during it, also when raw code deletes the display at depth 0, so
+  `Drop for D` cannot reach the driver through `driver_mut`. A guard
+  (`layout::Unclaim`) clears `claimed` after the drop and also on unwind:
+  a `Drop for D` that panics unwinds through `try_delete` (no `extern "C"`
+  frame), where safe code can catch the panic, and a cell that stayed
+  claimed would give `driver_mut` a dropped driver. Never clear `claimed`
+  with a plain store after the drop. `Indev::delete` does the same for
+  readers. A boxed driver or reader is freed on unwind too (`LvBox::free`
+  drops the header and frees the block in a guard), so the block does not
+  leak. Keep every new access to the driver under `&mut Lvgl`, and never
+  give a boxed display an accessor without a stored type identity.
 - **Diagnostic counters.** `counters::count` is the only way to bump
   them, a load and a store like the registry (no read-modify-write), and
   it compiles to nothing without `debug-counters`. Count only what the

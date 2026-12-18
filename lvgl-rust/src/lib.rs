@@ -77,6 +77,17 @@ mod indev;
 #[cfg(not(lvgl_rust_views_only))]
 mod input_scope;
 mod layout {
+    /// Clears the `claimed` flag of a driver cell when it is dropped, also
+    /// while a panic unwinds (see `release_cell` in `display.rs` and
+    /// `indev.rs`).
+    pub(crate) struct Unclaim<'a>(pub(crate) &'a core::cell::Cell<bool>);
+
+    impl Drop for Unclaim<'_> {
+        fn drop(&mut self) {
+            self.0.set(false);
+        }
+    }
+
     /// The address of the value that follows a header `H` at `header`: the
     /// first address after it aligned for `T`. It is the field offset of a
     /// `#[repr(C)]` struct `{ header: H, value: T }` placed at an address

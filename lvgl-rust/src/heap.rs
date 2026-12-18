@@ -93,18 +93,31 @@ impl<H, T> LvBox<H, T> {
         }
     }
 
-    /// Drops the header and the value, and frees the block.
+    /// Drops the value and the header, and frees the block. The header is
+    /// dropped and the block freed also when the drop of the value panics
+    /// (as `Box` does), so that the block does not leak.
     ///
     /// # Safety
     ///
     /// `block` comes from `into_raw` of an `LvBox<H, T>`, under the token,
     /// and nothing uses it any more.
     pub(crate) unsafe fn free(block: *mut core::ffi::c_void) {
-        // SAFETY: caller contract.
-        unsafe {
-            ptr::drop_in_place(Self::value(block));
-            ptr::drop_in_place(Self::header(block));
-            ffi::free(block);
+        /// Drops the header and frees the block when it goes out of scope.
+        struct Release<H>(*mut core::ffi::c_void, core::marker::PhantomData<H>);
+
+        impl<H> Drop for Release<H> {
+            fn drop(&mut self) {
+                // SAFETY: caller contract of `LvBox::free`; the header is
+                // dropped once, after the value.
+                unsafe {
+                    ptr::drop_in_place(self.0.cast::<H>());
+                    ffi::free(self.0);
+                }
+            }
         }
+
+        let _release = Release::<H>(block, core::marker::PhantomData);
+        // SAFETY: caller contract.
+        unsafe { ptr::drop_in_place(Self::value(block)) };
     }
 }

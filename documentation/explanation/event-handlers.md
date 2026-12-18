@@ -333,24 +333,31 @@ trigger more events. The crate bounds and polices this:
   display handlers, the event, query and draw functions of custom classes,
   timers, animations, subject observers, the destructor of a custom class
   state, the flush function of a display driver, and the `DELETE` handler
-  that `Keyboard::set_textarea` adds.
+  that `Keyboard::set_textarea` adds. `Display::try_delete` and
+  `Indev::delete` also enter a level, around the drop of a display driver
+  or of an input reader. They are not callbacks: their caller holds
+  `&mut Lvgl`.
 
-  The destructor of a class state and the flush function run application
-  code that gets no `Lvgl` and no view. They need a level for another
-  reason. Raw code can start the call that runs them with no session, at
-  depth 0: it deletes an object, or it calls `lv_refr_now` or
+  The destructor of a class state, the flush function, and the drop of a
+  driver or of a reader run application code that gets no `Lvgl` and no
+  view. They need a level for another reason. Raw code can start the call
+  that runs them with no session, at depth 0: it deletes an object, a
+  display or an input device, or it calls `lv_refr_now` or
   `lv_timer_handler`. Without a level, the application code could call
   `Lvgl::enter` and start a session while LVGL deletes an object or renders.
-  These two callbacks enter the level at any depth, and never skip it, since
-  LVGL waits for the end of a flush.
+  A drop of a driver could then reach the driver that it drops through
+  `DisplayCell::driver_mut`. These callbacks and functions enter the level
+  at any depth, and never skip it, since LVGL waits for the end of a flush
+  and a drop must run.
 
   The other callbacks need no level. Some of them call no code that
   empties the log: the scroll check of the tile view, the `DELETE` handler
   of images, the `CHILD_CREATED` and `DELETE` handlers of event queues, and
   the OBJ_ID hooks. The others run application code that gets no `Lvgl`
-  and no view: input drivers, wakers, the tick source and the free
-  observer. They can start a session at depth 0 while raw code holds LVGL.
-  Their levels are not yet in place.
+  and no view: the read callback of input drivers, wakers, the tick
+  source and the free observer. They can start a session at depth 0 while
+  raw code holds LVGL. Their levels are not yet in place. The drop of an
+  input reader is not in this list: `Indev::delete` enters a level for it.
 
   The check covers the constructors only. A create function, or another
   function that creates an object, can continue to set up the object

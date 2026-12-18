@@ -4,7 +4,11 @@
 
 #[cfg(feature = "heap")]
 use crate::heap::LvBox;
-use crate::{Error, Lvgl, layout::trailing, sys};
+use crate::{
+    Error, Lvgl,
+    layout::{Unclaim, trailing},
+    sys,
+};
 use core::{
     cell::{Cell, UnsafeCell},
     iter::FusedIterator,
@@ -168,18 +172,22 @@ unsafe extern "C" fn button_trampoline<R: Read, const N: usize>(
     }
 }
 
-/// Drops the reader of an [`IndevCell`] and releases the cell.
+/// Drops the reader of an [`IndevCell`] and releases the cell. The cell is
+/// released also when `Drop for R` panics, as for a display driver
+/// (`release_cell` in `display.rs`): otherwise the cell would stay claimed.
 unsafe fn release_cell<R>(base: *const ()) {
     // SAFETY: called once by `delete`, for an initialised reader after
-    // LVGL stopped using it; `base` points to the whole cell.
+    // LVGL stopped using it; `base` points to the whole cell. The guard
+    // clears the flag after the drop, on every path out of this function.
     unsafe {
         let claimed = base.cast::<Cell<bool>>();
+        let _unclaim = Unclaim(&*claimed);
         trailing::<Cell<bool>, R>(claimed).drop_in_place();
-        (*claimed).set(false);
     }
 }
 
-/// Drops the reader of a boxed device and frees its block.
+/// Drops the reader of a boxed device and frees its block. If `Drop for R`
+/// panics, the block is freed during the unwind (`LvBox::free`).
 #[cfg(feature = "heap")]
 unsafe fn release_boxed<R>(base: *const ()) {
     // SAFETY: called once by `delete`, after LVGL stopped using the block.
@@ -384,18 +392,25 @@ impl Indev {
     /// Deletes the device, then drops the reader and releases the cell (or
     /// frees the block of a boxed device). Exclusive access at depth 0: no
     /// frame holds the device (input processing keeps it across events,
-    /// `lv_indev.c:206-272`).
+    /// `lv_indev.c:206-272`). If `Drop for R` panics, the device is deleted
+    /// anyway: the panic goes to the caller, the cell is released, or the
+    /// block of a boxed device is freed.
     pub fn delete(self, lv: &mut Lvgl) {
         let _ = lv;
-        // SAFETY: exclusive access; the reader is dropped after LVGL stopped
-        // using it.
-        unsafe {
-            sys::lv_indev_delete(self.indev.as_ptr());
-            (self.release)(self.base.as_ptr());
-        }
-        // Deleted: not a leak.
+        let (indev, base, release) = (self.indev, self.base, self.release);
+        // Deleted: not a leak, also if the drop of the reader panics.
         #[cfg(feature = "debug-counters")]
         core::mem::forget(self);
+        // SAFETY: exclusive access; the reader is dropped after LVGL stopped
+        // using it. The drop is application code: it runs inside a callback
+        // level, so that `Lvgl::enter` fails there, also when raw code
+        // deletes the device with no session (depth 0). `&mut Lvgl` proves
+        // that this thread holds access to LVGL.
+        unsafe {
+            sys::lv_indev_delete(indev.as_ptr());
+            let _level = crate::base::enter_unskippable();
+            release(base.as_ptr());
+        }
     }
 
     /// The LVGL input device, for raw calls.

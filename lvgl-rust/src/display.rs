@@ -5,7 +5,12 @@
 
 #[cfg(feature = "heap")]
 use crate::heap::LvBox;
-use crate::{DrawBuf, Error, Lvgl, Obj, base::gen_support::getter_view, layout::trailing, sys};
+use crate::{
+    DrawBuf, Error, Lvgl, Obj,
+    base::gen_support::getter_view,
+    layout::{Unclaim, trailing},
+    sys,
+};
 use core::{
     cell::{Cell, UnsafeCell},
     mem::MaybeUninit,
@@ -440,6 +445,49 @@ impl<D> DisplayCell<D> {
             driver: UnsafeCell::new(MaybeUninit::uninit()),
         }
     }
+
+    /// The driver of the display that claimed this cell, or `None` while the
+    /// cell is unclaimed: before [`Display::create`], and after
+    /// [`Display::try_delete`] (the driver was dropped). A cell that a new
+    /// display claimed gives the new driver.
+    ///
+    /// The reference borrows `lv` exclusively, so no LVGL call, and so no
+    /// flush, runs while it lives. Shared calls (views and getters) need
+    /// `&Lvgl`, so they are blocked too. A flush that a [`FlushDone`] still
+    /// holds open does not touch the driver: the driver is reachable then.
+    /// Boxed displays (`Display::create_boxed`) have no cell and no such
+    /// accessor.
+    pub fn driver_mut<'a>(&'a self, lv: &'a mut Lvgl) -> Option<&'a mut D> {
+        let _ = lv;
+        if !self.core.claimed.get() {
+            return None;
+        }
+        // SAFETY: `claimed` is set by `install`, after `create` wrote the
+        // driver, and cleared by the guard of `release_cell`, after the drop
+        // of the driver (also when `Drop for D` panics: the guard runs on
+        // unwind), both under `&mut Lvgl`. A claimed cell therefore holds an
+        // initialised driver, except while `release_cell` drops it, and no
+        // call of this function can run then (see the second item below).
+        // Nothing else reaches the driver while the returned reference lives:
+        // - `flush_trampoline` runs only inside an LVGL call, and no LVGL
+        //   call can run while `lv` is borrowed: safe code needs `&mut Lvgl`
+        //   or a session for each call, event handlers only get `&Lvgl`, and
+        //   no session can start inside a callback (`flush` runs in a
+        //   callback level, so a driver cannot start one either). Raw code
+        //   that calls LVGL while this reference lives breaks the contract
+        //   of `Lvgl::assume` and the `LvglAccess` guard;
+        // - `create` takes `&mut Lvgl`; so does `try_delete`, and it runs
+        //   the drop of the driver inside a callback level, so that no
+        //   session and no `&mut Lvgl` exists while the driver is dropped
+        //   and `claimed` is still set. If the drop panics, the unwind
+        //   clears `claimed` before any code that could catch the panic
+        //   runs, so the cell never stays claimed with a dropped driver;
+        // - `FlushDone` stores only the atomic `flushing` flag of the core,
+        //   never the driver;
+        // - the claimed flag is read here under the token, so no thread
+        //   changes it meanwhile.
+        Some(unsafe { &mut *self.driver.get().cast::<D>() })
+    }
 }
 
 impl<D> Default for DisplayCell<D> {
@@ -667,16 +715,25 @@ unsafe extern "C" fn wait_trampoline(disp: *mut sys::lv_display_t) {
 }
 
 /// Drops the driver of a [`DisplayCell`] and releases the cell.
+///
+/// The cell stays claimed during the drop, and it is released also when
+/// `Drop for D` panics: the panic unwinds through `try_delete` (not through
+/// an `extern "C"` frame), where safe code can catch it, and a cell that
+/// stayed claimed would give `driver_mut` a dropped driver.
 unsafe fn release_cell<D>(core: *const DisplayCore) {
     // SAFETY: called once by `try_delete`, for an initialised driver after
-    // LVGL stopped using it; `core` points to the whole cell.
+    // LVGL stopped using it; `core` points to the whole cell. The guard
+    // clears `claimed` after the drop, on every path out of this function:
+    // the driver is then dropped (a driver whose drop panicked counts as
+    // dropped: the unwind drops its fields, and nothing uses it again).
     unsafe {
+        let _unclaim = Unclaim(&(*core).claimed);
         trailing::<DisplayCore, D>(core).drop_in_place();
-        (*core).claimed.set(false);
     }
 }
 
-/// Drops the driver of a boxed display and frees its block.
+/// Drops the driver of a boxed display and frees its block. If `Drop for D`
+/// panics, the block is freed during the unwind (`LvBox::free`).
 #[cfg(feature = "heap")]
 unsafe fn release_boxed<D>(core: *const DisplayCore) {
     // SAFETY: called once by `try_delete`, after LVGL stopped using the
@@ -1085,7 +1142,12 @@ impl Display {
     /// Deletes the display, its screens and their objects, then drops the
     /// driver and releases the cell (or frees the block of a boxed
     /// display) and the buffers. Fails with [`Error::Busy`] (giving the
-    /// display back) while a flush is pending.
+    /// display back) while a flush is pending. The drop of the driver runs
+    /// inside a callback level: `Lvgl::enter` fails there, also when raw
+    /// code deletes the display with no session. If `Drop for D` panics,
+    /// the display is deleted anyway: the panic goes to the caller, the
+    /// cell is released (a new [`Display::create`] can claim it), or the
+    /// block of a boxed display is freed.
     ///
     /// LVGL detaches the input devices of the display but leaves
     /// `indev->cursor` pointing to the cursor it deleted with the system
@@ -1107,14 +1169,28 @@ impl Display {
             }
             core.release.take()
         };
-        if let Some(release) = release {
-            // SAFETY: once, after LVGL stopped using the driver, with no
-            // flush pending; the core is not used afterwards.
-            unsafe { release(self.core.as_ptr()) };
-        }
-        // Deleted: not a leak.
+        let core = self.core;
+        // Deleted: not a leak, also if the drop of the driver panics.
         #[cfg(feature = "debug-counters")]
         core::mem::forget(self);
+        if let Some(release) = release {
+            // The drop of the driver is application code. It runs inside a
+            // callback level, so that `Lvgl::enter` fails there, also when
+            // raw code deletes the display with no session (depth 0):
+            // otherwise the drop could start a session and reach the driver
+            // that it is dropping through `DisplayCell::driver_mut`, since
+            // the cell is claimed until the drop ends (and, if the drop
+            // panics, until the unwind clears the flag).
+            //
+            // SAFETY: the level: `&mut Lvgl` proves that this thread holds
+            // access to LVGL, and the guard ends with this block. The
+            // release: once, after LVGL stopped using the driver, with no
+            // flush pending; the core is not used afterwards.
+            unsafe {
+                let _level = crate::base::enter_unskippable();
+                release(core.as_ptr());
+            }
+        }
         Ok(())
     }
 
