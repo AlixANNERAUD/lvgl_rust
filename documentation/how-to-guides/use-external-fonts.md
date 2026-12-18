@@ -48,7 +48,7 @@ what it needs itself.
 | Variable | Content |
 | --- | --- |
 | `DEP_LVGL_RUST_SYS_INCLUDE_PATHS` | `;`-separated include directories (LVGL, your `lv_conf.h`, shims) |
-| `DEP_LVGL_RUST_SYS_DEFINES` | `;`-separated `NAME` or `NAME=VALUE` definitions (configuration, color depth) |
+| `DEP_LVGL_RUST_SYS_DEFINES` | `;`-separated `NAME` or `NAME=VALUE` definitions (configuration, color depth, software draw formats) |
 | `DEP_LVGL_RUST_SYS_CFLAGS` | `,`-separated `LVGL_CFLAGS` entries |
 | `DEP_LVGL_RUST_SYS_COMPILER_FLAGS` | Space-separated target compiler flags (empty when none apply) |
 | `DEP_LVGL_RUST_SYS_TARGET` | the Cargo target of the native build |

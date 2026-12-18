@@ -254,7 +254,7 @@ sub.remove(&mut lv, &display)?;
   on_static for state"). Pass a value with `on_with`, pass a `static` with
   `on_static`, or use `on_boxed`.
 - **Some codes have no handlers.** `on` returns `Error::InvalidArg` for
-  `CREATE` (sent before a handler can be registered) and for the codes
+  `CREATE` (LVGL 9.6 sends it to no object) and for the codes
   that LVGL sends only to displays. The screen load codes and `DELETE` of
   a display go to `Display::on`. `handler_allowed(code)` and
   `query_handler_allowed(code)` tell which tier accepts a code.

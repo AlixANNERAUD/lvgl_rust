@@ -17,7 +17,7 @@ the error, so the error is dropped.
 | `RegistryFull` | No handle slot is left (`LVGL_RUST_HANDLE_SLOTS`, or 65,535 slots with `growable-registry`). | no registry slot is left |
 | `OutOfMemory` | LVGL could not allocate memory, or a growable registry could not allocate a chunk. | LVGL could not allocate memory (out of memory with `growable-registry`) |
 | `InvalidArg` | An argument is out of range or would make LVGL's state inconsistent. | invalid argument |
-| `Busy` | LVGL still uses the object, a queue is full, or a free observer is already installed. Retrying later can succeed. | LVGL still uses it; retried later |
+| `Busy` | LVGL still uses the object, a queue is full, or a free observer is already installed. Retrying later can succeed, except for an installed free observer, which the caller must remove first (`take_free_observer`). | LVGL still uses it; retried later |
 | `Internal` | LVGL keeps pointers to the object (a display layer, a part of a widget), so the crate refuses the operation. | LVGL keeps pointers to it: refused |
 | `Reentrant` | LVGL is already initialised, or a session or a callback is active. | LVGL is already initialized, or a session or callback is active |
 | `NotInitialized` | LVGL is not initialised, or was deinitialised. | LVGL is not initialized |

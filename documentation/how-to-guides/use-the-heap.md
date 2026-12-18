@@ -58,7 +58,7 @@ let timer = lv.timer_boxed(500, move |ctx| {
   deletes the timer frees the block (after the `Owned<Timer>` is dropped
   or deleted).
 
-Both fail with `Error::OutOfMemory` when the heap of LVGL is full.
+All three fail with `Error::OutOfMemory` when the heap of LVGL is full.
 
 ### 3. Give an image a source it owns
 

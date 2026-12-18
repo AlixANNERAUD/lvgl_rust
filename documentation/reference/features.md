@@ -30,10 +30,11 @@ of `lvgl-rust-sys`. It does not forward `use-vendored-config`. Set
 `DEP_LV_CONFIG_PATH` to a configuration with the OBJ_ID settings
 ([Build configuration](build-configuration.md#lv_confh-requirements-of-lvgl-rust)).
 
-`mise run size-gate` checks that `async` and `heap` compile for
-`thumbv6m-none-eabi` and `riscv32imc-unknown-none-elf`. The size gate
-firmware itself builds without them (default features, plus `defmt`,
-`debug-counters` or `growable-registry` in the runs that measure them).
+`mise run size-gate` checks that `async`, `heap` and `growable-registry`
+compile together for `thumbv6m-none-eabi` and `riscv32imc-unknown-none-elf`.
+The size gate firmware itself builds without `async` and `heap` (default
+features, plus `defmt`, `debug-counters`, `growable-registry` or
+`deferred-delete` in the runs that measure them).
 
 ## lvgl-rust-sys
 

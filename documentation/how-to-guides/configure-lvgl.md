@@ -156,11 +156,15 @@ lvgl-rust = { version = "0.4", features = ["growable-registry"] }
 
 ### 6. Build without handles (optional)
 
-With `LVGL_RUST_HANDLE_SLOTS=0`, lvgl-rust keeps only sessions, views and
+With the `views-only` feature of `lvgl-rust`, or with
+`LVGL_RUST_HANDLE_SLOTS=0`, lvgl-rust keeps only sessions, views and
 `ObjMut`. It has no `Handle`, `Owned`, `WidgetExt`, `delete_later`,
 `clean_later`, `load_screen_later`, timers, groups, components,
 `on_removable` or `OwnedQueue`. `Lvgl::create_screen` then returns an
 `ObjMut` instead of an `Owned<Obj>`.
+
+The `views-only` feature is not additive. If one dependent crate enables it,
+the whole build has no handles.
 
 This mode needs the same three OBJ_ID lines as handles (step 2). The
 crate logs the objects under construction in its `lv_obj_assign_id`, so
