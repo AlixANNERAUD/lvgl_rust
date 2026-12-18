@@ -197,7 +197,7 @@ three ways:
 The second case is how a setter that frees memory can stay a shared view
 method. `lv_label_set_text` frees the label's old text, yet it is
 shared. A queued label draw task keeps a pointer to that text
-(`lv_label.c:936`) while LVGL sends draw codes. No shared handler runs
+(`lv_label.c:945`) while LVGL sends draw codes. No shared handler runs
 for draw codes.
 
 The audit writes `access.toml` and `events.toml`. CI checks that they are

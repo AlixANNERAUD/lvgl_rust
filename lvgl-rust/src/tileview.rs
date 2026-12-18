@@ -15,7 +15,7 @@
 //! bring to 0 or below. The check must happen right before that handler:
 //! LVGL's class handler runs between the preprocessed handlers and the
 //! normal ones, and on SCROLL_END it removes the SCROLLED state
-//! (`lv_obj.c:1937-1938`), which can change the padding and sends
+//! (`lv_obj.c:1941-1942`), which can change the padding and sends
 //! STATE_CHANGED to application handlers. [`TileView::create`] therefore
 //! replaces LVGL's descriptor with one that checks both sizes and then
 //! calls LVGL's handler, kept as the descriptor's user data. Event removal

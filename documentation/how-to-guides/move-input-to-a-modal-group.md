@@ -90,7 +90,7 @@ group of `start_owned`. If you have exclusive access, call
 - **The cell stays claimed until the drain.** After a drop, a new `start`
   on the same cell returns `Error::AlreadyOwned` until the next drain.
 - **Pointer and button devices take no group.** LVGL ignores
-  `lv_indev_set_group` for them (`lv_indev.c:473-479`), so `select` never
+  `lv_indev_set_group` for them (`lv_indev.c:477-483`), so `select` never
   sees them.
 
 ## See also

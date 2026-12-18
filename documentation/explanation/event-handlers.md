@@ -58,7 +58,7 @@ changed). The audit records the check.
 
 **Restricted** codes are sent in the middle of layout or rendering. A
 queued label draw task keeps a pointer to the label's text
-(`lv_label.c:936`). Suppose a handler called `label.set_text(..)`, an
+(`lv_label.c:945`). Suppose a handler called `label.set_text(..)`, an
 ordinary shared setter. The renderer would then read freed memory. The
 crate does not make every such setter exclusive everywhere. Instead, these
 codes get a handler with no access at all. A `QueryEvent` exposes the
@@ -225,8 +225,8 @@ the loads with an animation, which no display handler sees.
 (`lvgl-rust/conf` enables none). This check therefore does not cover the
 handlers that drivers register on their displays. Some drivers free their
 data in their own `DELETE` handler. Examples are SDL
-(`lv_sdl_window.c:94`, `346-361`), the Linux framebuffer
-(`lv_linux_fbdev.c:134`, `393`), DRM (`lv_linux_drm.c:153`, `1085`) and
+(`lv_sdl_window.c:93`, `340-355`), the Linux framebuffer
+(`lv_linux_fbdev.c:134`, `393`), DRM (`lv_linux_drm.c:153`, `1086`) and
 X11 (`lv_x11_display.c:372`, `189`). A driver registers its handler when
 it creates the display. LVGL runs the handlers of a list in the order of
 registration, after a first pass for the handlers with the
@@ -309,7 +309,7 @@ trigger more events. The crate bounds and polices this:
   of their own, because a handle comes from a view.
 
   LVGL calls the OBJ_ID hook `lv_obj_assign_id` at the end of the root
-  constructor (`lv_obj.c:1510-1512`), before the constructors of the
+  constructor (`lv_obj.c:1514-1516`), before the constructors of the
   subclasses. The crate therefore logs each object whose construction
   starts. LVGL calls nothing that the crate defines when the last
   constructor returns. The crate therefore empties the log only when
@@ -345,7 +345,7 @@ trigger more events. The crate bounds and polices this:
   `lv_obj_class_init_obj` returns (`lv_msgbox.c:120-132`);
   `lv_tileview_add_tile` sets the direction of the tile after it
   (`lv_tileview.c:77-81`); the roller constructor sets the options of its
-  label after it builds the label (`lv_roller.c:365-367`). Not every getter
+  label after it builds the label (`lv_roller.c:367-369`). Not every getter
   that a handler can reach was audited for such set-up after the
   constructors.
 

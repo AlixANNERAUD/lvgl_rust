@@ -26,7 +26,7 @@
 //! and before `lv_obj_class_init_obj`, so they are valid before a
 //! constructor or an event can reach the object. LVGL calls the destructor
 //! of each class in `lv_obj_destruct` (`lv_obj_class.c:137-156`), from
-//! `obj_delete_core` (`lv_obj_tree.c:728`), the only path that frees a
+//! `obj_delete_core` (`lv_obj_tree.c:737`), the only path that frees a
 //! constructed object: `lv_obj_delete`, `lv_obj_clean`, the deletion of a
 //! parent and `lv_deinit` (through `lv_display_delete`) all reach it.
 //!
@@ -673,7 +673,7 @@ impl<'cb, C> Deref for ClassEvent<'cb, C> {
 /// The callback runs the event processing of the base class first, as
 /// LVGL's widgets do, and stops if the object was deleted meanwhile:
 /// `lv_obj_destructor` marks the events of the object
-/// (`lv_event_mark_deleted`, `lv_obj.c:1523`) and `lv_obj_event_base` then
+/// (`lv_event_mark_deleted`, `lv_obj.c:1527`) and `lv_obj_event_base` then
 /// returns `LV_RESULT_INVALID` (`lv_obj_event.c:100-101`). Then it runs the
 /// event function as a shared handler ([`ClassEvent`]), and the draw
 /// function ([`DrawEvent`]) and the restricted function ([`QueryEvent`]) as
@@ -736,7 +736,7 @@ unsafe extern "C" fn class_event<C: CustomClass>(
 /// and the deletion of the children, before the destructors of the base
 /// classes (a subclass's state is dropped before its base's). The registry
 /// frees the object's handle and calls the free observer later, in the
-/// OBJ_ID hook of `lv_obj_destructor` (`lv_obj.c:1562`).
+/// OBJ_ID hook of `lv_obj_destructor` (`lv_obj.c:1566`).
 ///
 /// The drop gets no access to LVGL. It runs inside a callback level, so
 /// [`Lvgl::enter`](crate::Lvgl::enter) fails there even when raw code made

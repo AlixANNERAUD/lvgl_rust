@@ -1,5 +1,5 @@
 //! The system layer: LVGL keeps pointers to its children (the cursor of a
-//! pointer device, `lv_indev.c:465` and `785-787`; the labels of the
+//! pointer device, `lv_indev.c:469` and `789-791`; the labels of the
 //! monitors, `lv_sysmon.c:107`), so safe code can read it but cannot delete,
 //! own, move, reorder or clean its children, or add children to it. Raw
 //! calls create the devices, the cursor and the overlays, as other components

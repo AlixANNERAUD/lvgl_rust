@@ -67,7 +67,7 @@ impl PixelFormat {
     }
 
     /// Bytes of palette before the pixels (`LV_COLOR_INDEXED_PALETTE_SIZE`
-    /// ARGB8888 entries, `lv_bin_decoder.c:582`).
+    /// ARGB8888 entries, `lv_bin_decoder.c:597`).
     pub const fn palette_len(self) -> usize {
         use PixelFormat::*;
         match self {
