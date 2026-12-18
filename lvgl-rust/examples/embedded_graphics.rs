@@ -7,9 +7,12 @@
 //!
 //! ```sh
 //! mise run example
-//! DEP_LV_CONFIG_PATH=lvgl-rust/conf cargo run -p lvgl-rust \
+//! DEP_LV_CONFIG_PATH="$PWD/lvgl-rust/conf" cargo run -p lvgl-rust \
 //!     --features embedded-graphics --example embedded_graphics -- screen.png
 //! ```
+//!
+//! Run both commands from the root of the repository: the build script reads
+//! a relative `DEP_LV_CONFIG_PATH` from the directory of `lvgl-rust-sys`.
 //!
 //! It needs the feature `embedded-graphics` and the configuration with
 //! OBJ_ID (`lvgl-rust/conf`). The simulator has no SDL here, so the program
@@ -33,12 +36,12 @@ mod simulator {
     use embedded_graphics_simulator::{OutputSettingsBuilder, SimulatorDisplay};
     use lvgl_rust::embedded_graphics_core::{
         geometry::{Point, Size},
-        pixelcolor::Rgb565,
+        pixelcolor::{Rgb565, Rgb888},
     };
     use lvgl_rust::{
         Display, DisplayCell, DrawBuf, DrawBuffers, DrawTargetFlush, Error, Handle, Indev,
         IndevCell, IndevData, IndevKind, Lvgl, LvglAccess, Read, RenderMode, WidgetExt,
-        enums::{Align, EventCode},
+        enums::{Align, EventCode, Palette},
         tick_inc,
         widgets::{Button, Label},
     };
@@ -135,6 +138,21 @@ mod simulator {
         lv.timer_handler();
     }
 
+    /// The pixels of a box around the label, in the target. The box is
+    /// larger than the text of any count the program shows.
+    fn label_box() -> Vec<Rgb565> {
+        let mut guard = Guard(LVGL.lock().unwrap());
+        let mut lv = Lvgl::enter(&mut guard).unwrap();
+        let driver = PANEL
+            .driver_mut(&mut lv)
+            .expect("the display owns the cell");
+        let target = driver.target();
+        (WIDTH as i32 / 2 - 12..WIDTH as i32 / 2 + 12)
+            .flat_map(|x| (36..64).map(move |y| Point::new(x, y)))
+            .map(|point| target.get_pixel(point))
+            .collect()
+    }
+
     /// Presses and releases the pretend mouse at (`x`, `y`).
     fn click(x: i32, y: i32) {
         POINTER_X.store(x, Relaxed);
@@ -170,6 +188,7 @@ mod simulator {
         // Draw the screen once, click the button three times, and let LVGL
         // draw the new count.
         frame(40);
+        let label_before = label_box();
         for _ in 0..3 {
             click(WIDTH as i32 / 2, HEIGHT as i32 / 2);
         }
@@ -177,8 +196,18 @@ mod simulator {
             frame(40);
         }
 
+        let label_after = label_box();
+
         let mut guard = Guard(LVGL.lock().unwrap());
         let mut lv = Lvgl::enter(&mut guard)?;
+        // The default theme fills a button with the main color of the blue
+        // palette (`lv_theme_default_init(..., LV_PALETTE_BLUE, ...)` in
+        // `lv_display.c`). The target is `Rgb565`: the renderer keeps the high
+        // 5, 6 and 5 bits of the 8-bit channels, which is what the conversion
+        // from `Rgb888` does. The value is 0x2196F3, which is
+        // `Rgb565(4, 37, 30)`.
+        let blue = lv.palette_main(Palette::BLUE)?;
+        let button_color: Rgb565 = Rgb888::new(blue.red, blue.green, blue.blue).into();
         let driver = PANEL
             .driver_mut(&mut lv)
             .expect("the display owns the cell");
@@ -188,10 +217,11 @@ mod simulator {
         // Inside the button, left of its text, and the screen's corner.
         let button_pixel = target.get_pixel(Point::new(WIDTH as i32 / 2 - 50, HEIGHT as i32 / 2));
         let background_pixel = target.get_pixel(Point::new(4, HEIGHT as i32 - 4));
-        // A box around the label: its text is not the background.
-        let label_pixels = (WIDTH as i32 / 2 - 12..WIDTH as i32 / 2 + 12)
-            .flat_map(|x| (36..64).map(move |y| Point::new(x, y)))
-            .filter(|&point| target.get_pixel(point) != background_pixel)
+        // The text of the label is the pixels of its box that are not the
+        // background.
+        let label_pixels = label_after
+            .iter()
+            .filter(|&&pixel| pixel != background_pixel)
             .count();
         println!(
             "{} clicks, {} failed flushes, button pixel {:?}, background pixel {:?}, {} label pixels",
@@ -203,8 +233,13 @@ mod simulator {
         );
         assert_eq!(CLICKS.load(Relaxed), 3, "three clicks");
         assert!(error.is_none() && failed == 0, "no flush failed");
+        assert_eq!(button_pixel, button_color, "the button has its theme color");
         assert_ne!(button_pixel, background_pixel, "the button is drawn");
-        assert!(label_pixels > 0, "the label shows a count");
+        assert!(label_pixels > 0, "the label is not blank");
+        assert_ne!(
+            label_before, label_after,
+            "the label changed with the clicks"
+        );
 
         // The path of the PNG file, if the program got one.
         if let Some(path) = std::env::args_os().nth(1) {
