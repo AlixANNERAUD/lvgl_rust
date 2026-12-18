@@ -72,12 +72,15 @@ this from the display with raw calls:
 | `rotated_area()` | `area()` on the panel, after `lv_display_rotate_area`. The same as `area()` without rotation. |
 
 LVGL renders in the coordinates of the rotated screen and does not rotate
-the pixels. With `Display::set_rotation`, the driver sends the pixels to
-`rotated_area()` in the order that the rotation needs. Setting the
+the pixels, with one exception: when `LV_DRAW_TRANSFORM_USE_MATRIX` is 1 and
+the application calls `lv_display_set_matrix_rotation`, LVGL rotates the
+pixels with the matrix of the layer (`lv_refr.c:1002-1058`). In direct and
+full modes the buffer then has the original resolution (`lv_refr.c:916-919`).
+Without matrix rotation, and with `Display::set_rotation`, the driver sends
+the pixels to `rotated_area()` in the order that the rotation needs. Setting the
 orientation in the panel is simpler when the panel supports it: create the
 display with the rotated resolution and keep `Rotation::Degrees0`.
-`rotated_area()` does not take a display offset into account, as LVGL's own
-function does not.
+`rotated_area()` rotates `area()` as it is, offset included.
 
 ### 2. Declare the cell and the draw buffers as statics
 

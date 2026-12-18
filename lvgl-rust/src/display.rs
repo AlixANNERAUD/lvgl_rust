@@ -416,7 +416,7 @@ impl<D> Default for DisplayCell<D> {
 
 /// Pixels to send, handed to [`Flush::flush`].
 ///
-/// Every field has a plain type, so the request stays `Send` and `Sync`.
+/// Every field is `Send` and `Sync`, so the request is too.
 pub struct FlushRequest<'a> {
     area: sys::lv_area_t,
     rotated_area: sys::lv_area_t,
@@ -442,11 +442,16 @@ impl<'a> FlushRequest<'a> {
 
     /// [`area`](FlushRequest::area) as it lies on the panel: the result of
     /// `lv_display_rotate_area` on a copy of the area, taken when the flush
-    /// starts. It equals `area()` without rotation. LVGL's function does
-    /// not take the display offset into account, and neither does this one.
+    /// starts. It equals `area()` without rotation. It rotates `area()` as
+    /// it is, offset included.
     ///
     /// LVGL renders in the coordinates of the rotated screen and does not
     /// rotate the pixels: the driver does (see [`rotation`](FlushRequest::rotation)).
+    /// The exception is matrix rotation: with `LV_DRAW_TRANSFORM_USE_MATRIX`
+    /// set to 1 and `lv_display_set_matrix_rotation`, LVGL rotates the pixels
+    /// with the matrix of the layer (`lv_refr.c:1002-1058`), and in direct and
+    /// full modes the buffer then has the original resolution
+    /// (`lv_refr.c:916-919`).
     pub fn rotated_area(&self) -> sys::lv_area_t {
         self.rotated_area
     }
