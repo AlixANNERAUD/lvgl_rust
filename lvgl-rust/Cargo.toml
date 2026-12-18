@@ -81,6 +81,9 @@ embedded-graphics-core = { version = "0.4.1", optional = true }
 trybuild = "1.0.99"
 # A critical section for the tests of `deferred-delete` (a global mutex).
 critical-section = { version = "1.2.0", features = ["std"] }
+# A window-less display for the embedded-graphics example
+# (`examples/embedded_graphics.rs`): no SDL, PNG output only.
+embedded-graphics-simulator = { version = "0.8.0", default-features = false }
 
 # Overhead of the safe API over raw calls (`mise run overhead`).
 [[bench]]
@@ -91,6 +94,10 @@ harness = false
 [[bench]]
 name = "overhead_adapter"
 harness = false
+required-features = ["embedded-graphics"]
+
+[[example]]
+name = "embedded_graphics"
 required-features = ["embedded-graphics"]
 
 [[test]]

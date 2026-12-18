@@ -468,7 +468,9 @@ The drain deletes them first, before the requests above.
 
 ## Displays
 
-Drivers get no token: they cannot touch objects.
+Drivers get no token: they cannot touch objects. [Write a display driver](../how-to-guides/write-a-display-driver.md)
+and [Draw on an embedded-graphics display](../how-to-guides/draw-on-embedded-graphics-displays.md)
+show how to use the items of this section.
 
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |

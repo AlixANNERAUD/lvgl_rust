@@ -272,8 +272,8 @@ draw buffers stay `static`s.
 
 Panel crates such as `mipidsi`, `st7735-lcd` and `ssd1306` implement the
 `DrawTarget` trait of `embedded-graphics-core` 0.4. `DrawTargetFlush` is a
-`Flush` driver that sends each flushed area to such a target. You do not
-write `flush`:
+`Flush` driver that sends each flushed area to such a target, so that you do
+not write `flush`:
 
 ```rust
 use lvgl_rust::{Display, DisplayCell, DrawBuf, DrawBuffers, DrawTargetFlush, RenderMode};
@@ -290,59 +290,14 @@ let display = Display::create(
     DrawBuffers::single(&BUF),
     RenderMode::Partial,
 )?;
-
-// In the main loop, with `&mut Lvgl`:
-if let Some(driver) = PANEL.driver_mut(&mut lv) {
-    if let Some(error) = driver.take_error() {
-        // Reset the panel with `driver.target_mut()`, then invalidate the screen.
-    }
-}
 ```
 
-For a target that keeps a frame buffer and sends it on request, give a
-function that runs after the last area of each refresh:
-`DrawTargetFlush::new(oled).with_frame_end(|oled| oled.flush())`.
-
-The color of the target decides the color format of the display
-([`TargetColor`](../reference/api-overview.md) lists the pairs).
-`Display::create` and the geometry setters of step 5 refuse another format
-with `Error::InvalidArg`. The display starts in the format of
-`LV_COLOR_FORMAT_DEFAULT` or of the `color_depth_*` feature: use the feature
-that matches the target. For an `Rgb565` panel, render in `RGB565` and not
-in `RGB565_SWAPPED`: the panel crates swap the bytes themselves.
-
-What the adapter does not do:
-
-- It makes one `fill_contiguous` call for each area, and the call returns
-  only when the target has finished: no DMA, no overlap of rendering and
-  transfer, so one draw buffer is enough. Write a `Flush` driver as in step 4
-  when the panel needs that.
-- It makes no second buffer for a rotation. See the next section.
-- It stops no refresh on an error. It keeps the first `TargetError` and
-  counts the failures (`failed_flushes`) until `take_error`.
-
-#### Rotation with an embedded-graphics target
-
-The best way to rotate is the panel. Set the orientation in the panel driver
-(`mipidsi::options::Orientation`), create the LVGL display with the rotated
-resolution and keep `Rotation::Degrees0`. This costs nothing for each pixel.
-
-`Display::set_rotation` also works, as software rotation. LVGL renders in the
-coordinates of the rotated screen. For each area, the adapter sends the pixels
-to `FlushRequest::rotated_area()` (the panel in its own orientation) with one
-`fill_contiguous` call, and reads the draw buffer in the order of the rows of
-the panel. It needs no second buffer. Partial, direct and full modes all work,
-for every color that the adapter accepts.
-
-- Software rotation reads the buffer with one stride between two pixels for
-  90 and 270 degrees. This is slow on a processor with a data cache. Use it
-  when the panel cannot rotate.
-- The adapter refuses matrix rotation (`lv_display_set_matrix_rotation`) and
-  a rotation together with a display offset (`lv_display_set_offset`). It
-  draws nothing and records `TargetError::Unsupported`. The reason for the
-  offset: LVGL adds the offset to the area before the flush, and it does not
-  say where the rotated area lies on the panel. Without rotation the offset
-  works.
+[Draw on an embedded-graphics display](draw-on-embedded-graphics-displays.md)
+has the steps for each panel crate, the color formats, frame end functions,
+errors, rotation and the cases where a hand-written driver is better.
+The adapter makes one `fill_contiguous` call for each area and returns only
+when the target has finished: no DMA and no overlap of rendering and
+transfer. Write a `Flush` driver as in step 4 when the panel needs that.
 
 ## Pitfalls
 
@@ -376,6 +331,7 @@ for every color that the adapter accepts.
 
 ## See also
 
+- [Draw on an embedded-graphics display](draw-on-embedded-graphics-displays.md)
 - [Write an input driver](write-an-input-driver.md)
 - [Use the heap](use-the-heap.md)
 - [Errors reference](../reference/errors.md)

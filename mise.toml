@@ -380,13 +380,14 @@ run = [
 ]
 
 [tasks.example]
-description = "Run the examples of lvgl-rust on the host: the tutorial's first application, then the scripted desktop shell"
+description = "Run the examples of lvgl-rust on the host: the tutorial's first application, the scripted desktop shell, then the tutorial's screen on an embedded-graphics target"
 env.RUSTFLAGS = "-D warnings"
 env.DEP_LV_CONFIG_PATH = "{{config_root}}/lvgl-rust/conf"
 env.CARGO_TARGET_DIR = "target/safe"
 run = [
   "cargo run -q -p lvgl-rust --example first_application",
   "cargo run -q -p lvgl-rust --example desktop",
+  "cargo run -q -p lvgl-rust --features embedded-graphics --example embedded_graphics",
 ]
 
 [tasks.test-matrix]
