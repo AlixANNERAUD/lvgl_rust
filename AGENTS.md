@@ -432,8 +432,8 @@ What the suites cover:
   `DisplayFormat` names, with buffers that fit). Runs views-only too.
   The unit test `every_field_of_a_new_core_holds_its_zero_value`
   (`src/display.rs`) checks that `DisplayCore::new()` has no non-zero
-  field: a `static` `DisplayCell` must stay in `.bss`, so a field that holds a function pointer starts as
-  `None`.
+  field: a `static` `DisplayCell` must stay in `.bss`, so a field that
+  holds a function pointer starts as `None`.
 - `lvgl-rust/src/embedded_graphics.rs` unit tests (feature
   `embedded-graphics`): the decoders on synthetic bytes, the walk (stride,
   origin inside a byte, overflow of every product), the walk of every
