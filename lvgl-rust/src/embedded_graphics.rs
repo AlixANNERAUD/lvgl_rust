@@ -249,7 +249,13 @@ pub mod walk {
         /// The bit of the first pixel in the buffer, if every pixel of the
         /// area, and every row of it, lies inside `data` for pixels of
         /// `bits` bits. An area with no pixel (width or height 0) is
-        /// refused: `Pixels` would never end for a width of 0.
+        /// refused: it has no first pixel to check.
+        ///
+        /// The fields come from the state of the display and the draw
+        /// buffer, which raw code can change, so no value is trusted: every
+        /// product and sum is checked, and the last bit is checked against
+        /// the length of `data` before any pixel is read. After this check
+        /// every read of the walk lies inside `data`.
         fn origin(&self, bits: usize) -> Option<usize> {
             if self.width == 0 {
                 return None;
@@ -259,7 +265,10 @@ pub mod walk {
                 .y
                 .checked_mul(row_bits)?
                 .checked_add(self.x.checked_mul(bits)?)?;
+            // The area must not cross the end of a row into the next one.
             let end_of_row = self.x.checked_add(self.width)?.checked_mul(bits)?;
+            // The bit after the last pixel. `checked_sub(1)` refuses a
+            // height of 0.
             let last = self
                 .height
                 .checked_sub(1)?
@@ -276,7 +285,10 @@ pub mod walk {
             let corner = self.origin(bits)?;
             let row_bits = self.stride.checked_mul(8)?;
             // From the first column to the last, and from the first row to
-            // the last.
+            // the last. `corner + across`, `corner + down` and
+            // `corner + across + down` are at most the end of the area that
+            // `origin` checked, so these sums cannot overflow. They are
+            // checked all the same.
             let across = self.width.checked_sub(1)?.checked_mul(bits)?;
             let down = self.height.checked_sub(1)?.checked_mul(row_bits)?;
             let forward = |bits| Step { back: false, bits };
@@ -315,6 +327,13 @@ pub mod walk {
     }
 
     /// The colors of an area, in the order of a `Walk`.
+    ///
+    /// `left` is the number of colors not yet given. It starts at
+    /// `inner_len × outer_len`, falls by one for each color and ends the
+    /// iterator at 0, so the iterator gives exactly that many colors and its
+    /// size hint is exact. `column` is the index of the next color in its
+    /// run, `run_start` the bit where the run began and `bit` the bit of the
+    /// next color.
     struct Pixels<'a, C, D> {
         data: &'a [u8],
         walk: Walk,

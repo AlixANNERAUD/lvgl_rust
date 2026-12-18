@@ -395,8 +395,9 @@ fn pixels_land_in_the_target_in_every_color_format_and_mode() {
 #[test]
 fn a_display_offset_moves_the_areas_in_the_target_and_not_in_the_buffer() {
     // Direct and full modes hold the whole screen: the position of an area in
-    // the buffer is the area minus the offset. LVGL rounds I1 areas to byte boundaries
-    // before the offset (`lv_refr.c:313-318`): it only moves the rectangle in the target.
+    // the buffer is the area minus the offset. LVGL rounds I1 areas to byte
+    // boundaries before the offset (`lv_refr.c:313-318`): it only moves the
+    // rectangle in the target.
     let (rgb565, i1) = (
         sys::lv_color_format_t_LV_COLOR_FORMAT_RGB565,
         sys::lv_color_format_t_LV_COLOR_FORMAT_I1,
