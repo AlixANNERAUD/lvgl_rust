@@ -1266,7 +1266,8 @@ review the `access.toml` and `events.toml` diffs.
   `Source::walk` gives the first pixel and two steps (`Step`, a direction and
   a number of bits, since a stride that fits in `usize` may not fit in
   `isize`), with the table of `lv_display_rotate_area`; every sum is checked,
-  and the positions after the last pixel wrap and are never read. The
+  every step lands inside the area, and the wrapping operations only guard
+  against a panic. The
   rectangle sent to the target is `rotated_area()`, and `walk::draw` refuses
   a rectangle whose size is not the one of the walk. The buffer holds the
   rotated screen in direct and full modes

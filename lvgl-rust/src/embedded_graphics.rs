@@ -209,10 +209,10 @@ pub mod walk {
     }
 
     impl Step {
-        /// The position after the step. It wraps, and never panics: a
-        /// position that the walk reads lies inside the area, which
-        /// `Source::walk` checked, so only the position after the last
-        /// pixel, which nothing reads, can wrap.
+        /// The position after the step. `Pixels::next` applies a step only
+        /// when another pixel follows, so every position lies inside the
+        /// area, which `Source::walk` checked. The wrapping operations only
+        /// guard against a panic.
         fn apply(self, bit: usize) -> usize {
             if self.back {
                 bit.wrapping_sub(self.bits)
@@ -1309,9 +1309,9 @@ mod tests {
         }
     }
 
-    /// LVGL rotates the same pixels in its own software rotation
-    /// (`lv_draw_rotate`, which `lv_draw_sw_rotate` calls): the walk must
-    /// give the pixels of its result, row by row.
+    /// `lv_draw_rotate` is the helper that LVGL offers to drivers
+    /// (`lv_draw_sw_rotate` is its old name); LVGL does not call it during a
+    /// refresh. The walk must give the pixels of its result, row by row.
     #[test]
     #[cfg(not(miri))]
     fn the_walk_gives_the_pixels_that_lvgl_rotates() {
