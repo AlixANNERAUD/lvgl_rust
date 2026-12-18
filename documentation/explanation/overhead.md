@@ -146,7 +146,12 @@ nothing.
 ### The embedded-graphics adapter
 
 `DrawTargetFlush` (feature `embedded-graphics`) is a generic type, so its
-code exists only for the colors and targets that the application uses. In
+code exists only for the colors and targets that the application uses. The
+feature also adds a small fixed work to each flush of every display,
+whatever its driver: the flush trampoline reads the raw offset of the
+display and computes the position of the area in the buffer, and
+`FlushRequest` holds two more fields. The size gate includes this work,
+because its `display` baseline is built without the feature. In
 the firmware of the size gate, with a display and an `Rgb565` target that
 discards its pixels, it adds 1664 B of crate code on `thumbv6m-none-eabi`
 and 1676 B on `riscv32imc-unknown-none-elf`, and no crate `.bss`. The
@@ -154,8 +159,12 @@ adapter itself takes 16 B on 32-bit targets, plus the target, in the cell
 of the display. On the host, a refresh of a whole screen of 8192 pixels
 takes 0.89 ns more for each pixel than a hand-written driver that copies
 the bytes, because the adapter decodes each pixel and passes it to the
-target through an iterator. See
-[the measurements](../reference/overhead.md#display-refresh-through-the-embedded-graphics-adapter).
+target through an iterator. The row for the display turned by 90 degrees
+compares the adapter with a slow baseline: the hand-written driver copies
+one pixel at a time. See the measurements of
+[the size](../reference/overhead.md#cost-of-the-embedded-graphics-adapter)
+and of
+[the time](../reference/overhead.md#display-refresh-through-the-embedded-graphics-adapter).
 
 ## What is not counted, and caveats
 
@@ -163,6 +172,10 @@ target through an iterator. See
   a virtual machine, where results move by tens of nanoseconds between
   runs for the operations that create objects. Compare the two columns of
   one run. Do not compare runs on different machines.
+- The event rows depend on where the linker places the
+  code. A build of the benchmark with feature `embedded-graphics` moved
+  them by 1 to 2 ns, with the same instructions at other addresses. A
+  difference of about 2 ns in these rows is within this effect.
 - Embedded sizes are without LTO, so that the symbols of the crate stay
   separate and countable. With LTO, the linker removes code that a
   program does not call.
