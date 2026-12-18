@@ -46,8 +46,8 @@ these conditions:
 5. for a typed handle such as `Handle<Label>`: the class of the object is
    `W` or a subclass (`Handle<Obj>` skips this check).
 
-These checks are a few loads and compares: 2.6 ns for a `Handle<Obj>` and
-3.1 ns for a `Handle<Label>` in the benchmark.
+These checks are a few loads and compares: 2.3 ns for a `Handle<Obj>` and
+3.0 ns for a `Handle<Label>` in the benchmark.
 
 **Generations and slot reuse.** The generation is 16 bits wide. It
 advances each time the crate frees a slot. A handle that you keep after
@@ -273,7 +273,7 @@ The drain does its work in this order:
 
 When nothing is pending, the drain is one
 load of `any_req` and a few cheap checks. The benchmark measures a whole
-session at 5.7 ns ([measurements](../reference/overhead.md)).
+session at 5.3 ns ([measurements](../reference/overhead.md)).
 
 `Obj::delete_later` and `clean_later` are how shared code, event
 handlers in particular, delete objects. They run the structural checks

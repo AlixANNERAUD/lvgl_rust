@@ -351,11 +351,11 @@ that copies the bytes of the draw buffer into the same frame:
 
 - The adapter reads each pixel, decodes it to a color and gives it to the
   target through an iterator. For a whole screen of 128 × 64 pixels without
-  rotation, a refresh with the adapter takes 9729.5 ns and a refresh with
-  the hand-written driver 2671.0 ns. Each figure is the whole refresh: the
+  rotation, a refresh with the adapter takes 9716.5 ns and a refresh with
+  the hand-written driver 2688.1 ns. Each figure is the whole refresh: the
   rendering of LVGL plus the flush. The adapter costs 0.86 ns more for each
   pixel. For a block of 24 × 12 pixels the
-  difference is 1.22 ns for each pixel. A panel crate converts each color
+  difference is 1.27 ns for each pixel. A panel crate converts each color
   again and sends the bytes over the bus, which costs more.
 - The adapter has no buffer. A `DrawTargetFlush<T>` holds a pointer (the
   frame end function), an `Option<TargetError<T::Error>>` and a 2-byte

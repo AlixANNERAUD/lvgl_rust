@@ -425,7 +425,7 @@ The trampolines differ only in how they recover the closure and its data.
 The shared part (the tier check and the depth level) is a single
 non-generic function, so each handler adds little code. In the benchmark,
 an event reaches an `on` handler about 2 ns later than a raw `extern "C"`
-callback (18.1 ns against 16.1 ns). It reaches an `on_with` handler about
+callback (18.6 ns against 16.3 ns). It reaches an `on_with` handler about
 2 ns later ([measurements](../reference/overhead.md)).
 
 ### Boxed closures, with feature `heap`
@@ -444,7 +444,7 @@ down, until LVGL removes the handlers of the object. So the header counts
 the frames that run the closure, and it marks the closure as doomed at
 `DELETE`. The outermost frame drops the closure. The block itself goes on
 the deferred-free list, and the next drain frees it, when no LVGL frame
-can reach it. The benchmark puts a boxed handler at 2.8 ns over a raw
+can reach it. The benchmark puts a boxed handler at 2.6 ns over a raw
 callback.
 
 ### Handling events outside the frame

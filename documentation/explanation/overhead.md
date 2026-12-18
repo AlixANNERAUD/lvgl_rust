@@ -35,20 +35,20 @@ the OBJ_ID hooks, which LVGL runs for every object either way.
 
 | Operation | lvgl-rust | Raw | Where the difference goes |
 | --- | ---: | ---: | --- |
-| Shared setter through a view | 1.8 ns | 1.8 ns | nowhere: the same call |
-| Start and end a session | 5.7 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
-| Resolve a `Handle<Obj>` | 2.6 ns | none | generation, state and pending-request checks in the registry |
-| Resolve a `Handle<Label>` | 3.1 ns | none | the same, plus a class check |
-| Event to an `on` handler | 18.1 ns | 16.1 ns | the trampoline: tier bitmask test, callback depth level |
-| Event to an `on_boxed` closure | 20.2 ns | 17.5 ns | the same, plus the box's header bookkeeping |
-| Create and delete an object | 1385.5 ns | 1221.0 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
-| `Owned` dropped, deleted by the drain | 1633.4 ns | 1272.4 ns | the registry slot, the request, a session to drain it, the checks |
+| Shared setter through a view | 1.6 ns | 1.7 ns | nowhere: the same call |
+| Start and end a session | 5.3 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
+| Resolve a `Handle<Obj>` | 2.3 ns | none | generation, state and pending-request checks in the registry |
+| Resolve a `Handle<Label>` | 3.0 ns | none | the same, plus a class check |
+| Event to an `on` handler | 18.6 ns | 16.3 ns | the trampoline: tier bitmask test, callback depth level |
+| Event to an `on_boxed` closure | 20.2 ns | 17.6 ns | the same, plus the box's header bookkeeping |
+| Create and delete an object | 1295.5 ns | 1131.6 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
+| `Owned` dropped, deleted by the drain | 1482.5 ns | 1147.1 ns | the registry slot, the request, a session to drain it, the checks |
 | `lv.post(f, data)` run by the drain | 6.9 ns | 1.9 ns | queueing, and a session to drain it |
-| `timer_handler` with nothing pending | 22.9 ns | 18.7 ns | a drain before and after `lv_timer_handler` |
+| `timer_handler` with nothing pending | 23.6 ns | 19.2 ns | a drain before and after `lv_timer_handler` |
 
 The pattern is this: the safe layer adds a few nanoseconds to operations
-that are themselves cheap. It adds between about 13 % (164.5 ns over
-1221.0 ns) and 28 % (361.0 ns over 1272.4 ns) to creating and deleting
+that are themselves cheap. It adds between about 13 % (149.0 ns over
+1136.3 ns) and 29 % (335.5 ns over 1147.1 ns) to creating and deleting
 objects, depending on the path. LVGL itself makes these operations
 expensive (more than a microsecond here). Rows that drain include the
 cost of a whole session for each operation. A real program drains once
