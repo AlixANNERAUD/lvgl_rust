@@ -31,8 +31,8 @@ panel crates. The types of your board support crate (`Spi`, `Dc`, `Rst`,
 lvgl-rust = { version = "0.4", features = ["embedded-graphics", "color_depth_16"] }
 ```
 
-The feature adds the dependency `embedded-graphics-core` 0.4. It has no
-allocation and no `unsafe` code. Panel crates use the same crate, so Cargo
+The feature adds the dependency `embedded-graphics-core` 0.4. The adapter has
+no allocation and no `unsafe` code. Panel crates use the same crate, so Cargo
 uses one copy. lvgl-rust re-exports it as `lvgl_rust::embedded_graphics_core`.
 
 ### 2. Choose the color and the LVGL format
@@ -44,23 +44,29 @@ accept. The default format comes from the `color_depth_*` feature (or from
 
 | Color of the target | Feature | LVGL format | Bytes per pixel in the draw buffer |
 | --- | --- | --- | --- |
-| `Rgb565` | `color_depth_16` | `RGB565` | 2 |
+| `Rgb565` | `color_depth_16` | `RGB565` or `RGB565_SWAPPED` | 2 |
 | `Rgb888` | `color_depth_24` or `color_depth_32` | `RGB888` or `XRGB8888` | 3 or 4 |
 | `Rgb666` | `color_depth_24` or `color_depth_32` | `RGB888` or `XRGB8888` | 3 or 4 |
 | `Gray8` | `color_depth_8` | `L8` | 1 |
 | `BinaryColor` | `color_depth_1` | `I1` | 1 bit, plus an 8-byte palette |
 
-- A display can also change its format at run time with
-  `Display::set_color_format(&mut lv, DisplayFormat::Rgb565)`. The format
-  needs its `LV_DRAW_SW_SUPPORT_*` option. `DisplayFormat` has no `I1`:
-  use `color_depth_1` for a monochrome panel.
+- `Display::create` refuses a default format that the color does not accept.
+  A display can change its format at run time with
+  `display.set_color_format(&mut lv, DisplayFormat::Rgb565Swapped)`, but only
+  to another format that the color accepts: `RGB565` and `RGB565_SWAPPED`, or
+  `RGB888` and `XRGB8888`. The format needs its `LV_DRAW_SW_SUPPORT_*`
+  option. `DisplayFormat` has no `I1`: use `color_depth_1` for a monochrome
+  panel.
 - The adapter accepts only the formats of the table. It refuses a format of
   another family (an `RGB888` buffer for an `Rgb565` target), and the
   formats with alpha (`ARGB8888`, `AL88`, `A8`).
 - Render in `RGB565` for a panel crate that takes `Rgb565`. The panel crate
-  swaps the bytes itself. `RGB565_SWAPPED` also works but makes LVGL swap
-  the bytes first. Do not set `LV_COLOR_16_SWAP` to 1: LVGL then swaps the
-  bytes in place before the flush, and the adapter reads wrong colors.
+  swaps the bytes itself. `RGB565_SWAPPED` also works: the software renderer
+  of LVGL blends directly into the swapped format, and the adapter decodes
+  it. It gives no gain with this adapter, because the adapter converts each
+  pixel to an `Rgb565` color in both formats. Do not set `LV_COLOR_16_SWAP`
+  to 1: LVGL then swaps the bytes in place before the flush, and the adapter
+  reads wrong colors.
 - `Rgb666` takes the six high bits of each channel of the LVGL pixel.
 
 When the default format is wrong, `Display::create` fails with
@@ -131,9 +137,8 @@ Other panel crates follow the same steps:
 ### 4. Send the frame end to targets that buffer
 
 Some targets keep a frame buffer and send it on request. `ssd1306` in
-buffered graphics mode and the simulator are such targets. Nothing appears
-on the screen until the application sends the frame. Give a function to
-`with_frame_end`. The adapter calls it after the last area of each refresh
+buffered graphics mode is such a target. Nothing appears on the screen until
+the application sends the frame. Give a function to `with_frame_end`. The adapter calls it after the last area of each refresh
 (`FlushRequest::is_last`), also when an area failed:
 
 ```rust
@@ -146,6 +151,10 @@ capture a value. An error of the function is kept like any other error
 
 The target and the frame end function run inside `flush`. They cannot start
 a session: `Lvgl::enter` fails there with `Error::Reentrant`.
+
+The simulator needs no frame end function. It shows its frame when the main
+loop calls `Window::update` (step 9). A function pointer cannot capture the
+`Window`, so `with_frame_end` cannot reach it.
 
 ### 5. Choose the render mode and the buffer size
 
@@ -174,8 +183,8 @@ a session: `Lvgl::enter` fails there with `Error::Reentrant`.
 ### 6. Draw on a monochrome panel (illustration: `ssd1306` 0.10.0)
 
 Enable `color_depth_1`. The target color is `BinaryColor`, and a set bit of
-the LVGL pixel is `On`. The 8-byte palette is skipped, so LVGL does not fill
-it for a display:
+the LVGL pixel is `On`. The adapter skips the 8-byte palette, because LVGL does not fill it for a
+display:
 
 ```rust
 use lvgl_rust::{Display, DisplayCell, DrawBuf, DrawBuffers, DrawTargetFlush, RenderMode};
@@ -258,13 +267,13 @@ The best way is the panel. Set the orientation in the panel driver
 size of the target afterwards, create the LVGL display with it, and keep
 `Rotation::Degrees0`. This costs nothing for each pixel.
 
-`Display::set_rotation(&mut lv, Rotation::Degrees90)` also works, as software
+`display.set_rotation(&mut lv, Rotation::Degrees90)` also works, as software
 rotation. LVGL renders in the coordinates of the rotated screen. For each
 area, the adapter sends the pixels to `FlushRequest::rotated_area()` (the
 panel, in its own orientation) with one `fill_contiguous` call. It reads the
 draw buffer in the order of the rows of the panel and needs no second
 buffer. All three render modes work, for every color that the adapter
-accepts. The size of the target stays the physical size of the panel.
+accepts. The size of the target stays the size of the panel.
 
 The adapter refuses two cases. It draws nothing for them and records
 `TargetError::Unsupported`:
@@ -288,9 +297,13 @@ saves a PNG file:
 
 ```sh
 mise run example
-DEP_LV_CONFIG_PATH=lvgl-rust/conf cargo run -p lvgl-rust \
+DEP_LV_CONFIG_PATH="$PWD/lvgl-rust/conf" cargo run -p lvgl-rust \
     --features embedded-graphics --example embedded_graphics -- screen.png
 ```
+
+Run both commands from the root of the repository. The build script reads a
+relative `DEP_LV_CONFIG_PATH` from the directory of `lvgl-rust-sys`, so the
+path must be absolute.
 
 The example uses `embedded-graphics-simulator` with `default-features =
 false`. This needs no SDL, and so it runs in continuous integration.
@@ -337,12 +350,17 @@ that copies the bytes of the draw buffer into the same frame:
 
 - The adapter reads each pixel, decodes it to a color and gives it to the
   target through an iterator. For a whole screen of 128 × 64 pixels without
-  rotation, the adapter takes 9729.5 ns and the hand-written driver 2671.0
-  ns: 0.86 ns more for each pixel. For a block of 24 × 12 pixels the
+  rotation, a refresh with the adapter takes 9729.5 ns and a refresh with
+  the hand-written driver 2671.0 ns. Each figure is the whole refresh: the
+  rendering of LVGL plus the flush. The adapter costs 0.86 ns more for each
+  pixel. For a block of 24 × 12 pixels the
   difference is 1.22 ns for each pixel. A panel crate converts each color
   again and sends the bytes over the bus, which costs more.
-- The adapter has no buffer. A `DrawTargetFlush<T>` is 16 B on 32-bit
-  targets, plus the size of `T`. Its code, for a target that discards its
+- The adapter has no buffer. A `DrawTargetFlush<T>` holds a pointer (the
+  frame end function), an `Option<TargetError<T::Error>>` and a 2-byte
+  failure count, rounded up to the alignment of a pointer. That is 16 B on
+  32-bit targets when `T::Error` has at most 4 bytes (`Infallible` included).
+  A larger error type makes the option larger. The size of `T` comes on top. Its code, for a target that discards its
   pixels, is 1694 B on `thumbv6m-none-eabi` and 1712 B on
   `riscv32imc-unknown-none-elf`
   ([firmware measurements](../reference/overhead.md#cost-of-the-embedded-graphics-adapter)).
@@ -372,16 +390,17 @@ true:
 - **The target and its error must be `Send` and `'static`.** The driver lives
   in a `static`. A panel driver that borrows a buffer needs a `'static`
   buffer (`StaticCell`, or a `static`).
-- **The size of the target is the physical resolution.** Create the display
-  with the size that the panel reports (`target.size()`). A target clips what
+- **The size of the target is the resolution that the target reports.** Create
+  the display with that size (`target.size()`). A target clips what
   does not fit, so a wrong size gives a cut or shifted picture and no error.
 - **`RGB565` and `RGB565_SWAPPED`.** Render in `RGB565` for a panel crate. See
   step 2.
 - **One draw buffer is enough.** There is no overlap of rendering and
   transfer. A second buffer wastes RAM.
-- **A buffered target shows nothing without a frame end.** For `ssd1306` and
-  the simulator, give `with_frame_end`, or send the frame yourself from the
-  main loop through `driver_mut`.
+- **A buffered target shows nothing without a frame end.** For `ssd1306`
+  in buffered mode, give `with_frame_end`. For the simulator, call
+  `Window::update` from the main loop through `driver_mut` (step 9). You can
+  also send the frame of any buffered target from the main loop.
 - **Do not change the color format with raw calls.** A raw
   `lv_display_set_color_format` bypasses the checks. The adapter then draws
   nothing and records `TargetError::Format`. The way out is a raw call back
