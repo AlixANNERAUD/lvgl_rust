@@ -332,13 +332,18 @@ trigger more events. The crate bounds and polices this:
   enters a callback level first. These callbacks are: event, query and
   display handlers, the event, query and draw functions of custom classes,
   timers, animations, subject observers, the destructor of a custom class
-  state, the flush function of a display driver, and the `DELETE` handler
-  that `Keyboard::set_textarea` adds. `Display::try_delete` and
-  `Indev::delete` also enter a level, around the drop of a display driver
-  or of an input reader. They are not callbacks: their caller holds
-  `&mut Lvgl`.
+  state, the flush function of a display driver, the read function of an
+  input device, the free observer, the `lvgl_rust_host_assign_id` function
+  of `host-object-ids`, the wake-up of a waker by the deletion of an object
+  with an event queue, the drop of a boxed handler closure by a deletion, and
+  the `DELETE` handler that `Keyboard::set_textarea` adds. `Display::try_delete`,
+  `Indev::delete` and `DisplaySub::remove` also enter a level, around the
+  drop of a display driver, of an input reader or of a boxed handler
+  closure. The drain enters one around the drop of a boxed timer closure.
+  They are not callbacks: their caller holds `&mut Lvgl`.
 
-  The destructor of a class state, the flush function, and the drop of a
+  The destructor of a class state, the flush function, the read function,
+  the free observer, wakers, the drop of a boxed closure and the drop of a
   driver or of a reader run application code that gets no `Lvgl` and no
   view. They need a level for another reason. Raw code can start the call
   that runs them with no session, at depth 0: it deletes an object, a
@@ -347,17 +352,27 @@ trigger more events. The crate bounds and polices this:
   `Lvgl::enter` and start a session while LVGL deletes an object or renders.
   A drop of a driver could then reach the driver that it drops through
   `DisplayCell::driver_mut`. These callbacks and functions enter the level
-  at any depth, and never skip it, since LVGL waits for the end of a flush
-  and a drop must run.
+  at any depth, and never skip it, since LVGL waits for the end of a flush,
+  a drop must run and an observer must see every object.
 
-  The other callbacks need no level. Some of them call no code that
-  empties the log: the scroll check of the tile view, the `DELETE` handler
-  of images, the `CHILD_CREATED` and `DELETE` handlers of event queues, and
-  the OBJ_ID hooks. The others run application code that gets no `Lvgl`
-  and no view: the read callback of input drivers, wakers, the tick
-  source and the free observer. They can start a session at depth 0 while
-  raw code holds LVGL. Their levels are not yet in place. The drop of an
-  input reader is not in this list: `Indev::delete` enters a level for it.
+  Three kinds of application code run with no level:
+  - The tick source (`Lvgl::set_tick_cb`). LVGL also calls it from its log
+    and its profiler, on any thread or in an interrupt handler. A level is a
+    write to a counter that only the thread that holds access to LVGL may
+    make.
+  - The functions of an allocator (`LvglAllocator`). They run at each
+    allocation, also before the initialisation.
+  - The filter of a `ColorFilter`. It can run on a draw thread.
+
+  These functions must not call LVGL or the crate and must not start a
+  session. The documentation of each one states it, and the crate cannot
+  check it.
+
+  The other callbacks need no level. They call no code that empties the
+  log and no application code: the scroll check of the tile view, the
+  `DELETE` handler of images, the `CHILD_CREATED` handler and the push
+  handlers of event queues (a waker woken there is inside `dispatch`, which
+  enters a level), and the OBJ_ID hooks of the crate.
 
   The check covers the constructors only. A create function, or another
   function that creates an object, can continue to set up the object

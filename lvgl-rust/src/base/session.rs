@@ -154,6 +154,13 @@ impl Lvgl {
     }
 
     /// Makes `f` LVGL's tick source instead of [`tick_inc`].
+    ///
+    /// LVGL calls `f` from many places: its timers, animations and input
+    /// devices, but also its log and profiler, which can run on another
+    /// thread or in an interrupt handler. The crate enters no callback level
+    /// around it (a level is a write to a counter that only the thread that
+    /// holds access to LVGL may make). `f` must therefore only read a clock:
+    /// it must not call LVGL or this crate, and it must not start a session.
     pub fn set_tick_cb(&mut self, f: extern "C" fn() -> u32) {
         // SAFETY: exclusive access; a safe `extern "C"` function pointer is a
         // valid tick callback.

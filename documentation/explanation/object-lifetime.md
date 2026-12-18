@@ -195,7 +195,9 @@ the handle of the object. There a host releases what it keeps for each
 handle (the entry of a client table, events queued for the object). It
 needs no event callback for each object, whose descriptor LVGL would
 allocate. The observer runs inside the destructor of LVGL. It gets no
-`Lvgl`, and entering a session from it fails with `Reentrant`.
+`Lvgl`, and entering a session from it fails with `Reentrant`, also when raw
+code deletes the object with no session. The crate enters a callback level
+around the call of the observer.
 
 Which client may use which object is the policy of the host, not of the
 crate. A host hands its clients indices into a table of its own, as in

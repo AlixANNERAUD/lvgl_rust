@@ -35,8 +35,10 @@ native code, and the 4 B word that LVGL already gives each object when
    lv_obj_t)`, no result). It gives the new object its id, if the host
    wants an id at creation. It runs inside the root constructor, before
    the subclass constructors. The object is incomplete, so write only its
-   `id` field and call no LVGL function on it. The test host leaves it
-   empty and gives ids later.
+   `id` field and call no LVGL function on it. The crate calls it inside a
+   callback level: `Lvgl::enter` fails there, also when raw code creates
+   the object with no session. The test host leaves it empty (it only tries
+   `Lvgl::enter`) and gives ids later.
    `lv_obj_free_id` runs at the end of the destructor of every object. It
    runs on every deletion path (`delete`, the deletion of a parent,
    `clean`, a deleted screen, `Lvgl::deinit`). The memory of the object

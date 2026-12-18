@@ -391,6 +391,15 @@ What the suites cover:
   raw `lv_refr_now` and `lv_timer_handler` with no session, and a session
   starts again after the flush. Fails without the level of
   `flush_trampoline`.
+- `lvgl-rust/tests/callback_levels.rs`: application code that LVGL or the
+  crate runs during a call calls `Lvgl::enter` and must get `Reentrant`,
+  with the session held and with raw code at depth 0 (no session): the read
+  function of an input device, the free observer (`free-observer`, not
+  views-only), a waker woken by the deletion of an object with an owned or
+  a static queue (`async`, `heap`), a boxed handler closure of an object and
+  of a display dropped by a deletion, and `DisplaySub::remove`
+  (`heap`). Each fails without its level. The `lvgl_rust_host_assign_id`
+  case is in `host_object_ids.rs`.
 - `lvgl-rust/tests/driver_drops.rs`: the drop of a display driver and of an
   input reader (cell and boxed) calls `Lvgl::enter` and `driver_mut`; with
   the session held and with raw code at depth 0 (`Lvgl::assume` after the
@@ -970,7 +979,21 @@ review the `access.toml` and `events.toml` diffs.
   callback. A crate callback that LVGL can run at depth 0 (the keyboard's
   `forget`) enters a level (`enter_callback`, `enter_crate_callback`)
   before it reaches `Handle::get`, `getter_view`, `ObjMut::new`,
-  `created` or the drain, since these settle at depth 0. A new path that makes a view from an LVGL pointer goes
+  `created` or the drain, since these settle at depth 0. Application code
+  that the crate or LVGL runs during a call enters a level too, so that
+  `Lvgl::enter` fails there when raw code holds LVGL at depth 0:
+  `enter_callback` for a callback that may be skipped (handlers, timers,
+  animations, observers), `enter_unskippable` for one that must run (the
+  flush and read functions, the free observer, `lvgl_rust_host_assign_id`,
+  wakers woken by a deletion, the drop of a boxed closure or of a driver,
+  the destructor of a class state). It writes `depth` without the token,
+  so only code that runs on the thread that holds LVGL may use it. The tick
+  source (`Lvgl::set_tick_cb`), the allocator functions and a
+  `ColorFilter` get no level: LVGL also calls them from its log, its
+  profiler, an interrupt handler or a draw thread, where the write would
+  race, and the allocator would pay it at each allocation. Their
+  documentation forbids calling LVGL or the crate. Never add application
+  code to a callback without a level, and never remove one. A new path that makes a view from an LVGL pointer goes
   through `getter_view`; `constructed_view` only for an object LVGL
   proves complete (the parameter of `CHILD_CREATED`). Views-only mode
   needs the OBJ_ID hooks too (`build.rs` refuses a configuration without

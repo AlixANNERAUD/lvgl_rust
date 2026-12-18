@@ -14,6 +14,13 @@ use core::alloc::{GlobalAlloc, Layout};
 /// `free` accept any block they returned. LVGL never passes them NULL,
 /// size 0 or its zero-size sentinel (`lv_mem.c`); the macro maps a
 /// `realloc` of NULL to `alloc`.
+///
+/// The functions run inside every LVGL call, at any callback depth, often
+/// before LVGL or the crate is initialised, and on a thread that holds no
+/// session. An implementation must not call LVGL or this crate (it must not
+/// start a session). The crate enters no callback level around them: a level
+/// costs a load and a store at each allocation, and an allocator is not
+/// application code that has a reason to reach LVGL.
 pub unsafe trait LvglAllocator: Sync {
     /// A new block of `size` bytes, or null.
     fn alloc(&self, size: usize) -> *mut u8;

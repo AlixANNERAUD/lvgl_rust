@@ -150,6 +150,13 @@ unsafe extern "C" fn read_trampoline<R: Read>(
         let base = sys::lv_indev_get_driver_data(indev)
             .cast::<Cell<bool>>()
             .cast_const();
+        // The reader is application code and gets no access to LVGL: inside
+        // a callback level, `Lvgl::enter` fails there. The level is needed
+        // also when the session holder called LVGL, since raw code can run
+        // `lv_timer_handler` with no session, at depth 0. It is never
+        // skipped: LVGL needs the data of every read. LVGL runs the callback
+        // on the thread that holds access, as `enter_unskippable` requires.
+        let _level = crate::base::enter_unskippable();
         (*trailing::<Cell<bool>, R>(base)).read(&mut IndevData(&mut *data));
     }
 }
