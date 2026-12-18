@@ -402,9 +402,10 @@ impl<D> DisplayCell<D> {
     /// display claimed gives the new driver.
     ///
     /// The reference borrows `lv` exclusively, so no LVGL call, and so no
-    /// flush, runs while it lives. A flush that a [`FlushDone`] still
+    /// flush, runs while it lives. Shared calls (views and getters) need
+    /// `&Lvgl`, so they are blocked too. A flush that a [`FlushDone`] still
     /// holds open does not touch the driver: the driver is reachable then.
-    /// Boxed displays ([`Display::create_boxed`]) have no cell and no such
+    /// Boxed displays (`Display::create_boxed`) have no cell and no such
     /// accessor.
     pub fn driver_mut<'a>(&'a self, lv: &'a mut Lvgl) -> Option<&'a mut D> {
         let _ = lv;
@@ -414,8 +415,8 @@ impl<D> DisplayCell<D> {
         // SAFETY: `claimed` is set by `install`, after `create` wrote the
         // driver, and cleared by `release_cell`, after it dropped the
         // driver, both under `&mut Lvgl`: a claimed cell holds an initialised
-        // driver. Nothing else reaches the driver while the returned
-        // reference lives:
+        // driver, except while `release_cell` drops it. Nothing else
+        // reaches the driver while the returned reference lives:
         // - `flush_trampoline` runs only inside an LVGL call, and no LVGL
         //   call can run while `lv` is borrowed: safe code needs `&mut Lvgl`
         //   or a session for each call, event handlers only get `&Lvgl`, and
@@ -423,7 +424,10 @@ impl<D> DisplayCell<D> {
         //   callback level, so a driver cannot start one either). Raw code
         //   that calls LVGL while this reference lives breaks the contract
         //   of `Lvgl::assume` and the `LvglAccess` guard;
-        // - `create` and `try_delete` take `&mut Lvgl`;
+        // - `create` takes `&mut Lvgl`; so does `try_delete`, and it runs
+        //   the drop of the driver inside a callback level, so that no
+        //   session and no `&mut Lvgl` exists while the driver is dropped
+        //   and `claimed` is still set;
         // - `FlushDone` stores only the atomic `flushing` flag of the core,
         //   never the driver;
         // - the claimed flag is read here under the token, so no thread
@@ -966,7 +970,9 @@ impl Display {
     /// Deletes the display, its screens and their objects, then drops the
     /// driver and releases the cell (or frees the block of a boxed
     /// display) and the buffers. Fails with [`Error::Busy`] (giving the
-    /// display back) while a flush is pending.
+    /// display back) while a flush is pending. The drop of the driver runs
+    /// inside a callback level: `Lvgl::enter` fails there, also when raw
+    /// code deletes the display with no session.
     ///
     /// LVGL detaches the input devices of the display but leaves
     /// `indev->cursor` pointing to the cursor it deleted with the system
@@ -989,9 +995,21 @@ impl Display {
             core.release.take()
         };
         if let Some(release) = release {
-            // SAFETY: once, after LVGL stopped using the driver, with no
+            // The drop of the driver is application code. It runs inside a
+            // callback level, so that `Lvgl::enter` fails there, also when
+            // raw code deletes the display with no session (depth 0):
+            // otherwise the drop could start a session and reach the driver
+            // that it is dropping through `DisplayCell::driver_mut`, since
+            // the cell is claimed until the drop ends.
+            //
+            // SAFETY: the level: `&mut Lvgl` proves that this thread holds
+            // access to LVGL, and the guard ends with this block. The
+            // release: once, after LVGL stopped using the driver, with no
             // flush pending; the core is not used afterwards.
-            unsafe { release(self.core.as_ptr()) };
+            unsafe {
+                let _level = crate::base::enter_unskippable();
+                release(self.core.as_ptr());
+            }
         }
         // Deleted: not a leak.
         #[cfg(feature = "debug-counters")]

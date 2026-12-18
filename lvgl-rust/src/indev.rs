@@ -388,9 +388,13 @@ impl Indev {
     pub fn delete(self, lv: &mut Lvgl) {
         let _ = lv;
         // SAFETY: exclusive access; the reader is dropped after LVGL stopped
-        // using it.
+        // using it. The drop is application code: it runs inside a callback
+        // level, so that `Lvgl::enter` fails there, also when raw code
+        // deletes the device with no session (depth 0). `&mut Lvgl` proves
+        // that this thread holds access to LVGL.
         unsafe {
             sys::lv_indev_delete(self.indev.as_ptr());
+            let _level = crate::base::enter_unskippable();
             (self.release)(self.base.as_ptr());
         }
         // Deleted: not a leak.

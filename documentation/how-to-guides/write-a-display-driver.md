@@ -116,6 +116,9 @@ drop it, the display stays (with the `debug-counters` feature,
 with `display.try_delete(&mut lv)`. This call deletes the screens of the
 display, drops the driver and releases the cell and the buffers. While a
 flush is pending, it fails with `Error::Busy` and gives the display back.
+The drop of the driver runs inside a callback level: `Lvgl::enter` fails
+there with `Error::Reentrant`, also when raw code deletes the display with no
+session.
 
 To read or change the driver after the creation, call
 `PANEL.driver_mut(&mut lv)`. It returns `Some(&mut Panel)` while the cell is
@@ -130,9 +133,10 @@ if let Some(panel) = PANEL.driver_mut(&mut lv) {
 }
 ```
 
-The reference borrows `lv`. You cannot call `lv.timer_handler()` or any other
-method that needs `&mut Lvgl` while you keep it, so no flush can run
-meanwhile. A flush that you deferred does not prevent the call: the
+The reference borrows `lv`. While you keep it, you cannot call
+`lv.timer_handler()`, any other method that needs `&mut Lvgl`, or a view or a
+getter (shared calls need `&Lvgl`, and `lv` is borrowed exclusively). So no
+flush can run meanwhile. A flush that you deferred does not prevent the call: the
 completion (`FlushDone`) never touches the driver. Displays on LVGL's heap
 (`Display::create_boxed`) have no cell and no accessor.
 
