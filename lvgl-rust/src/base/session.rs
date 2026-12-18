@@ -17,10 +17,12 @@ use core::{marker::PhantomData, ops::Deref, ops::DerefMut, ptr::NonNull};
 /// own C globals between successive holders.
 ///
 /// The tick source ([`Lvgl::set_tick_cb`]) and the function of a
-/// [`ColorFilter`](crate::ColorFilter) must never obtain a value. LVGL calls
-/// them without a callback level, also from its log, its profiler, its draw
-/// threads and interrupt handlers, so [`Lvgl::enter`] cannot refuse a session
-/// started there.
+/// [`ColorFilter`](crate::ColorFilter) must not create, lock or receive a
+/// value. LVGL calls them without a callback level, also from its log, its
+/// profiler, its draw threads and interrupt handlers, so [`Lvgl::enter`]
+/// cannot refuse a session started there. A lock that the caller of LVGL
+/// holds blocks such a call; a recursive lock or a value kept elsewhere does
+/// not.
 ///
 /// No value may ever be borrowed for `'static` by [`init`] or
 /// [`Lvgl::enter`] (a guard leaked with `Box::leak`, or kept in a `static`):
@@ -167,8 +169,8 @@ impl Lvgl {
     /// around it (a level is a write to a counter that only the thread that
     /// holds access to LVGL may make). `f` must therefore only read a clock:
     /// it must not call LVGL or this crate, and it must not start a session.
-    /// The safety contracts of [`LvglAccess`] and [`Lvgl::assume`] make a
-    /// session there impossible without `unsafe` code.
+    /// The safety contracts of [`LvglAccess`] and [`Lvgl::assume`] include
+    /// this rule.
     pub fn set_tick_cb(&mut self, f: extern "C" fn() -> u32) {
         // SAFETY: exclusive access; a safe `extern "C"` function pointer is a
         // valid tick callback.

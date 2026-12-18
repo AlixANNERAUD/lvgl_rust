@@ -496,8 +496,7 @@ impl ColorFilter {
     /// may make). `filter` must only compute a color: it must not call LVGL
     /// or this crate, and it must not start a session. The safety contracts
     /// of [`LvglAccess`](crate::LvglAccess) and
-    /// [`Lvgl::assume`](crate::Lvgl::assume) make a session there impossible
-    /// without `unsafe` code.
+    /// [`Lvgl::assume`](crate::Lvgl::assume) include this rule.
     pub const fn new(
         filter: extern "C" fn(
             *const sys::lv_color_filter_dsc_t,

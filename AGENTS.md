@@ -1064,9 +1064,9 @@ review the `access.toml` and `events.toml` diffs.
   profiler, an interrupt handler or a draw thread, where the write would
   race, and the allocator would pay it at each allocation. Their
   documentation forbids calling LVGL or the crate, and the safety contracts
-  of `LvglAccess`, `Lvgl::assume` and `LvglAllocator` forbid a session
-  there, so only `unsafe` code can break the rule. Never add application
-  code to a callback without a level, and never remove one. A new path that makes a view from an LVGL pointer goes
+  of `LvglAccess`, `Lvgl::assume` and `LvglAllocator` include the rule, so a
+  program that breaks it also breaks an `unsafe` contract. Never add
+  application code to a callback without a level, and never remove one. A new path that makes a view from an LVGL pointer goes
   through `getter_view`; `constructed_view` only for an object LVGL
   proves complete (the parameter of `CHILD_CREATED`). Views-only mode
   needs the OBJ_ID hooks too (`build.rs` refuses a configuration without
