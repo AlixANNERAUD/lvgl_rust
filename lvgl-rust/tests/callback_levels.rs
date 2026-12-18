@@ -143,7 +143,10 @@ fn a_reader_cannot_start_a_session() {
     device.delete(&mut lv);
 }
 
-#[cfg(not(lvgl_rust_views_only))]
+#[cfg(all(
+    not(lvgl_rust_views_only),
+    any(lvgl_rust_free_observer, all(feature = "async", feature = "heap"))
+))]
 mod handles {
     use super::*;
 
