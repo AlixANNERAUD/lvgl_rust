@@ -56,7 +56,12 @@ let timer = lv.timer_boxed(500, move |ctx| {
   until the process ends.
 - `timer_boxed` stores the closure after a 4-byte header. The drain that
   deletes the timer frees the block (after the `Owned<Timer>` is dropped
-  or deleted).
+  or deleted). The drain settles the registry slot of the timer first, and
+  drops the closure last, inside a callback level: `Lvgl::enter` fails in
+  the `Drop` code of the closure. If that code panics, the panic reaches
+  the caller of `Lvgl::timer_handler` or `Lvgl::enter`. The timer is
+  already deleted and the slot is free, so the next drain does not touch
+  the timer again.
 
 All three fail with `Error::OutOfMemory` when the heap of LVGL is full.
 

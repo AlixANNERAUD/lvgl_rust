@@ -1132,6 +1132,17 @@ review the `access.toml` and `events.toml` diffs.
   a destructor's `forget` re-enters it. Keep every object in a queue live
   (the destructor's `forget` or the drain's pop takes it out first), and
   rerun `mise run loom` and `mise run miri` after a change.
+- **Application code in the drain.** The drain runs in Rust frames that
+  safe code can leave by a panic (`catch_unwind` around `timer_handler` or
+  `enter`): the `Drop` of a boxed timer closure.
+  Settle the registry first (`Registry::free` or `resource_deleted`), then
+  run the application code. `act_resource` does so and drops the closure in
+  `drop_boxed_timer`, inside a level (`enter_unskippable`). A guard sets
+  `any_req` again if the drop unwinds, so the next drain scans the slots
+  that this one did not reach.
+  A panic inside an LVGL call (a handler, a destructor) crosses `extern "C"` and aborts: only code
+  that the drain itself calls needs these guards. `tests/heap.rs` tests
+  them. Timers are not in the model of `ffi_stub.rs`.
 - **Registry atomics.** No read-modify-write anywhere (thumbv6m and
   riscv32imc have no compare-and-swap): code without a token only stores
   `req`, `any_req` and `ticks`. An `InputScope` is a slot of kind `Scope`

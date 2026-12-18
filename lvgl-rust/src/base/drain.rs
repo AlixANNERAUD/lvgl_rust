@@ -136,6 +136,12 @@ mod slots {
 
     /// Deletes a timer or a group whose `Owned` was dropped or that asked
     /// to be deleted (`TimerCtx::delete_later`).
+    ///
+    /// The slot is settled before any application code runs: the closure
+    /// of a boxed timer is dropped last. Its `Drop` can panic, and safe code
+    /// can catch the panic around `Lvgl::timer_handler` or `Lvgl::enter`. A
+    /// slot that still pointed to the deleted timer would make the next
+    /// drain delete it again.
     fn act_resource(index: usize) {
         let reg = reg();
         let slot = reg.slot(index);
@@ -143,6 +149,8 @@ mod slots {
         if !dropped && !slot.has(P_DELETE) {
             return;
         }
+        #[cfg(feature = "heap")]
+        let mut boxed = None;
         if slot.state() == LIVE {
             count(Counter::Drained);
             // SAFETY: token held, depth 0; a LIVE slot points to a timer or
@@ -150,16 +158,10 @@ mod slots {
             unsafe {
                 if slot.is_timer() {
                     #[cfg(feature = "heap")]
-                    let boxed = slot
-                        .has(TIMER_BOXED)
-                        .then(|| ffi::timer_user_data(slot.ptr().cast()));
-                    ffi::timer_delete(slot.ptr().cast());
-                    // The closure goes after its timer.
-                    #[cfg(feature = "heap")]
-                    if let Some(block) = boxed {
-                        let header = block.cast::<crate::timer::BoxedTimer>();
-                        ((*header).free)(block);
+                    if slot.has(TIMER_BOXED) {
+                        boxed = Some(ffi::timer_user_data(slot.ptr().cast()));
                     }
+                    ffi::timer_delete(slot.ptr().cast());
                 } else {
                     ffi::group_delete(slot.ptr().cast());
                 }
@@ -170,6 +172,48 @@ mod slots {
         } else {
             reg.resource_deleted(index);
         }
+        // The closure goes after its timer and after the slot.
+        #[cfg(feature = "heap")]
+        if let Some(block) = boxed {
+            // SAFETY: the box of a timer that was just deleted: nothing
+            // else uses it. Token held, depth 0.
+            unsafe { drop_boxed_timer(block) };
+        }
+    }
+
+    /// Drops the closure of a deleted boxed timer and frees its block, at a
+    /// callback level: the closure is application code, and raw code can
+    /// hold LVGL at depth 0 (`Lvgl::assume`), where `Lvgl::enter` would
+    /// otherwise start a session inside the drain. The level is never
+    /// skipped, since the box must be freed.
+    ///
+    /// If the drop panics, the drain stops here. The requests that it had
+    /// not reached yet stay recorded, so `any_req` is set again during the
+    /// unwind.
+    ///
+    /// # Safety
+    ///
+    /// `block` is the box of a boxed timer that was deleted, and nothing else
+    /// uses it. Token held, depth 0.
+    #[cfg(feature = "heap")]
+    unsafe fn drop_boxed_timer(block: *mut core::ffi::c_void) {
+        /// Marks that a drain stopped before it scanned every slot.
+        struct Rescan;
+
+        impl Drop for Rescan {
+            fn drop(&mut self) {
+                reg().hdr.any_req.store(true, Ordering::Relaxed);
+            }
+        }
+
+        let rescan = Rescan;
+        // SAFETY: the thread holds access to LVGL (the drain).
+        let _level = unsafe { crate::base::enter_unskippable() };
+        let header = block.cast::<crate::timer::BoxedTimer>();
+        // SAFETY: caller contract: the box is still allocated and holds the
+        // closure; `free` drops it once and frees the block.
+        unsafe { ((*header).free)(block) };
+        core::mem::forget(rescan);
     }
 
     /// Gives back the input of a dropped input scope, then frees its slot.
