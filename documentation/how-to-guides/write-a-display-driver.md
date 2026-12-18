@@ -50,11 +50,11 @@ impl Flush for Panel {
   before you send.
 - The driver must be `Send + 'static`. LVGL calls it from
   `Lvgl::timer_handler`, with the lock held.
-- `flush` runs inside a callback level. `Lvgl::enter` fails there with
-  `Error::Reentrant`, and so does a session that raw code would start. LVGL
-  renders while it calls `flush`, so no object call can be safe there. The
-  rule holds when the refresh comes from raw code with no session
-  (`lv_refr_now` or `lv_timer_handler`).
+- `flush` runs inside a callback level. `Lvgl::enter` always fails there
+  with `Error::Reentrant`. This holds when the application runs the refresh
+  with a session, and also when raw code runs it with no session
+  (`lv_refr_now` or `lv_timer_handler`). LVGL renders while it calls
+  `flush`, so no object call can be safe there.
 
 ### 2. Declare the cell and the draw buffers as statics
 

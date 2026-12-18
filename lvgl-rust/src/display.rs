@@ -525,7 +525,7 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
     // SAFETY: LVGL calls this for a display made by `Display::create` or
     // `create_boxed`, whose driver data is a core followed by a `D`, under
     // the token. LVGL runs the callback on the thread that holds access
-    // (the session holder or raw code), which `enter_destructor` requires.
+    // (the session holder or raw code), which `enter_unskippable` requires.
     unsafe {
         let base = sys::lv_display_get_driver_data(disp)
             .cast::<DisplayCore>()
@@ -567,7 +567,7 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         // no session, at depth 0. It is never skipped (LVGL waits for
         // `flushing` to clear), and ends when `flush` returns. A deferred
         // completion (`FlushDone`) touches only the atomic flag.
-        let _level = crate::base::enter_destructor();
+        let _level = crate::base::enter_unskippable();
         driver.flush(FlushRequest {
             area,
             pixels,
