@@ -78,9 +78,11 @@ impl Flush for Recorder {
     }
 }
 
-/// The screen is 64 × 40 pixels. The small buffer holds a row at 32 bits
-/// and, for the I8 format, the palette and 8 rows: every format needs at
-/// least two flushes for the screen.
+/// The screen is 64 × 40 pixels. The small buffer holds 6 rows at 32 bits,
+/// 12 rows at 16 bits and 24 rows at 8 bits: each format of `DisplayFormat`
+/// needs at least two flushes for the screen. With the indexed formats, I1,
+/// I2 and I4 fit the whole screen in one flush, and I8 (the palette and 8
+/// rows) needs several.
 const WIDTH: u32 = 64;
 const HEIGHT: u32 = 40;
 const SMALL: usize = 1024 + 64 * 8;
@@ -201,6 +203,9 @@ fn flushes_describe_format_rotation_and_last_area() {
         unsafe { sys::lv_display_set_color_format(display.as_ptr(), raw) };
         let seen = refresh(&mut lv, &display);
         assert_last_only_at_the_end(&seen);
+        if raw == sys::lv_color_format_t_LV_COLOR_FORMAT_I8 {
+            assert!(seen.len() >= 2, "I8: {} flushes", seen.len());
+        }
         for s in &seen {
             assert_eq!(s.format, raw);
             assert_eq!(s.palette, palette, "format {raw}");
@@ -303,6 +308,66 @@ fn full_and_direct_flushes_describe_the_screen() {
         }
         display.set_rotation(&mut lv, Rotation::Degrees0).unwrap();
     }
+
+    display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
+}
+
+/// Two small areas far apart: LVGL keeps them apart (joining them would
+/// cost more pixels than drawing both), so the refresh flushes two areas
+/// and only the second is the last.
+#[test]
+fn only_the_last_of_two_separate_areas_is_last() {
+    let mut guard = guard();
+    let mut lv = session(&mut guard);
+    let display = Display::create(
+        &mut lv,
+        &SCREEN_CELL,
+        Recorder,
+        WIDTH,
+        HEIGHT,
+        DrawBuffers::single(&SCREEN_BUFFER),
+        RenderMode::Partial,
+    )
+    .unwrap();
+    display
+        .set_color_format(&mut lv, DisplayFormat::Rgb565)
+        .unwrap();
+    display
+        .set_render_mode(&mut lv, RenderMode::Direct)
+        .unwrap();
+    // The first refresh draws the whole screen.
+    refresh(&mut lv, &display);
+
+    let first = sys::lv_area_t {
+        x1: 0,
+        y1: 0,
+        x2: 3,
+        y2: 3,
+    };
+    let second = sys::lv_area_t {
+        x1: WIDTH as i32 - 4,
+        y1: HEIGHT as i32 - 4,
+        x2: WIDTH as i32 - 1,
+        y2: HEIGHT as i32 - 1,
+    };
+    SEEN.lock().unwrap().clear();
+    // SAFETY: under the token, a live display and its screen; the areas
+    // are in the coordinates of the screen, which starts at (0, 0).
+    unsafe {
+        let screen = sys::lv_display_get_screen_active(display.as_ptr());
+        sys::lv_obj_invalidate_area(screen, &first);
+        sys::lv_obj_invalidate_area(screen, &second);
+    }
+    for _ in 0..3 {
+        tick_inc(40);
+        lv.timer_handler();
+    }
+    let seen = std::mem::take(&mut *SEEN.lock().unwrap());
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert_eq!(seen[0].area, rect(first));
+    assert_eq!(seen[1].area, rect(second));
+    assert!(!seen[0].last);
+    assert!(seen[1].last);
 
     display.try_delete(&mut lv).map_err(|e| e.1).unwrap();
 }
