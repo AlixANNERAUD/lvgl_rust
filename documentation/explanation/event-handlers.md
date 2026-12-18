@@ -366,7 +366,13 @@ trigger more events. The crate bounds and polices this:
 
   These functions must not call LVGL or the crate and must not start a
   session. The documentation of each one states it, and the crate cannot
-  check it.
+  check it. The rule is part of `unsafe` contracts. The contracts of
+  `LvglAccess` and `Lvgl::assume` cover the tick source and color filters:
+  they must not create, lock or receive a value of `LvglAccess`, and must
+  not call `Lvgl::assume`. The contract of `LvglAllocator` covers the
+  allocator. A program that breaks the rule therefore also breaks a
+  contract that it accepted with `unsafe`. A lock that the caller of LVGL
+  holds makes a session started there wait, or deadlock on the same thread.
 
   The other callbacks need no level. They call no code that empties the
   log, and they run application code only inside a function that enters a

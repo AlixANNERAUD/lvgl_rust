@@ -16,6 +16,15 @@ use core::{marker::PhantomData, ops::Deref, ops::DerefMut, ptr::NonNull};
 /// or stronger, as mutexes provide): this orders the crate's state and LVGL's
 /// own C globals between successive holders.
 ///
+/// The tick source ([`Lvgl::set_tick_cb`]) and the function of a
+/// [`ColorFilter`](crate::ColorFilter) must not create, lock or receive a
+/// value. LVGL calls them without a callback level, also from its log, its
+/// profiler, its draw threads and interrupt handlers. When raw code holds
+/// LVGL with no session, [`Lvgl::enter`] therefore cannot refuse a session
+/// started there. A lock that the caller of LVGL holds makes such a call wait,
+/// or deadlock on the same thread. A recursive lock does not, so the rule
+/// applies to it too.
+///
 /// No value may ever be borrowed for `'static` by [`init`] or
 /// [`Lvgl::enter`] (a guard leaked with `Box::leak`, or kept in a `static`):
 /// the session would then give a `&'static Lvgl`, which a thread-local could
@@ -161,6 +170,8 @@ impl Lvgl {
     /// around it (a level is a write to a counter that only the thread that
     /// holds access to LVGL may make). `f` must therefore only read a clock:
     /// it must not call LVGL or this crate, and it must not start a session.
+    /// The safety contracts of [`LvglAccess`] and [`Lvgl::assume`] include
+    /// this rule.
     pub fn set_tick_cb(&mut self, f: extern "C" fn() -> u32) {
         // SAFETY: exclusive access; a safe `extern "C"` function pointer is a
         // valid tick callback.
@@ -192,7 +203,8 @@ impl Lvgl {
     ///
     /// The caller must have exclusive access to LVGL for `'a` (as a session
     /// holder does) and must not create overlapping references. LVGL must
-    /// not be running: never call it from a callback.
+    /// not be running: never call it from a callback, the tick source and
+    /// color filters included.
     pub unsafe fn assume<'a>() -> &'a mut Lvgl {
         // SAFETY: `Lvgl` is zero-sized: any aligned non-null pointer is valid.
         unsafe { &mut *NonNull::<Lvgl>::dangling().as_ptr() }
