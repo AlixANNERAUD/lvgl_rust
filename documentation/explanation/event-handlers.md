@@ -425,7 +425,7 @@ The trampolines differ only in how they recover the closure and its data.
 The shared part (the tier check and the depth level) is a single
 non-generic function, so each handler adds little code. In the benchmark,
 an event reaches an `on` handler about 2 ns later than a raw `extern "C"`
-callback (18.5 ns against 16.7 ns). It reaches an `on_with` handler about
+callback (18.1 ns against 16.1 ns). It reaches an `on_with` handler about
 2 ns later ([measurements](../reference/overhead.md)).
 
 ### Boxed closures, with feature `heap`

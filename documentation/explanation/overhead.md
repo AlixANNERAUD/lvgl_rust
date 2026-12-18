@@ -35,20 +35,20 @@ the OBJ_ID hooks, which LVGL runs for every object either way.
 
 | Operation | lvgl-rust | Raw | Where the difference goes |
 | --- | ---: | ---: | --- |
-| Shared setter through a view | 1.7 ns | 1.8 ns | nowhere: the same call |
-| Start and end a session | 5.5 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
-| Resolve a `Handle<Obj>` | 2.4 ns | none | generation, state and pending-request checks in the registry |
+| Shared setter through a view | 1.8 ns | 1.8 ns | nowhere: the same call |
+| Start and end a session | 5.7 ns | none | atomic loads and stores of the session flags, and a drain with nothing pending |
+| Resolve a `Handle<Obj>` | 2.6 ns | none | generation, state and pending-request checks in the registry |
 | Resolve a `Handle<Label>` | 3.1 ns | none | the same, plus a class check |
-| Event to an `on` handler | 18.5 ns | 16.7 ns | the trampoline: tier bitmask test, callback depth level |
-| Event to an `on_boxed` closure | 20.4 ns | 17.6 ns | the same, plus the box's header bookkeeping |
-| Create and delete an object | 1291.5 ns | 1143.7 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
-| `Owned` dropped, deleted by the drain | 1466.1 ns | 1154.2 ns | the registry slot, the request, a session to drain it, the checks |
-| `lv.post(f, data)` run by the drain | 7.0 ns | 1.9 ns | queueing, and a session to drain it |
-| `timer_handler` with nothing pending | 22.8 ns | 18.7 ns | a drain before and after `lv_timer_handler` |
+| Event to an `on` handler | 18.1 ns | 16.1 ns | the trampoline: tier bitmask test, callback depth level |
+| Event to an `on_boxed` closure | 20.2 ns | 17.5 ns | the same, plus the box's header bookkeeping |
+| Create and delete an object | 1385.5 ns | 1221.0 ns | structural checks on creation and deletion, walking the ancestors' composite rules |
+| `Owned` dropped, deleted by the drain | 1633.4 ns | 1272.4 ns | the registry slot, the request, a session to drain it, the checks |
+| `lv.post(f, data)` run by the drain | 6.9 ns | 1.9 ns | queueing, and a session to drain it |
+| `timer_handler` with nothing pending | 22.9 ns | 18.7 ns | a drain before and after `lv_timer_handler` |
 
 The pattern is this: the safe layer adds a few nanoseconds to operations
-that are themselves cheap. It adds between about 13 % (147.8 ns over
-1143.7 ns) and 27 % (312.0 ns over 1154.2 ns) to creating and deleting
+that are themselves cheap. It adds between about 13 % (164.5 ns over
+1221.0 ns) and 28 % (361.0 ns over 1272.4 ns) to creating and deleting
 objects, depending on the path. LVGL itself makes these operations
 expensive (more than a microsecond here). Rows that drain include the
 cost of a whole session for each operation. A real program drains once
@@ -151,13 +151,14 @@ feature also adds a small fixed work to each flush of every display,
 whatever its driver: the flush trampoline reads the raw offset of the
 display and computes the position of the area in the buffer, and
 `FlushRequest` holds two more fields. The size gate includes this work,
-because its `display` baseline is built without the feature. In
-the firmware of the size gate, with a display and an `Rgb565` target that
-discards its pixels, it adds 1664 B of crate code on `thumbv6m-none-eabi`
-and 1676 B on `riscv32imc-unknown-none-elf`, and no crate `.bss`. The
+because its `display` baseline is built without the feature. In the
+firmware of the size gate, with a display and an `Rgb565` target that
+discards its pixels, the feature adds 1694 B of crate code on
+`thumbv6m-none-eabi` and 1712 B on `riscv32imc-unknown-none-elf`, and no
+crate `.bss`. The
 adapter itself takes 16 B on 32-bit targets, plus the target, in the cell
 of the display. On the host, a refresh of a whole screen of 8192 pixels
-takes 0.89 ns more for each pixel than a hand-written driver that copies
+takes 0.86 ns more for each pixel than a hand-written driver that copies
 the bytes, because the adapter decodes each pixel and passes it to the
 target through an iterator. The row for the display turned by 90 degrees
 compares the adapter with a slow baseline: the hand-written driver copies
