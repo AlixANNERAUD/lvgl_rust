@@ -366,7 +366,10 @@ trigger more events. The crate bounds and polices this:
 
   These functions must not call LVGL or the crate and must not start a
   session. The documentation of each one states it, and the crate cannot
-  check it.
+  check it. Safe code alone cannot break the rule: a session needs a value
+  of `LvglAccess` and raw access needs `Lvgl::assume`, and the safety
+  contracts of both forbid them in these functions. The allocator trait is
+  `unsafe` itself.
 
   The other callbacks need no level. They call no code that empties the
   log, and they run application code only inside a function that enters a

@@ -494,7 +494,10 @@ impl ColorFilter {
     /// on a draw thread, so the crate enters no callback level around it
     /// (the level is a write that only the thread that holds access to LVGL
     /// may make). `filter` must only compute a color: it must not call LVGL
-    /// or this crate, and it must not start a session.
+    /// or this crate, and it must not start a session. The safety contracts
+    /// of [`LvglAccess`](crate::LvglAccess) and
+    /// [`Lvgl::assume`](crate::Lvgl::assume) make a session there impossible
+    /// without `unsafe` code.
     pub const fn new(
         filter: extern "C" fn(
             *const sys::lv_color_filter_dsc_t,
