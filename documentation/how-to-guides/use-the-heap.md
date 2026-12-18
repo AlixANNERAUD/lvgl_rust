@@ -174,8 +174,8 @@ targets:
 
 The allocator of LVGL adds its own block header to each block.
 `SizedHeader` adds one more pointer. On the machine of that page,
-delivering an event to a boxed closure measured 22.3 ns. A raw
-`extern "C"` callback that reads its user data measured 19.0 ns.
+delivering an event to a boxed closure measured 20.4 ns. A raw
+`extern "C"` callback that reads its user data measured 17.6 ns.
 
 ## Pitfalls
 
