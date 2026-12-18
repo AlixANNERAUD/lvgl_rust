@@ -140,23 +140,6 @@ fn palette_bytes(format: sys::lv_color_format_t) -> usize {
     }
 }
 
-/// The position, in the pixels of the draw buffer, of the first pixel of a
-/// flushed area. In partial mode the buffer holds the area only, so the
-/// position is `(0, 0)`. In direct and full modes the buffer holds the
-/// screen, and `area` has the display offset applied (`lv_refr.c:1453-1456`),
-/// so the position is the area minus the offset. Raw code sets the offset
-/// to any value: the subtraction wraps instead of panicking.
-fn buffer_origin(partial: bool, area: &sys::lv_area_t, offset_x: i32, offset_y: i32) -> (i32, i32) {
-    if partial {
-        (0, 0)
-    } else {
-        (
-            area.x1.wrapping_sub(offset_x),
-            area.y1.wrapping_sub(offset_y),
-        )
-    }
-}
-
 /// What the next refresh renders: the inputs of the buffer size checks.
 #[derive(Clone, Copy)]
 struct Geometry {
@@ -442,11 +425,8 @@ pub struct FlushRequest<'a> {
     format: sys::lv_color_format_t,
     rotation: Rotation,
     last: bool,
-    // The two fields below are read by the adapter for embedded-graphics
-    // targets, which a later change adds.
-    /// Position of the first pixel of the area in the draw buffer.
-    #[allow(dead_code)]
-    origin: (i32, i32),
+    // The adapter for embedded-graphics targets, which a later change adds,
+    // reads the field below.
     /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
     #[allow(dead_code)]
     matrix_rotation: bool,
@@ -582,12 +562,6 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         sys::lv_display_rotate_area(disp, &mut rotated_area);
         let format = sys::lv_display_get_color_format(disp);
         let partial = sys::lv_display_get_render_mode(disp) == RenderMode::Partial.raw();
-        let origin = buffer_origin(
-            partial,
-            &area,
-            sys::lv_display_get_offset_x(disp),
-            sys::lv_display_get_offset_y(disp),
-        );
         let buf = sys::lv_display_get_buf_active(disp);
         let stride = if buf.is_null() {
             0
@@ -626,7 +600,6 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
             format,
             rotation: Rotation::from_raw(sys::lv_display_get_rotation(disp)),
             last: sys::lv_display_flush_is_last(disp),
-            origin,
             matrix_rotation: sys::lv_display_get_matrix_rotation(disp),
             flushing: &core.flushing,
             deferred: false,
@@ -1094,28 +1067,6 @@ mod tests {
 
     #[repr(align(16))]
     struct Wide(#[allow(dead_code)] u8);
-
-    fn area(x1: i32, y1: i32, x2: i32, y2: i32) -> sys::lv_area_t {
-        sys::lv_area_t { x1, y1, x2, y2 }
-    }
-
-    /// Partial mode: the buffer holds the area. Direct and full modes: the
-    /// buffer holds the screen, and the area (offset applied) is shifted
-    /// back by the offset.
-    #[test]
-    fn the_origin_of_an_area_in_the_buffer() {
-        let a = area(30, 50, 69, 79);
-        assert_eq!(buffer_origin(true, &a, 0, 0), (0, 0));
-        assert_eq!(buffer_origin(true, &a, 10, 20), (0, 0));
-        assert_eq!(buffer_origin(false, &a, 0, 0), (30, 50));
-        assert_eq!(buffer_origin(false, &a, 10, 20), (20, 30));
-        assert_eq!(buffer_origin(false, &a, -5, -7), (35, 57));
-        // Raw code can set any offset: no overflow panic.
-        assert_eq!(
-            buffer_origin(false, &a, i32::MIN, i32::MAX),
-            (30i32.wrapping_sub(i32::MIN), 50i32.wrapping_sub(i32::MAX))
-        );
-    }
 
     #[test]
     fn rotations_round_trip_through_lvgl_values() {
