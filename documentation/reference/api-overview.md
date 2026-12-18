@@ -473,7 +473,7 @@ Drivers get no token: they cannot touch objects.
 | Item | What it is | Access | Cost |
 | --- | --- | --- | --- |
 | `trait Flush: Send + 'static` | `fn flush(&mut self, req: FlushRequest)`. Returning (or dropping `req`) frees the buffer. | - | - |
-| `FlushRequest` | `area()`, `stride()`, `pixels() -> &mut [u8]`, `defer() -> FlushDone`. | - | - |
+| `FlushRequest` | `area()`, `rotated_area()` (`area()` on the panel, `lv_display_rotate_area` of a copy), `stride()`, `color_format() -> lv_color_format_t`, `palette_len()` (palette bytes at the start of `pixels()`: 8, 16, 64 or 1024 for I1, I2, I4 and I8, otherwise 0), `rotation() -> Rotation`, `is_last()` (last area of the refresh), `pixels() -> &mut [u8]`, `defer() -> FlushDone`. It is `Send` and `Sync`. | - | - |
 | `FlushDone` | A deferred completion. It is `Send` and interrupt-safe: `ready()` (or drop) is one Release store. `ready()` does not touch LVGL's own flag. Complete it from an interrupt or another thread. Never complete it later on the thread that runs `timer_handler`. | none | - |
 | `DisplayCell<D>` | The driver and the crate's state of its display: an application `static` (`DisplayCell::new()` is `const`), claimed while in use. | - | - |
 | `DrawBuf<const BYTES: usize>` | A draw buffer `static`, aligned to `LV_DRAW_BUF_ALIGN`, claimed by the display using it. | - | `BYTES` and a claim flag |

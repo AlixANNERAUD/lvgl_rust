@@ -66,6 +66,17 @@ impl Rotation {
             Rotation::Degrees270 => sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_270,
         }
     }
+
+    /// The rotation for a value of `lv_display_rotation_t`. LVGL defines
+    /// four values only: any other value gives `Degrees0`.
+    fn from_raw(raw: sys::lv_display_rotation_t) -> Self {
+        match raw {
+            r if r == sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_90 => Rotation::Degrees90,
+            r if r == sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_180 => Rotation::Degrees180,
+            r if r == sys::lv_display_rotation_t_LV_DISPLAY_ROTATION_270 => Rotation::Degrees270,
+            _ => Rotation::Degrees0,
+        }
+    }
 }
 
 /// The color formats a display renders into with the software renderer
@@ -404,10 +415,21 @@ impl<D> Default for DisplayCell<D> {
 }
 
 /// Pixels to send, handed to [`Flush::flush`].
+///
+/// Every field is `Send` and `Sync`, so the request is too.
 pub struct FlushRequest<'a> {
     area: sys::lv_area_t,
+    rotated_area: sys::lv_area_t,
     pixels: &'a mut [u8],
     stride: usize,
+    format: sys::lv_color_format_t,
+    rotation: Rotation,
+    last: bool,
+    // The adapter for embedded-graphics targets, which a later change adds,
+    // reads the field below.
+    /// Whether matrix rotation is on (`lv_display_get_matrix_rotation`).
+    #[allow(dead_code)]
+    matrix_rotation: bool,
     flushing: &'a AtomicBool,
     deferred: bool,
 }
@@ -418,9 +440,52 @@ impl<'a> FlushRequest<'a> {
         self.area
     }
 
+    /// [`area`](FlushRequest::area) as it lies on the panel: the result of
+    /// `lv_display_rotate_area` on a copy of the area, taken when the flush
+    /// starts. It equals `area()` without rotation. It rotates `area()` as
+    /// it is, offset included.
+    ///
+    /// LVGL renders in the coordinates of the rotated screen and does not
+    /// rotate the pixels: the driver does (see [`rotation`](FlushRequest::rotation)).
+    /// The exception is matrix rotation: with `LV_DRAW_TRANSFORM_USE_MATRIX`
+    /// set to 1 and `lv_display_set_matrix_rotation`, LVGL rotates the pixels
+    /// with the matrix of the layer (`lv_refr.c:1002-1058`), and in direct and
+    /// full modes the buffer then has the original resolution
+    /// (`lv_refr.c:916-919`).
+    pub fn rotated_area(&self) -> sys::lv_area_t {
+        self.rotated_area
+    }
+
+    /// The color format of the pixels (`lv_color_format_t`), read from the
+    /// display when the flush starts.
+    pub fn color_format(&self) -> sys::lv_color_format_t {
+        self.format
+    }
+
+    /// The rotation of the display when the flush starts
+    /// (`lv_display_get_rotation`).
+    pub fn rotation(&self) -> Rotation {
+        self.rotation
+    }
+
+    /// Whether this is the last area of the refresh
+    /// (`lv_display_flush_is_last`). A driver whose panel needs a signal
+    /// at the end of a frame sends it after the flush where this is true.
+    pub fn is_last(&self) -> bool {
+        self.last
+    }
+
     /// Bytes between the starts of two rows.
     pub fn stride(&self) -> usize {
         self.stride
+    }
+
+    /// The number of palette bytes at the start of
+    /// [`pixels`](FlushRequest::pixels): 8, 16, 64 or 1024 for the indexed
+    /// formats I1, I2, I4 and I8 (4 bytes a color), 0 for every other
+    /// format. The rows start at this offset.
+    pub fn palette_len(&self) -> usize {
+        palette_bytes(self.format)
     }
 
     /// The rendered pixels: the start of the draw buffer, as LVGL passes it.
@@ -430,12 +495,13 @@ impl<'a> FlushRequest<'a> {
     /// screen).
     ///
     /// For an indexed format (I1, I2, I4 and I8) LVGL puts a palette first:
-    /// 8, 16, 64 and 1024 bytes (4 bytes a color). The slice includes it and
-    /// the rows start after it, so a driver skips the palette
-    /// (`pixels()[palette..]`). Row `y` of the slice starts at
-    /// `palette + y * stride()`: a row of the area in partial mode, a row of
-    /// the screen in direct and full modes. For the other formats the rows
-    /// start at the beginning of the slice.
+    /// [`palette_len`](FlushRequest::palette_len) bytes (8, 16, 64 and 1024,
+    /// 4 bytes a color). The slice includes it and the rows start after it,
+    /// so a driver skips the palette (`req.pixels()[palette_len..]`, with
+    /// `palette_len` read before the call). Row `y` of the slice starts at
+    /// `palette_len + y * stride()`: a row of the area in partial mode, a
+    /// row of the screen in direct and full modes. For the other formats
+    /// `palette_len` is 0 and the rows start at the beginning of the slice.
     pub fn pixels(&mut self) -> &mut [u8] {
         self.pixels
     }
@@ -497,6 +563,10 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         let core = &*base;
         core.flushing.store(true, Ordering::Relaxed);
         let area = *area;
+        let mut rotated_area = area;
+        sys::lv_display_rotate_area(disp, &mut rotated_area);
+        let format = sys::lv_display_get_color_format(disp);
+        let partial = sys::lv_display_get_render_mode(disp) == RenderMode::Partial.raw();
         let buf = sys::lv_display_get_buf_active(disp);
         let stride = if buf.is_null() {
             0
@@ -513,10 +583,13 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
                 len = b.len - px_map.offset_from(b.data) as usize;
             }
         }
-        if sys::lv_display_get_render_mode(disp) == RenderMode::Partial.raw() {
+        if partial {
             let rows = (area.y2 - area.y1 + 1).max(0) as usize;
-            let palette = palette_bytes(sys::lv_display_get_color_format(disp));
-            len = len.min(stride.saturating_mul(rows).saturating_add(palette));
+            len = len.min(
+                stride
+                    .saturating_mul(rows)
+                    .saturating_add(palette_bytes(format)),
+            );
         }
         let pixels = if len == 0 {
             &mut []
@@ -526,8 +599,13 @@ unsafe extern "C" fn flush_trampoline<D: Flush>(
         let driver = &mut *trailing::<DisplayCore, D>(base);
         driver.flush(FlushRequest {
             area,
+            rotated_area,
             pixels,
             stride,
+            format,
+            rotation: Rotation::from_raw(sys::lv_display_get_rotation(disp)),
+            last: sys::lv_display_flush_is_last(disp),
+            matrix_rotation: sys::lv_display_get_matrix_rotation(disp),
             flushing: &core.flushing,
             deferred: false,
         });
@@ -994,6 +1072,23 @@ mod tests {
 
     #[repr(align(16))]
     struct Wide(#[allow(dead_code)] u8);
+
+    #[test]
+    fn rotations_round_trip_through_lvgl_values() {
+        for rotation in [
+            Rotation::Degrees0,
+            Rotation::Degrees90,
+            Rotation::Degrees180,
+            Rotation::Degrees270,
+        ] {
+            assert_eq!(Rotation::from_raw(rotation.raw()), rotation);
+        }
+        // A value LVGL does not define.
+        assert_eq!(
+            Rotation::from_raw(sys::lv_display_rotation_t::MAX),
+            Rotation::Degrees0
+        );
+    }
 
     /// The flush and read callbacks find the driver with `trailing`: it
     /// must be the cell's field, whatever the driver's alignment.
