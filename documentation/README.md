@@ -53,6 +53,7 @@ changes are in [`AGENTS.md`](../AGENTS.md).
 | [Event handlers](explanation/event-handlers.md) | What a handler may do inside LVGL's frame, and why some event codes have no handlers |
 | [Generated bindings](explanation/generated-bindings.md) | How `lvgl-rust-gen` turns the bindings and the reviewed tables into the safe API |
 | [Overhead](explanation/overhead.md) | Where each time and memory cost comes from, and what the measurements leave out |
+| [Choosing lvgl-rust or an alternative](explanation/alternatives.md) | How lvgl-rust differs from the `lvgl` crate, `oxivgl`, `rlvgl`, Slint and embedded-graphics, with sources and dates, and when to pick another crate |
 
 ## Reference
 
