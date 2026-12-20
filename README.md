@@ -28,6 +28,7 @@ deleted object returns `Error::Dead`.
 ![A smart-home panel built with lvgl-rust, driven by a scripted pointer](assets/demonstration/demonstration.gif)
 
 This animation is real LVGL output, rendered by lvgl-rust on the host: see [its source](assets/demonstration/src/main.rs).
+The same panel runs in your browser as WebAssembly, and you can touch it: [try the demonstration](https://alixanneraud.github.io/lvgl_rust/) ([how it works](documentation/how-to-guides/run-in-a-browser.md)).
 
 | At a glance | |
 | --- | --- |

@@ -1,0 +1,72 @@
+name: Pages
+
+# Builds the browser demonstration (assets/web-demonstration). Pull requests
+# and pushes build it, to prove that it still compiles. A push to `main`
+# also publishes it with GitHub Pages, once the repository owner has turned
+# publishing on (see documentation/reference/development-tasks.md).
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - assets/web-demonstration/**
+      - assets/demonstration/src/panel.rs
+      - lvgl-rust/**
+      - lvgl-rust-sys/**
+      - lvgl-rust-gen/**
+      - mise.toml
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - assets/web-demonstration/**
+      - assets/demonstration/src/panel.rs
+      - lvgl-rust/**
+      - lvgl-rust-sys/**
+      - lvgl-rust-gen/**
+      - mise.toml
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: jdx/mise-action@v4
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-key-suffix: web-demonstration
+      - run: mise run web-demonstration
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: target/web-demonstration/site
+
+  deploy:
+    name: Deploy
+    needs: build
+    # The repository variable PAGES_ENABLED stays unset until Pages is turned
+    # on with the source "GitHub Actions": without it, this job would fail.
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

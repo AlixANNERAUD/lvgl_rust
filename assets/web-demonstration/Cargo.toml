@@ -1,0 +1,22 @@
+[package]
+name = "web-demonstration"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# A workspace of its own, like the other programs of `assets/`: the
+# workspace of the crates does not build it.
+[workspace]
+
+[dependencies]
+lvgl-rust = { path = "../../lvgl-rust", features = ["color_depth_32", "fmt"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1
