@@ -105,7 +105,11 @@ async function main() {
     context.putImageData(new ImageData(pixels, width, height), 0, 0);
   }
 
+  // Set when the module traps: its state is then unusable.
+  let stopped = false;
+
   function report(event, down) {
+    if (stopped) return;
     const box = canvas.getBoundingClientRect();
     const x = Math.round((event.clientX - box.left) * width / box.width);
     const y = Math.round((event.clientY - box.top) * height / box.height);
@@ -125,12 +129,18 @@ async function main() {
 
   let last = performance.now();
   function frame(now) {
-    // LVGL time follows the page clock. A hidden tab pauses the loop, so
-    // limit the step that follows a pause.
-    const elapsed = Math.min(100, Math.max(1, Math.round(now - last)));
-    last = now;
-    if (exports.demonstration_frame(elapsed)) draw();
-    requestAnimationFrame(frame);
+    try {
+      // LVGL time follows the page clock. A hidden tab pauses the loop, so
+      // limit the step that follows a pause.
+      const elapsed = Math.min(100, Math.max(1, Math.round(now - last)));
+      last = now;
+      if (exports.demonstration_frame(elapsed)) draw();
+      requestAnimationFrame(frame);
+    } catch (error) {
+      // A trap of the module ends the loop: show it instead of freezing.
+      stopped = true;
+      fail("The demonstration stopped: " + error.message);
+    }
   }
   draw();
   requestAnimationFrame(frame);

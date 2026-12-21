@@ -71,7 +71,10 @@ and `libclang`, as for the other `wasm32` tasks.
   makes a new view each time, because the memory can grow and detach the
   old view;
 - forwards pointer events of the canvas to `demonstration_pointer`, with
-  coordinates scaled to the size of the display.
+  coordinates scaled to the size of the display;
+- stops the loop and shows the message in the status line if a call into
+  the module throws an error, for example when the module traps after a
+  panic.
 
 The module imports no function from the page. The page refuses to start if
 a build ever adds one.
