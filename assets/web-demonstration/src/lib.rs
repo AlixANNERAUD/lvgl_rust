@@ -81,7 +81,9 @@ struct Pointer;
 impl Read for Pointer {
     fn read(&mut self, data: &mut IndevData<'_>) {
         data.set_point(POINTER_X.load(Relaxed), POINTER_Y.load(Relaxed));
-        data.set_pressed(POINTER_DOWN.load(Relaxed) || POINTER_TAP.swap(false, Relaxed));
+        // Always clear the tap latch, also while the pointer is held down.
+        let tap = POINTER_TAP.swap(false, Relaxed);
+        data.set_pressed(POINTER_DOWN.load(Relaxed) || tap);
     }
 }
 

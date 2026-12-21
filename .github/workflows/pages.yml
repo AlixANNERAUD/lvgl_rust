@@ -11,6 +11,7 @@ on:
     paths:
       - assets/web-demonstration/**
       - assets/demonstration/src/panel.rs
+      - assets/configure-panel.sh
       - lvgl-rust/**
       - lvgl-rust-sys/**
       - lvgl-rust-gen/**
@@ -20,6 +21,7 @@ on:
     paths:
       - assets/web-demonstration/**
       - assets/demonstration/src/panel.rs
+      - assets/configure-panel.sh
       - lvgl-rust/**
       - lvgl-rust-sys/**
       - lvgl-rust-gen/**
