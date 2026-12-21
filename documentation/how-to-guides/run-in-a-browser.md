@@ -76,8 +76,11 @@ and `libclang`, as for the other `wasm32` tasks.
   the module throws an error, for example when the module traps after a
   panic.
 
-The module imports no function from the page. The page refuses to start if
-a build ever adds one.
+The module imports nothing from the page. If a build adds a function import,
+the page gives it a stub that throws an error when the module calls it, and
+the page shows that error as for any other failure of a call. The page
+refuses to start only for an import that is not a function, such as a
+memory or a table.
 
 ## Publish the page with GitHub Pages
 
