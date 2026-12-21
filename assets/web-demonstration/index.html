@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>lvgl-rust in the browser</title>
+<meta name="description" content="A smart-home panel built with lvgl-rust, safe Rust bindings for LVGL 9, compiled to WebAssembly. Touch it.">
+<style>
+  :root {
+    color-scheme: dark;
+    --background: #101418;
+    --surface: #161b22;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --border: #30363d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px 16px 48px;
+    background: var(--background);
+    color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; }
+  h1 { margin: 0 0 8px; font-size: 1.6rem; }
+  p { margin: 0 0 16px; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); font-size: 0.9rem; }
+  .screen {
+    width: 100%;
+    max-width: 960px;
+    aspect-ratio: 3 / 2;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* The page, not the browser, handles drags on the panel. */
+    touch-action: none;
+    cursor: pointer;
+  }
+  #status { margin: 12px 0; min-height: 1.5em; }
+  #status.error { color: #ff7b72; }
+  ul { padding-left: 20px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>lvgl-rust in the browser</h1>
+  <p>
+    This panel is LVGL 9 running as WebAssembly. Safe Rust builds it with
+    <a href="https://github.com/AlixANNERAUD/lvgl_rust">lvgl-rust</a>.
+    Press the switch, drag the slider, turn the arc and press the button.
+  </p>
+  <div class="screen"><canvas id="screen" width="480" height="320"
+    aria-label="A smart-home panel with a thermostat arc, a light switch, a brightness slider and a scene button"></canvas></div>
+  <p id="status" class="muted" role="status">Loading the module...</p>
+  <ul>
+    <li><a href="https://github.com/AlixANNERAUD/lvgl_rust/blob/main/assets/demonstration/src/panel.rs">Source of the panel</a>
+      and <a href="https://github.com/AlixANNERAUD/lvgl_rust/blob/main/assets/web-demonstration/src/lib.rs">of this module</a></li>
+    <li><a href="https://docs.rs/lvgl-rust">API documentation</a> and
+      <a href="https://github.com/AlixANNERAUD/lvgl_rust/blob/main/documentation/tutorials/first-application.md">first application tutorial</a></li>
+    <li><a href="https://crates.io/crates/lvgl-rust">lvgl-rust on crates.io</a></li>
+  </ul>
+</main>
+<script type="module">
+const canvas = document.getElementById("screen");
+const status = document.getElementById("status");
+const context = canvas.getContext("2d");
+
+function fail(message) {
+  status.textContent = message;
+  status.classList.add("error");
+}
+
+async function main() {
+  const response = await fetch("web_demonstration.wasm");
+  if (!response.ok) throw new Error("the module did not load (HTTP " + response.status + ")");
+  const bytes = await response.arrayBuffer();
+  const module = await WebAssembly.compile(bytes);
+  // The module needs no function from the page. Give a clear error if a
+  // build ever adds one.
+  const imports = {};
+  for (const { module: name, name: field, kind } of WebAssembly.Module.imports(module)) {
+    if (kind !== "function") throw new Error("unexpected import " + name + "." + field);
+    imports[name] ??= {};
+    imports[name][field] = () => { throw new Error("unexpected call to " + name + "." + field); };
+  }
+  const { exports } = await WebAssembly.instantiate(module, imports);
+
+  if (exports.demonstration_start() !== 0) throw new Error("LVGL did not start");
+  const width = exports.demonstration_width();
+  const height = exports.demonstration_height();
+
+  function draw() {
+    // Make a new view each time: the memory of the module may have grown.
+    const pixels = new Uint8ClampedArray(exports.memory.buffer, exports.demonstration_pixels(), width * height * 4);
+    context.putImageData(new ImageData(pixels, width, height), 0, 0);
+  }
+
+  // Set when the module traps: its state is then unusable.
+  let stopped = false;
+
+  function report(event, down) {
+    if (stopped) return;
+    const box = canvas.getBoundingClientRect();
+    const x = Math.round((event.clientX - box.left) * width / box.width);
+    const y = Math.round((event.clientY - box.top) * height / box.height);
+    exports.demonstration_pointer(x, y, down ? 1 : 0);
+  }
+  let pressed = false;
+  canvas.addEventListener("pointerdown", (event) => {
+    canvas.setPointerCapture(event.pointerId);
+    pressed = true;
+    report(event, true);
+    event.preventDefault();
+  });
+  canvas.addEventListener("pointermove", (event) => report(event, pressed));
+  const release = (event) => { pressed = false; report(event, false); };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+
+  let last = performance.now();
+  function frame(now) {
+    try {
+      // LVGL time follows the page clock. A hidden tab pauses the loop, so
+      // limit the step that follows a pause.
+      const elapsed = Math.min(100, Math.max(1, Math.round(now - last)));
+      last = now;
+      if (exports.demonstration_frame(elapsed)) draw();
+      requestAnimationFrame(frame);
+    } catch (error) {
+      // A trap of the module ends the loop: show it instead of freezing.
+      stopped = true;
+      fail("The demonstration stopped: " + error.message);
+    }
+  }
+  draw();
+  requestAnimationFrame(frame);
+  status.textContent = "Module size: " + Math.round(bytes.byteLength / 1024) + " KiB, with LVGL and the Rust runtime. Nothing is sent to a server.";
+}
+
+main().catch((error) => fail("The demonstration failed to start: " + error.message));
+</script>
+</body>
+</html>

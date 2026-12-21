@@ -42,6 +42,7 @@ changes are in [`AGENTS.md`](../AGENTS.md).
 | [Define a custom class](how-to-guides/define-a-custom-class.md) | Give a widget its own LVGL class, view type and typed handles with `custom_class!`, and make it the root of a component |
 | [Delete host objects later](how-to-guides/delete-host-objects-later.md) | Queue objects of your own classes for deletion from an owner's `Drop`, on any thread, without the registry |
 | [Host-owned object identity](how-to-guides/host-owned-object-identity.md) | Name some objects with a host-issued identifier and no registry, for the smallest boards |
+| [Run lvgl-rust in a browser](how-to-guides/run-in-a-browser.md) | Compile a program to WebAssembly, draw its display on a canvas and forward the pointer, as the demonstration page does |
 | [Track the widgets created on a display](how-to-guides/track-created-widgets.md) | Report the widgets that other components create on a display, with `CHILD_CREATED` handlers on its screens and layers and a display handler for the screens loaded later |
 
 ## Explanation

@@ -104,7 +104,8 @@ library. lvgl-rust-sys puts its own `inttypes.h` (in
 `lvgl-rust-sys/shims/freestanding/`) on the include path and generates
 the bindings with `-ffreestanding`. Therefore you need only a clang that
 targets WebAssembly, and no variable. Keep `use-string-functions` on
-(step 3).
+(step 3). To run a module in a browser, read
+[Run lvgl-rust in a browser](run-in-a-browser.md).
 
 **WASI: `wasm32-wasip1`.** Use
 [wasi-sdk](https://github.com/WebAssembly/wasi-sdk). Its clang finds the

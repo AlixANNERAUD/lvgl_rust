@@ -54,7 +54,7 @@ run = [
 ]
 
 [tasks.fmt]
-description = "Check formatting of the workspace, the example, the fixture, the compile-fail cases, the social banner program and the demonstration program"
+description = "Check formatting of the workspace, the example, the fixture, the compile-fail cases, the social banner program and the two demonstration programs"
 run = [
   "cargo fmt --all --check",
   # trybuild cases are not cargo targets: `cargo fmt` does not see them.
@@ -63,6 +63,7 @@ run = [
   "cargo fmt --check --manifest-path lvgl-rust-sys/tests/fixtures/font_incremental/Cargo.toml",
   "cargo fmt --check --manifest-path assets/social-banner/screen/Cargo.toml",
   "cargo fmt --check --manifest-path assets/demonstration/Cargo.toml",
+  "cargo fmt --check --manifest-path assets/web-demonstration/Cargo.toml",
 ]
 
 [tasks.clippy]
@@ -130,6 +131,10 @@ run = "sh assets/social-banner/render.sh"
 [tasks.demonstration]
 description = "Render assets/demonstration/demonstration.gif, the animation of the README (real LVGL output, scripted pointer)"
 run = "sh assets/demonstration/render.sh"
+
+[tasks.web-demonstration]
+description = "Build the browser demonstration (the panel of the README as WebAssembly, with its page) into target/web-demonstration/site"
+run = "sh assets/web-demonstration/build.sh"
 
 [tasks.cross-wasm32]
 env = { RUSTFLAGS = "-D warnings" }
