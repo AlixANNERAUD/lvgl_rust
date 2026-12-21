@@ -27,7 +27,7 @@ not use it.
 
 | Project | LVGL | `no_std` | Latest release | Last commit on the default branch | Licence |
 | --- | --- | --- | --- | --- | --- |
-| lvgl-rust | 9.6.1 on `main`. The published release 0.4.1 vendors 9.6.0 | Yes. No global allocator unless `growable-registry` or `allocator` is on | `lvgl-rust` 0.4.1, 2026-12-17 | 2026-12-18 | MIT |
+| lvgl-rust | 9.6.1 on `main`. The published release 0.4.1 vendors 9.6.0 | Yes. No global allocator unless `growable-registry` is on. With `allocator`, LVGL takes its heap from a Rust allocator that you give | `lvgl-rust` 0.4.1, 2026-12-17 | See the commit history of this repository | MIT |
 | `lvgl` | 8.3.7 on `master`. The published 0.6.2 vendors 8.3.5 | Yes, by default (its README says that LVGL is compatible with `#![no_std]` environments) | 0.6.2, 2023-04-02 | 2025-01-22 | MIT |
 | `oxivgl` | 9.5 | Yes (its README) | 0.9.2, 2026-09-12 | 2026-12-06 | MIT OR Apache-2.0 |
 | `rlvgl` | Not applicable | "This library is structured to support no_std environments" (its README) | 0.2.8, 2026-10-21 | 2026-10-21 | MIT |
