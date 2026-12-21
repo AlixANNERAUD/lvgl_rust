@@ -27,17 +27,17 @@ not use it.
 
 | Project | LVGL | `no_std` | Latest release | Last commit on the default branch | Licence |
 | --- | --- | --- | --- | --- | --- |
-| lvgl-rust | 9.6.1 on `main`. The published release 0.4.1 vendors 9.6.0 | Yes. The crate allocates nothing without feature `heap` | `lvgl-rust` 0.4.1, 2026-12-17 | 2026-12-18 | MIT |
-| `lvgl` | 8.3.7 (the `lv_conf_template.h` of the vendored commit says so) | "Compatible with `#![no_std]` environments by default" (its README) | 0.6.2, 2023-04-02 | 2025-01-22 | MIT |
+| lvgl-rust | 9.6.1 on `main`. The published release 0.4.1 vendors 9.6.0 | Yes. No global allocator unless `growable-registry` or `allocator` is on | `lvgl-rust` 0.4.1, 2026-12-17 | 2026-12-18 | MIT |
+| `lvgl` | 8.3.7 on `master`. The published 0.6.2 vendors 8.3.5 | Yes, by default (its README says that LVGL is compatible with `#![no_std]` environments) | 0.6.2, 2023-04-02 | 2025-01-22 | MIT |
 | `oxivgl` | 9.5 | Yes (its README) | 0.9.2, 2026-09-12 | 2026-12-06 | MIT OR Apache-2.0 |
-| `rlvgl` | Not applicable | "Structured to support no_std" (its README) | 0.2.8, 2026-10-21 | 2026-10-21 | MIT |
+| `rlvgl` | Not applicable | "This library is structured to support no_std environments" (its README) | 0.2.8, 2026-10-21 | 2026-10-21 | MIT |
 | Slint | Not applicable | Yes, for microcontrollers (its embedded guide) | 1.19.1, 2026-11-24 | 2026-12-19 | GPL-3.0-only, or a royalty-free licence (embedded systems excluded), or a commercial licence |
 | embedded-graphics | Not applicable | Yes. No allocator and no buffers (its README) | 0.8.2, 2026-02-15 | 2026-12-13 | MIT OR Apache-2.0 |
 
 Sources:
 
 - lvgl-rust: [README](https://github.com/AlixANNERAUD/lvgl_rust#readme), [versioning](../reference/versioning.md), [crates.io](https://crates.io/crates/lvgl-rust).
-- `lvgl`: [README](https://github.com/lvgl/lv_binding_rust#readme), [`lv_conf_template.h` of the vendored LVGL commit](https://github.com/lvgl/lvgl/blob/2b56e04205481daa6575bd5f7ab5df59d11676eb/lv_conf_template.h) (its header says "v8.3.7"), [crates.io](https://crates.io/crates/lvgl). Two open issues ask for LVGL 9: [#121](https://github.com/lvgl/lv_binding_rust/issues/121) and [#195](https://github.com/lvgl/lv_binding_rust/issues/195).
+- `lvgl`: [README](https://github.com/lvgl/lv_binding_rust#readme), [`lv_conf_template.h` of the vendored LVGL commit](https://github.com/lvgl/lvgl/blob/2b56e04205481daa6575bd5f7ab5df59d11676eb/lv_conf_template.h) (its header says "v8.3.7"), [crates.io](https://crates.io/crates/lvgl). The commit is the one of `master`. In the package `lvgl-sys` 0.6.2, `lvgl.h` defines `LVGL_VERSION_PATCH` as 5. Two open issues ask for LVGL 9: [#121](https://github.com/lvgl/lv_binding_rust/issues/121) and [#195](https://github.com/lvgl/lv_binding_rust/issues/195).
 - `oxivgl`: [README](https://github.com/emobotics-dev/oxivgl#readme), [crates.io](https://crates.io/crates/oxivgl).
 - `rlvgl`: [README](https://github.com/softoboros/rlvgl#readme), [crates.io](https://crates.io/crates/rlvgl-core).
 - Slint: [README](https://github.com/slint-ui/slint#license), [licence terms](https://github.com/slint-ui/slint/blob/master/LICENSE.md), [embedded guide](https://github.com/slint-ui/slint/blob/master/docs/astro/src/content/docs/guide/platforms/embedded.mdx), [crates.io](https://crates.io/crates/slint).
