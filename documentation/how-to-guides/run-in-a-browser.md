@@ -96,6 +96,13 @@ repository owner has done these steps:
 Without the variable, the deploy job is skipped, and a push to `main` does
 not fail. The page is then at `https://<owner>.github.io/lvgl_rust/`.
 
+If you turn publishing on after the last push to `main`, the page does not
+exist yet. Run the workflow by hand once:
+
+1. Open the Actions tab of the repository and select the workflow "Pages".
+2. Choose "Run workflow" (the `workflow_dispatch` trigger) with the branch
+   `main`. The command `gh workflow run Pages --ref main` does the same.
+
 ## Limits
 
 - The demonstration draws on a canvas. It does not use the GPU.
