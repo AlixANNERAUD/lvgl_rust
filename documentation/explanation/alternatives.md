@@ -56,12 +56,16 @@ can hold a pointer to a deleted object.
   a compile-fail suite, Miri, loom and AddressSanitizer. See
   [the access model](access-model.md) and
   [object lifetime](object-lifetime.md).
-- **`lvgl`.** An `Obj` holds a `NonNull<lv_obj_t>` and a lifetime marker for
-  the objects that depend on it. See
+- **`lvgl`.** An `Obj` holds a `NonNull<lv_obj_t>`. See
   [`obj.rs`](https://github.com/lvgl/lv_binding_rust/blob/master/lvgl/src/lv_core/obj.rs).
-  Its lifetime marker has no runtime effect, as its comment says.
+  `Obj<'a>` keeps its parent mutably borrowed while it exists. Nothing tracks
+  a deletion that LVGL itself performs.
 - **`oxivgl`.** Its README states that user code never touches `unsafe` or
-  raw FFI. It also states that the API is not stable yet.
+  raw FFI. A widget owns its LVGL object, and its `Drop` calls
+  `lv_obj_delete`. `Child<W>` is a non-owning wrapper that suppresses `Drop`,
+  because the parent owns the object. `Anim<'w>` is tied to the lifetime of
+  its widget through `PhantomData`. The README lists 70 leak tests. They
+  check the Rust heap and the LVGL heap.
 - **`rlvgl`.** It does not use the C library, so the problem of deleted C
   objects does not apply. Its README states that it removes C-style memory
   management and global state.
@@ -100,6 +104,8 @@ explains where each cost comes from.
   [Draw on an embedded-graphics display](../how-to-guides/draw-on-embedded-graphics-displays.md).
 - **Targets checked in CI.** Cortex-M0 to M33, RISC-V and WebAssembly. Xtensa
   is not checked. See [Supported targets](../reference/supported-targets.md).
+- **API stability.** The `oxivgl` README states that its API is not
+  guaranteed to be stable yet.
 - **Age.** lvgl-rust has a short track record. Its crate was first published
   on 2026-10-28 ([crates.io](https://crates.io/crates/lvgl-rust)).
 
