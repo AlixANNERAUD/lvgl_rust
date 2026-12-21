@@ -15,10 +15,7 @@ here=assets/demonstration
 work=target/demonstration
 mkdir -p "$work/conf"
 
-sed -E \
-  -e 's/^#define LV_FONT_MONTSERRAT_(16|20|28|40) +0/#define LV_FONT_MONTSERRAT_\1 1/' \
-  -e 's/^( *#define LV_THEME_DEFAULT_DARK) +0/\1 1/' \
-  lvgl-rust/conf/lv_conf.h > "$work/conf/lv_conf.h"
+sh assets/configure-panel.sh "$work/conf"
 
 DEP_LV_CONFIG_PATH="$PWD/$work/conf" CARGO_TARGET_DIR="$PWD/$work/target" \
   cargo run -q --manifest-path "$here/Cargo.toml" -- "$here/demonstration.gif" "$@"

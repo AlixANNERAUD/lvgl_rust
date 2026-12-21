@@ -65,7 +65,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `mise.toml` (root) | Toolchain (Rust + mbx build cache) and tasks mirroring CI. |
 | `assets/social-banner/` (root) | GitHub social preview: `screen/` renders its panel with lvgl-rust, `layout.py` and resvg compose it (`mise run social-banner`). |
 | `assets/demonstration/` (root) | Animated GIF at the top of `README.md`: a program (its own package) builds a panel with lvgl-rust (`src/panel.rs`, a module that other programs can include), moves a scripted pointer device over it and writes the display buffer after each timer period as a frame (`mise run demonstration`). The GIF is committed. The frames and the build output are not. |
-| `assets/web-demonstration/` (root) | Browser demonstration: a `cdylib` package that includes `assets/demonstration/src/panel.rs` (the panel of the GIF) and exports `demonstration_*` functions for `index.html`, which draws the pixels on a canvas and forwards the pointer (`mise run web-demonstration`, workflow `pages.yml`). Nothing built is committed. Keep its LVGL configuration in step with `assets/demonstration/render.sh`. |
+| `assets/web-demonstration/` (root) | Browser demonstration: a `cdylib` package that includes `assets/demonstration/src/panel.rs` (the panel of the GIF) and exports `demonstration_*` functions for `index.html`, which draws the pixels on a canvas and forwards the pointer (`mise run web-demonstration`, workflow `pages.yml`). Nothing built is committed. Its LVGL configuration, like that of `assets/demonstration/render.sh` and `assets/social-banner/render.sh`, comes from `assets/configure-panel.sh`. |
 | `documentation/` (root) | User documentation, in the Diátaxis layout (see Documentation below). |
 
 ## Build model
