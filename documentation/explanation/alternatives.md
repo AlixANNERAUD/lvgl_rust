@@ -79,7 +79,9 @@ the Rust side of the boundary. A bug inside LVGL stays a bug inside LVGL.
 ## Cost
 
 Safety has a cost, and lvgl-rust measures it.
-[The overhead measurements](../reference/overhead.md) report these figures:
+[The overhead measurements](../reference/overhead.md) report these figures.
+The two timings come from a host build in the release profile. They are not
+figures for a microcontroller. The size comes from the size gate.
 
 - A setter through a view takes **1.6 ns**. The raw C call takes **1.7 ns**.
 - An event reaches a Rust handler **2.0 to 2.6 ns** later than it reaches a
@@ -121,5 +123,7 @@ explains where each cost comes from.
 - **`oxivgl`**, if you target ESP32 on the nightly toolchain and want its
   application framework.
 - **`rlvgl`**, if you want no C code in the build.
-- **lvgl-rust**, if you want LVGL 9 on stable Rust, a compiler check against
-  dangling objects, no required allocator, and no lock inside the crate.
+- **lvgl-rust**, if you want LVGL 9 on stable Rust, views that borrow the
+  session and handles that return `Error::Dead` after LVGL deleted the
+  object, no required allocator, and no lock inside the crate (except
+  `deferred-delete`, which uses `critical-section`).
