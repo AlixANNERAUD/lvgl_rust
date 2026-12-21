@@ -47,6 +47,13 @@ and `libclang`, as for the other `wasm32` tasks.
    | `demonstration_pixels()` | Returns the address of the pixels in the module memory |
    | `demonstration_width()`, `demonstration_height()` | Return the size of the display |
 
+   The module also exports functions that its dependencies define with
+   `no_mangle`: the hooks of `lvgl-rust` (`lv_obj_assign_id`,
+   `lv_obj_free_id`, `lv_obj_set_id`, `lv_obj_id_compare` and
+   `lv_obj_stringify_id`) and the C string functions of `lvgl-rust-sys`
+   (`strlen`, `strcmp` and others). LVGL calls them inside the module. The
+   page does not use them.
+
    The lock that `LvglAccess` requires is a `Mutex`. The page calls one
    export at a time, on one thread, so the lock is never contended.
 

@@ -3,8 +3,10 @@
 //! WebAssembly (`wasm32-unknown-unknown`). The page forwards the pointer
 //! of the visitor and draws the pixels that LVGL renders.
 //!
-//! The module exports five functions to the page and has no `unsafe` code:
-//! the only unsafe item is the `no_mangle` attribute of the exports.
+//! The module exports six `demonstration_*` functions to the page. Its
+//! `unsafe` items are the `no_mangle` attribute of these exports and
+//! `unsafe impl LvglAccess for Guard`: the guard of the mutex that
+//! serializes every LVGL call of the module.
 
 // The panel is shared with the program that renders the GIF file, which
 // uses items that this crate does not.
