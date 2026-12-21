@@ -64,7 +64,7 @@ start at the repository root (`mise.toml`, `.github/`, `.cargo/`).
 | `lvgl-rust-gen/tests/golden/` | Expected generator output for the synthetic input of `tests/generate.rs`. |
 | `mise.toml` (root) | Toolchain (Rust + mbx build cache) and tasks mirroring CI. |
 | `assets/social-banner/` (root) | GitHub social preview: `screen/` renders its panel with lvgl-rust, `layout.py` and resvg compose it (`mise run social-banner`). |
-| `assets/demonstration/` (root) | Animated GIF at the top of `README.md`: a program (its own package) builds a panel with lvgl-rust, moves a scripted pointer device over it and writes the display buffer after each timer period as a frame (`mise run demonstration`). The GIF is committed. The frames and the build output are not. |
+| `assets/demonstration/` (root) | Animated GIF at the top of `README.md`: a program (its own package) builds a panel with lvgl-rust (`src/panel.rs`, a module that other programs can include), moves a scripted pointer device over it and writes the display buffer after each timer period as a frame (`mise run demonstration`). The GIF is committed. The frames and the build output are not. |
 | `documentation/` (root) | User documentation, in the Diátaxis layout (see Documentation below). |
 
 ## Build model
