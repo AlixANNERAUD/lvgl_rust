@@ -275,3 +275,4 @@ MIT, see [LICENSE](LICENSE). LVGL is distributed under its own
 ---
 
 Developed by [Alix ANNERAUD](https://alix.anneraud.fr).
+The [project page](https://alix.anneraud.fr/projects/lvgl-rust) explains the design choices.
