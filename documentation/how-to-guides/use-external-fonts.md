@@ -28,9 +28,9 @@ edition = "2024"
 build = "build.rs"
 
 [dependencies]
-lvgl-rust-sys = { version = "0.4", default-features = false }
+lvgl-rust-sys = { version = "0.5", default-features = false }
 # For `&'static Font` (step 3); a crate that stays raw leaves it out.
-lvgl-rust = { version = "0.4", default-features = false }
+lvgl-rust = { version = "0.5", default-features = false }
 
 [build-dependencies]
 cc = "1.2.16"

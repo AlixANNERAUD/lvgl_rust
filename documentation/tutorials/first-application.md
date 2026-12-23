@@ -35,7 +35,7 @@ Open `Cargo.toml` and add lvgl-rust to the dependencies:
 
 ```toml
 [dependencies]
-lvgl-rust = "0.4"
+lvgl-rust = "0.5"
 ```
 
 On the next build, Cargo downloads lvgl-rust and lvgl-rust-sys from

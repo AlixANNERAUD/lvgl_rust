@@ -28,7 +28,7 @@ panel crates. The types of your board support crate (`Spi`, `Dc`, `Rst`,
 
 ```toml
 [dependencies]
-lvgl-rust = { version = "0.4", features = ["embedded-graphics", "color_depth_16"] }
+lvgl-rust = { version = "0.5", features = ["embedded-graphics", "color_depth_16"] }
 ```
 
 The feature adds the dependency `embedded-graphics-core` 0.4. The adapter has

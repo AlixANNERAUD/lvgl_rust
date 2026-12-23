@@ -704,7 +704,7 @@ Other workflows:
   carry no metadata (Cargo ignores it). See
   `documentation/reference/versioning.md`. The dependency snippets of the
   READMEs and of `documentation/` name the current minor version
-  (`lvgl-rust = "0.4"`): a release that raises the minor version updates
+  (`lvgl-rust = "0.5"`): a release that raises the minor version updates
   them (`git grep -n '"0\.4"' -- '*.md'`).
   The release PR job runs cargo-semver-checks, which documents
   `lvgl-rust` with every feature at once; it runs in docs.rs mode

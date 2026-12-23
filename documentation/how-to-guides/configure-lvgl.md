@@ -96,7 +96,7 @@ of lvgl-rust:
 
 ```toml
 [dependencies]
-lvgl-rust = { version = "0.4", features = ["color_depth_16"] }
+lvgl-rust = { version = "0.5", features = ["color_depth_16"] }
 ```
 
 | Feature | `LV_COLOR_FORMAT_DEFAULT` | `LV_COLOR_DEPTH` |
@@ -151,7 +151,7 @@ never freed ([features reference](../reference/features.md)).
 
 ```toml
 [dependencies]
-lvgl-rust = { version = "0.4", features = ["growable-registry"] }
+lvgl-rust = { version = "0.5", features = ["growable-registry"] }
 ```
 
 ### 6. Build without handles (optional)

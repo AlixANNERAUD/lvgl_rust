@@ -47,7 +47,7 @@ views-only mode. In that case, rename your `lv_obj_assign_id` to
 
 ```toml
 [dependencies]
-lvgl-rust = { version = "0.4", features = ["color_depth_16"] }
+lvgl-rust = { version = "0.5", features = ["color_depth_16"] }
 ```
 
 Replace `use lvgl_rust_sys::*` with `use lvgl_rust::sys::*`.

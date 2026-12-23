@@ -88,7 +88,7 @@ Add the safe crate:
 
 ```toml
 [dependencies]
-lvgl-rust = "0.4"
+lvgl-rust = "0.5"
 ```
 
 Point `DEP_LV_CONFIG_PATH` at the directory of your `lv_conf.h`, for example
