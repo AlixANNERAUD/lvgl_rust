@@ -35,7 +35,7 @@ commit messages (`release.yml`).
 | Change | Before 1.0 | From 1.0 |
 | --- | --- | --- |
 | LVGL major or minor release (9.6 to 9.7) | `0.y` to `0.(y+1)` | major |
-| LVGL patch release (9.6.0 to 9.6.1) | patch | patch, or minor if it adds items |
+| LVGL patch release (9.6.0 to 9.6.1) | patch, or `0.y` to `0.(y+1)` if it breaks the Rust API | patch, minor if it adds items, or major if it breaks the Rust API |
 | Breaking change of the Rust API, the Cargo features or the exported build metadata (`DEP_LVGL_RUST_SYS_*`) | `0.y` to `0.(y+1)` | major |
 | New items or features | patch | minor |
 | Fixes | patch | patch |
