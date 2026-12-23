@@ -20,7 +20,7 @@ LVGL. `allocator` makes that heap a Rust allocator.
 
 ```toml
 [dependencies]
-lvgl-rust = { version = "0.4", features = ["heap"] }
+lvgl-rust = { version = "0.5", features = ["heap"] }
 ```
 
 Every block goes through `lv_malloc`. Therefore it comes from the
@@ -135,7 +135,7 @@ and [Write an input driver](write-an-input-driver.md).
 2. Enable the feature (with `heap` if you also want steps 2 to 5):
 
    ```toml
-   lvgl-rust = { version = "0.4", features = ["allocator", "heap"] }
+   lvgl-rust = { version = "0.5", features = ["allocator", "heap"] }
    ```
 
 3. Install the allocator once, in the binary crate:

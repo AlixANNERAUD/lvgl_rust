@@ -135,7 +135,7 @@ If your firmware links a full C library that already defines these
 functions, turn the feature off:
 
 ```toml
-lvgl-rust = { version = "0.4", default-features = false }
+lvgl-rust = { version = "0.5", default-features = false }
 ```
 
 Cargo unifies features. A crate in the dependency graph that depends on

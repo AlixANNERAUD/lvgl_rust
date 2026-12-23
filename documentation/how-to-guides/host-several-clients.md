@@ -142,7 +142,7 @@ frees:
 
 ```toml
 [dependencies]
-lvgl-rust = { version = "0.4", features = ["free-observer"] }
+lvgl-rust = { version = "0.5", features = ["free-observer"] }
 ```
 
 The observer is a plain function. The crate calls it inside the destructor

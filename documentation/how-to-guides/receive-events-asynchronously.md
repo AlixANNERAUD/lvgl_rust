@@ -10,7 +10,7 @@ dependency and no atomics.
 - The `async` feature:
 
   ```toml
-  lvgl-rust = { version = "0.4", features = ["async"] }
+  lvgl-rust = { version = "0.5", features = ["async"] }
   ```
 
 - A guard type that implements `LvglAccess`. You must be able to take its
