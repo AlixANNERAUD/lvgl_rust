@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0+lvgl.9.6.1](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-v0.4.1+lvgl.9.6.0...lvgl-rust-v0.5.0+lvgl.9.6.1) - 2026-12-23
+
+### Added
+
+- describe the flushed pixels in FlushRequest (#173)
+- let a Flush driver refuse color formats (#174)
+- give access to the driver of a DisplayCell (#176)
+- convert LVGL pixels to embedded-graphics colors (#178)
+- draw on an embedded-graphics DrawTarget (#180)
+- rotate the pixels in the embedded-graphics adapter (#181)
+
+### Changed
+
+- rely on LVGL 9.6.1 to repoint the dropdown list label (#155)
+- call the public lv_image_cache_drop from lvgl-rust (#156)
+
+### Documentation
+
+- point the dependency snippets at the crates.io releases (#154)
+- rewrite the READMEs in simplified technical English (#161)
+- correct facts in the documentation (#168)
+- point LVGL line citations at 9.6.1 (#169)
+- update the DRAW_TASK_ADDED examples for LVGL 9.6.1 (#172)
+- draw LVGL on embedded-graphics displays (#183)
+- clarify rotation, failure counts and byte swap (#184)
+- build the optional features on docs.rs (#186)
+- regenerate the overhead measurements on main (#188)
+- forbid sessions in the tick source and color filters by contract (#189)
+
+### Fixed
+
+- keep the palette of indexed formats in partial flushes (#166)
+- say that a free observer keeps set_free_observer busy (#170)
+- refuse sessions inside a display flush (#175)
+- free the slot of a boxed timer before its closure drops (#177)
+- enter a callback level in every callback that runs application code (#179)
+- mark the size gate dependency as used on the host (#187)
+
+### Miscellaneous
+
+- bump LVGL to 9.6.1 (#152)
+- measure the embedded-graphics adapter (#182)
+- check the size hint of the embedded-graphics walk (#185)
+- set the version to 0.5.0 for LVGL 9.6.1 (#195)
+
 ## [0.4.1+lvgl.9.6.0](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-v0.4.0+lvgl.9.6.0...lvgl-rust-v0.4.1+lvgl.9.6.0) - 2026-12-17
 
 ### Miscellaneous
