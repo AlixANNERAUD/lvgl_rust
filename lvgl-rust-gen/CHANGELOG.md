@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.3](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-gen-v0.3.2...lvgl-rust-gen-v0.3.3) - 2026-12-23
+
+### Added
+
+- draw on an embedded-graphics DrawTarget (#180)
+
+### Changed
+
+- rely on LVGL 9.6.1 to repoint the dropdown list label (#155)
+
+### Documentation
+
+- rewrite the READMEs in simplified technical English (#161)
+- point LVGL line citations at 9.6.1 (#169)
+
+### Fixed
+
+- give CREATE the reason LVGL 9.6.1 supports (#171)
+
 ## [0.3.2](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-gen-v0.3.1...lvgl-rust-gen-v0.3.2) - 2026-12-17
 
 ### Miscellaneous
