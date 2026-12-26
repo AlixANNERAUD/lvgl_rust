@@ -214,6 +214,11 @@ env.RUSTFLAGS = "-D warnings"
 # firmware types as crate code (see `gate.sh`): that rule raised the
 # `embedded-graphics` budgets by 32 B on both targets, and the other
 # budgets by nothing.
+# The update to theme 0.5.3 changes no Rust code, but it moved the measured
+# code by -26 B to +12 B (code generation differs between two builds of the
+# crate). Three budgets had less margin than that, so they rose by 16 B:
+# `display` and `embedded-graphics` on thumbv6m, and `deferred-delete` with
+# slots on riscv32imc.
 run = [
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5184",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3072",
@@ -225,14 +230,14 @@ run = [
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5824 growable-registry",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7728 growable-registry",
   # A display with no adapter, and with the embedded-graphics adapter.
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 7232 display",
-  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 8928 embedded-graphics",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 7248 display",
+  "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 8944 embedded-graphics",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 8816 display",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 10528 embedded-graphics",
   # Host deletion queues: no compare-and-swap on either target.
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 16 5632 deferred-delete",
   "lvgl-rust/size-gate/gate.sh thumbv6m-none-eabi 0 3584 deferred-delete",
-  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7104 deferred-delete",
+  "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 16 7120 deferred-delete",
   "lvgl-rust/size-gate/gate.sh riscv32imc-unknown-none-elf 0 4480 deferred-delete",
   # The firmware builds without `async` and `heap`: check they compile for
   # both targets too, with `growable-registry`.
