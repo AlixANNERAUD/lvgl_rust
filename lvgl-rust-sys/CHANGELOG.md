@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.1+lvgl.9.6.1](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-sys-v0.5.0+lvgl.9.6.1...lvgl-rust-sys-v0.5.1+lvgl.9.6.1) - 2026-12-26
+
+### Miscellaneous
+
+- bump the shadcn theme to 0.5.3 (#196)
+
 ## [0.5.0+lvgl.9.6.1](https://github.com/AlixANNERAUD/lvgl_rust/compare/lvgl-rust-sys-v0.4.1+lvgl.9.6.0...lvgl-rust-sys-v0.5.0+lvgl.9.6.1) - 2026-12-23
 
 ### Added
