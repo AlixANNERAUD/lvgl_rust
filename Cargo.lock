@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "lvgl-rust"
-version = "0.5.1+lvgl.9.6.1"
+version = "0.5.2+lvgl.9.6.1"
 dependencies = [
  "critical-section",
  "defmt",
@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "lvgl-rust-sys"
-version = "0.5.1+lvgl.9.6.1"
+version = "0.5.2+lvgl.9.6.1"
 dependencies = [
  "bindgen",
  "cc",
