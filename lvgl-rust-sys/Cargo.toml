@@ -73,4 +73,6 @@ features = ["shadcn-theme"]
 [build-dependencies]
 bindgen = "0.72.1"
 # Environment flags must take precedence over the target defaults we supply.
-cc = "1.2.16"
+# LVGL has about 500 C files: compile them at the same time, within the jobs of
+# Cargo.
+cc = { version = "1.2.16", features = ["parallel"] }
